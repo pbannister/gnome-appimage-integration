@@ -16,8 +16,8 @@ skip_unless_tool git
 
 build_program
 
-DIRECTORY_TEMP=$(mktemp -d)
-trap 'rm -rf "$DIRECTORY_TEMP"' EXIT
+DIRECTORY_TEMP=$(test_output_directory)
+trap 'code_scratch=$?; [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECTORY_TEMP"' EXIT
 
 # A clean clone: release-publish refuses a dirty tree, and the real working tree must
 # not be tagged or pushed by a test.

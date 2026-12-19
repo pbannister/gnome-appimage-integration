@@ -3,7 +3,9 @@
 // The check is a pure function so that every condition can be exercised, including the
 // two system-wide sentinel paths, which no test could create under /usr or /etc.
 //
-// Usage: desktop-integration-optout-test
+// Usage: desktop-integration-optout-test <scratch-directory>
+// The sentinels it creates live under the scratch directory, never /tmp
+// (tests write only under tests.out/<test-name>/).
 #include "integration/appimage_integrator.h"
 
 #include <cstdio>
@@ -40,7 +42,12 @@ std::string sentence_for(const std::vector<integration_optout_o> &o_optouts,
 
 }  // namespace
 
-int main() {
+int main(int argc, char *argv[]) {
+    if (argc < 2) {
+        std::fprintf(stderr, "usage: desktop-integration-optout-test <scratch-directory>\n");
+        return 2;
+    }
+    const std::string s_directory = argv[1];
     const std::map<std::string, std::string> o_quiet;
     const std::vector<std::string> o_no_paths = {"/nonexistent/one", "/nonexistent/two",
                                                  "/nonexistent/three"};
@@ -49,7 +56,7 @@ int main() {
     CHECK(0 == desktop_integration_optouts(o_quiet, o_no_paths, false).size());
 
     // A sentinel that is there is reported, and the sentence names it.
-    const std::string s_file = "/tmp/desktop-integration-optout-test.sentinel";
+    const std::string s_file = s_directory + "/desktop-integration-optout-test.sentinel";
     std::FILE *p_sentinel = std::fopen(s_file.c_str(), "w");
     CHECK(nullptr != p_sentinel);
     if (nullptr != p_sentinel) {
@@ -69,7 +76,7 @@ int main() {
 
     // Every path that exists is reported, not only the first, because these are warnings
     // shown together rather than a reason to stop.
-    const std::string s_second = "/tmp/desktop-integration-optout-test.sentinel-two";
+    const std::string s_second = s_directory + "/desktop-integration-optout-test.sentinel-two";
     std::FILE *p_second = std::fopen(s_second.c_str(), "w");
     if (nullptr != p_second) {
         std::fclose(p_second);

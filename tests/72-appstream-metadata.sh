@@ -33,8 +33,8 @@ fi
 
 build_program
 
-DIRECTORY_TEMP=$(mktemp -d)
-trap 'rm -rf "$DIRECTORY_TEMP"' EXIT
+DIRECTORY_TEMP=$(test_output_directory)
+trap 'code_scratch=$?; [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECTORY_TEMP"' EXIT
 
 # One AppImage: <name> <desktop-stem> <app-name> then the files to write under
 # usr/share/metainfo, as "<file>:<component id>:<launchable>" lines on stdin.

@@ -24,8 +24,8 @@ if ! command -v git >/dev/null 2>&1; then
     exit 0
 fi
 
-DIRECTORY_TEMP=$(mktemp -d)
-trap 'rm -rf "$DIRECTORY_TEMP"' EXIT
+DIRECTORY_TEMP=$(test_output_directory)
+trap 'code_scratch=$?; [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECTORY_TEMP"' EXIT
 
 DIRECTORY_REPOSITORY="$DIRECTORY_TEMP/repository"
 mkdir -p "$DIRECTORY_REPOSITORY/scripts"

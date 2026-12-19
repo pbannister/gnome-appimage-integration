@@ -30,8 +30,8 @@ fi
 
 build_program
 
-DIRECTORY_TEMP=$(mktemp -d)
-trap 'rm -rf "$DIRECTORY_TEMP"' EXIT
+DIRECTORY_TEMP=$(test_output_directory)
+trap 'code_scratch=$?; [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECTORY_TEMP"' EXIT
 
 SIGNATURE_SECTION_SIZE=256
 DIRECTORY_PAYLOAD="$DIRECTORY_TEMP/payload"

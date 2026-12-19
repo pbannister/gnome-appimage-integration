@@ -36,18 +36,19 @@ fi
 
 build_program
 
-DIRECTORY_TEMP=$(mktemp -d)
+DIRECTORY_TEMP=$(test_output_directory)
 PID_APPIMAGED=
 cleanup() {
+    code_scratch=$?
     if [ -n "$PID_APPIMAGED" ]; then
         kill "$PID_APPIMAGED" 2>/dev/null || true
     fi
-    rm -rf "$DIRECTORY_TEMP"
+    [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECTORY_TEMP"
 }
 trap cleanup EXIT
 
 echo "=== the detection itself, every condition ==="
-"$DIRECTORY_BUILD/desktop-integration-optout-test" \
+"$DIRECTORY_BUILD/desktop-integration-optout-test" "$DIRECTORY_TEMP" \
     || fail_test "the desktop-integration opt-out unit test failed"
 
 # One AppImage to integrate.

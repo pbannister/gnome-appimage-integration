@@ -10,8 +10,8 @@ set -eu
 
 build_program
 
-DIRECTORY_TEMP=$(mktemp -d)
-trap 'rm -rf "$DIRECTORY_TEMP"' EXIT
+DIRECTORY_TEMP=$(test_output_directory)
+trap 'code_scratch=$?; [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECTORY_TEMP"' EXIT
 
 FILE_ACTIVATOR="$DIRECTORY_BUILD/appimage-activator"
 if [ ! -x "$FILE_ACTIVATOR" ]; then
@@ -208,7 +208,7 @@ if [ "$1" = "update" ] && [ "$2" = "--check" ]; then
 fi
 if [ "$1" = "update" ]; then
     eval "STUB_TARGET=\${$#}"
-    STUB_INSTALLED="${STUB_UPDATE_INSTALLED:-/tmp/Probe-2.0.0.AppImage}"
+    STUB_INSTALLED="${STUB_UPDATE_INSTALLED:-$REPOSITORY_ROOT/tests.out/95-activator-ui/Probe-2.0.0.AppImage}"
     if [ "${STUB_UPDATE_APPLIED:-true}" = "true" ]; then
         mkdir -p "$(dirname "$STUB_INSTALLED")"
         : > "$STUB_INSTALLED"

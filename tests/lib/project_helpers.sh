@@ -19,6 +19,28 @@ case "$REPOSITORY_ROOT" in
 esac
 DIRECTORY_BUILD="$REPOSITORY_ROOT/dataflow.out/build"
 
+# test_output_directory: this test's own working directory under tests.out/,
+# named after the test, cleared before the run (contract section 7: a test
+# writes only under tests.out/<test-name>/ and never to /tmp).
+test_output_directory() {
+    if [ -n "${PROJECT_ROOT:-}" ]; then
+        directory_repository=$PROJECT_ROOT
+    else
+        directory_repository=$REPOSITORY_ROOT
+    fi
+    name_test=$(basename -- "$0" .sh)
+    directory_test="$directory_repository/tests.out/$name_test"
+    rm -rf "$directory_test"
+    mkdir -p "$directory_test"
+    printf '%s\n' "$directory_test"
+}
+
+# test_output_cleanup: remove the working directory; call it only after the test
+# passes, so a failing test leaves its files for inspection.
+test_output_cleanup() {
+    rm -rf "$1"
+}
+
 build_program() {
     sh "$REPOSITORY_ROOT/scripts/program-build.sh" >/dev/null
 }

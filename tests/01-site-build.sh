@@ -9,13 +9,15 @@ DIRECTORY_SCRIPT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPOSITORY_ROOT=$(CDPATH= cd -- "$DIRECTORY_SCRIPT/.." && pwd)
 SCRIPT_BUILD="$REPOSITORY_ROOT/scripts/site-build.sh"
 
+. "$DIRECTORY_SCRIPT/lib/test_helpers.sh"
+
 if grep -q '<html>' "$SCRIPT_BUILD"; then
     echo '01-site-build: build script embeds HTML structure' >&2
     exit 1
 fi
 
-DIRECTORY_TEMPORARY=$(mktemp -d)
-trap 'rm -rf "$DIRECTORY_TEMPORARY"' EXIT HUP INT TERM
+DIRECTORY_TEMPORARY=$(test_output_directory)
+trap 'code_scratch=$?; [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECTORY_TEMPORARY"' EXIT
 
 mkdir -p "$DIRECTORY_TEMPORARY/in"
 printf '%s\n' 'Hello from the site-build test.' > "$DIRECTORY_TEMPORARY/in/hello.txt"

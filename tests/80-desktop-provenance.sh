@@ -8,8 +8,8 @@ set -eu
 
 build_program
 
-DIRECTORY_TEMP=$(mktemp -d)
-trap 'rm -rf "$DIRECTORY_TEMP"' EXIT
+DIRECTORY_TEMP=$(test_output_directory)
+trap 'code_scratch=$?; [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECTORY_TEMP"' EXIT
 
 DIRECTORY_HOME="$DIRECTORY_TEMP/home"
 DIRECTORY_DATA="$DIRECTORY_HOME/.local/share"

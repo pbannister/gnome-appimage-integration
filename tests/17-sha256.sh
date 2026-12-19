@@ -13,8 +13,8 @@ fi
 
 # Cross-check against the system tool, so the implementation is not its own judge.
 if command -v sha256sum >/dev/null 2>&1; then
-    DIRECTORY_TEMP=$(mktemp -d)
-    trap 'rm -rf "$DIRECTORY_TEMP"' EXIT
+    DIRECTORY_TEMP=$(test_output_directory)
+    trap 'code_scratch=$?; [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECTORY_TEMP"' EXIT
     printf 'abc' > "$DIRECTORY_TEMP/abc"
     EXPECTED=$(sha256sum "$DIRECTORY_TEMP/abc" | cut -d' ' -f1)
     if [ "$EXPECTED" != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" ]; then

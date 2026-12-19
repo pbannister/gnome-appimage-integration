@@ -43,13 +43,14 @@ fi
 
 build_program
 
-DIRECTORY_TEMP=$(mktemp -d)
+DIRECTORY_TEMP=$(test_output_directory)
 PID_PROBE=
 cleanup() {
+    code_scratch=$?
     if [ -n "$PID_PROBE" ]; then
         kill "$PID_PROBE" 2>/dev/null || true
     fi
-    rm -rf "$DIRECTORY_TEMP"
+    [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECTORY_TEMP"
 }
 trap cleanup EXIT
 

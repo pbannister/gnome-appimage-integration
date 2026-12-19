@@ -13,8 +13,8 @@ fi
 
 build_program
 
-DIRECTORY_TEMP=$(mktemp -d)
-trap 'rm -rf "$DIRECTORY_TEMP"' EXIT
+DIRECTORY_TEMP=$(test_output_directory)
+trap 'code_scratch=$?; [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECTORY_TEMP"' EXIT
 
 DIRECTORY_SOURCE="$DIRECTORY_TEMP/source"
 mkdir -p "$DIRECTORY_SOURCE/usr/share/icons/hicolor/256x256/apps"
