@@ -41,6 +41,21 @@ test_output_cleanup() {
     rm -rf "$1"
 }
 
+# fail_test: the shared helper takes TEST_NAME MESSAGE, but this project's
+# existing tests also use fail_test MESSAGE. Preserve both forms so a failure
+# reports the assertion rather than expanding an unset $2 under set -u.
+fail_test() {
+    case $# in
+        1)
+            printf '%s\n' "$1" >&2
+            ;;
+        *)
+            printf '%s: %s\n' "$1" "$2" >&2
+            ;;
+    esac
+    exit 1
+}
+
 build_program() {
     sh "$REPOSITORY_ROOT/scripts/program-build.sh" >/dev/null
 }
