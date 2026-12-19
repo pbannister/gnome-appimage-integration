@@ -3,6 +3,7 @@
 #
 #	This Makefile is the human-facing driver.
 #	Each rule calls the appropriate tool instead of reimplementing work:
+#		rules:  sh scripts/rules-import.sh (unpack pinned shared rules into common.in/)
 #		build:  sh scripts/program-build.sh (readers and command-line tools)
 #		        The build tree is written to dataflow.out/build/.
 #		site:   sh scripts/site-state-fetch.sh (live state, owning host)
@@ -13,7 +14,7 @@
 #		check:  sh scripts/leak-gate.sh site.out (the gate alone)
 #		state:  sh scripts/site-state-fetch.sh (refresh the live-state file only)
 #		clean:  remove generated output, including the path-bound build tree
-#		test:   npm test
+#		test:   npm test (imports common.in/ if needed, then runs project + shared tests)
 #		deploy: RETIRED - all publishing to labs.bannister.us goes through
 #		        the homelab project (homelab-publish; see the homelab's
 #		        documents/09-project-pages-conventions.md). This target
@@ -22,6 +23,9 @@
 #		release: sh scripts/release-package.sh (the files a GitHub release publishes)
 #		release-publish: sh scripts/release-publish.sh (needs the GitHub CLI)
 #
+
+rules:
+	sh scripts/rules-import.sh
 
 build:
 	sh scripts/program-build.sh
@@ -40,7 +44,8 @@ check:
 
 clean:
 	rm -rf dataflow.out/build dataflow.out/release dataflow.out/generated
-	rm -f dataflow.out/* site.out/* logs/*
+	rm -f dataflow.out/* site.out/* logs/* common.in/* common.in/.[!.]*
+	touch common.in/.gitkeep
 
 test:
 	npm test

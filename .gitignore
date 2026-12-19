@@ -12,3 +12,8 @@ site.out/*
 
 __pycache__/
 *.pyc
+tests.out/*
+
+common.in/*
+!common.in/.gitkeep
+!tests.out/.gitkeep

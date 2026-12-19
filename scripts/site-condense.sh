@@ -169,7 +169,7 @@ first_heading() {
 }
 
 # flat_name: turn a repo-relative path into a flat output basename,
-# e.g. prompts/common/02-universal-rules.md -> prompts-common-02-universal-rules
+# e.g. prompts/common/03-glossary.md -> prompts-common-03-glossary
 flat_name() {
     printf '%s' "$1" | sed 's/\.md$//; s|/|-|g'
 }

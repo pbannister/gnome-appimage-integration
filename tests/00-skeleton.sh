@@ -2,26 +2,44 @@
 #
 # Skeleton sanity test.
 # Verifies that every required repository directory and canonical root file
-# exists, as defined in prompts/03-conventions.md and README.md.
+# exists. The directory list is read from common.in/prompts/01-contract.md
+# section 7, not copied here, so the two cannot drift apart.
 set -eu
 
 REPOSITORY_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 
-DIRECTORIES_REQUIRED='
-prompts
-sources
-scripts
-tests
-dataflow.in
-dataflow.out
-logs
-site.in
-site.out
-documents
-records
-'
+if [ ! -f "$REPOSITORY_ROOT/common.in/prompts/01-contract.md" ] \
+        && [ -f "$REPOSITORY_ROOT/scripts/rules-import.sh" ]; then
+    sh "$REPOSITORY_ROOT/scripts/rules-import.sh" "$REPOSITORY_ROOT" --quiet
+fi
 
-FILES_REQUIRED='README.md TODO.md PHASES.md Makefile package.json .gitignore'
+DIRECTORIES_REQUIRED=$(awk '
+    /^<!-- MARKER_DIRECTORIES_REQUIRED/ { inside = 1; next }
+    inside && /^- `[^`]*\/` — / {
+        name = $0
+        sub(/^- `/, "", name)
+        sub(/\/`.*/, "", name)
+        print name
+        next
+    }
+    inside && NF > 0 { exit }
+' "$REPOSITORY_ROOT/common.in/prompts/01-contract.md")
+
+if [ -z "$DIRECTORIES_REQUIRED" ]; then
+    echo "00-skeleton: no required directories found in common.in/prompts/01-contract.md section 7" >&2
+    exit 1
+fi
+
+FILES_REQUIRED='
+.gitignore
+AGENTS.md
+LICENSE
+Makefile
+package.json
+README.md
+rules.lock
+TODO.md
+'
 
 for dir in $DIRECTORIES_REQUIRED; do
     if [ ! -d "$REPOSITORY_ROOT/$dir" ]; then

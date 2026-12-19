@@ -2,7 +2,7 @@
 
 Project work proceeds in numbered phases. A phase is a milestone that
 groups one or more episodes (the reviewable work units; see
-`prompts/how-to-write-episodes.md` §9 and the homelab project-pages
+`common.in/prompts/how-to-write-episodes.md` §9 and the homelab project-pages
 conventions `documents/09-project-pages-conventions.md` §6).
 
 **Change the current phase only when committing the project** (owner rule

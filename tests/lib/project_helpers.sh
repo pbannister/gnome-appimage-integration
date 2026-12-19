@@ -8,7 +8,15 @@
 # extended helper with the shared one, and nineteen tests failed at once.
 set -eu
 
-REPOSITORY_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+# The repository root, resolved from this file's caller: a test under tests/
+# sits one level down, a shared test under common.in/tests/ two. Deriving it
+# from $0 alone breaks for the shared tests, which source this file through
+# common.in/tests/lib/test_helpers.sh.
+REPOSITORY_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+case "$REPOSITORY_ROOT" in
+    */common.in/tests) REPOSITORY_ROOT=$(CDPATH= cd -- "$REPOSITORY_ROOT/../.." && pwd) ;;
+    *) REPOSITORY_ROOT=$(CDPATH= cd -- "$REPOSITORY_ROOT/.." && pwd) ;;
+esac
 DIRECTORY_BUILD="$REPOSITORY_ROOT/dataflow.out/build"
 
 build_program() {

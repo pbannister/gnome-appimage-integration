@@ -115,7 +115,8 @@ The launcher each integration writes carries **AppImage Activator**, which opens
 - `README.md` is the project overview.
 - `TODO.md` tracks pending and completed project tasks.
 - `PHASES.md` records the current phase and its milestones.
-- `prompts/` contains LLM interaction rules, common requirements, feature requirements, task definitions, and episode work orders.
+- `prompts/` contains this project's own rules: local rule files, glossary terms, features, tasks, and episode work orders.
+- `common.in/` contains the imported shared-rules bundle (`rules.lock` pins it; gitignored except `.gitkeep`).
 - `documents/` contains human-consumption documents: the interaction pattern, worked examples, tool notes, and the format research.
 - `records/` contains version-controlled outcome, incident, and handoff records.
 - `tools/` contains tool-specific rules.
@@ -166,22 +167,22 @@ It remembers its size in `$XDG_DATA_HOME/gnome-appimage-integration/ui.json` and
 
 Human contributors should begin by reading:
 
-- `prompts/README.md`
+- `common.in/prompts/README.md`
 - `documents/README.md`
 
-The prompt corpus is kept in step with the project skeleton: `prompts/`, `records/README.md`, `tests/README.md`, and the shared documents are copies of the skeleton's files, and a project customises one by appending a `## How this project does it` section rather than by editing the shared text. Run `sh scripts/skeleton-diff.sh ~/work/gnome-appimage-integration` from the skeleton to see any drift; `tests/09-prompt-contract.sh` validates the corpus itself.
+The project rules are the pinned shared-rules bundle: `rules.lock` pins `00-project-rules` v2026-12-08.7, `scripts/rules-import.sh` unpacks it into `common.in/` (gitignored except `.gitkeep`), and `make test` runs `common.in/scripts/rules-check.sh`, which fails on a missing, edited, or tracked file under `common.in/`, a local file that restates shared text, or a stale deviation anchor. A project customises a shared rule by extending a local file or recording a deviation, never by editing shared text; `common.in/tests/09-prompt-contract.sh` validates the corpus itself.
 
 ## For the LLM
 
 The LLM should begin by reading these files in this order (the numeric prefix marks the load order):
 
-1. `prompts/01-contract.md`
-2. `prompts/02-workflow.md`
-3. `prompts/03-conventions.md`
+1. `common.in/prompts/01-contract.md`
+2. `common.in/prompts/02-workflow.md`
+3. `common.in/prompts/03-conventions.md`
 
 - These define the interaction rules, workflow, and formatting conventions.
-- The LLM must follow the workflow defined in `prompts/02-workflow.md` for every task.
-- This project targets C++, so `prompts/flavors/02-cpp-conventions.md` applies to source work.
+- The LLM must follow the workflow defined in `common.in/prompts/02-workflow.md` for every task.
+- This project targets C++, so `common.in/prompts/flavors/02-cpp-conventions.md` applies to source work.
 
 ## Project Scope
 
@@ -305,7 +306,7 @@ A *different* AppImage that wants an identifier this tool already owns is never 
 
 - A project derived from the skeleton publishes the standard page set
   (status, dashboard, condensed todo/prompts/documents) per
-  `prompts/features/02-project-pages.md` and
+  `common.in/prompts/features/02-project-pages.md` and
   `documents/06-project-pages.md`.
 - `make site` builds the full set (`scripts/site-build.sh` +
   `scripts/site-condense.sh`).

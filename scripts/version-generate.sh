@@ -2,7 +2,7 @@
 #
 # version-generate.sh: write the build-time version header.
 # The version is a build-time fact derived from git state; see
-# prompts/03-conventions.md section 6.2. The generated header is written to
+# common.in/prompts/capabilities/artifacts/02-version-information.md. The generated header is written to
 # the build output directory and is never edited by hand.
 set -eu
 

@@ -11,7 +11,7 @@ Provide the complete content of each created file, in the order listed in `TASK-
 
 ## TASK-CONTEXT
 <note>
-The authoritative requirements are `prompts/features/01-site-build.md`; the conventions are `prompts/03-conventions.md`. This task is the worked example for a task file: it is the shape every task in `prompts/tasks/` follows.
+The authoritative requirements are `prompts/features/01-site-build.md`; the conventions are `common.in/prompts/03-conventions.md`. This task is the worked example for a task file: it is the shape every task in `prompts/tasks/` follows.
 </note>
 
 ## TASK-FILES

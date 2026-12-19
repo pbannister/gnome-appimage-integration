@@ -64,7 +64,7 @@ sh "$DIRECTORY_SCRIPT/release-package.sh"
 VERSION=$(cat "$DIRECTORY_RELEASE/VERSION")
 # The title leads with the date, then the project, branch, and commit, so a narrow release
 # list does not truncate the part that orders the releases.  See
-# prompts/capabilities/04-release-and-publishing.md.
+# common.in/prompts/capabilities/artifacts/04-release-and-publishing.md.
 BRANCH=$(git -C "$REPOSITORY_ROOT" symbolic-ref --short HEAD)
 DATE_RELEASE=$(printf '%s' "$VERSION" | cut -d- -f1-3)
 # Without TAG, publish the tag this commit already carries, and only invent one when the

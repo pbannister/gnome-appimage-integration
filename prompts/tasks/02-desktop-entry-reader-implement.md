@@ -19,7 +19,7 @@ Produce these complete files in this order, then the `VERIFICATION:` line:
 
 ## TASK-CONTEXT
 <note>
-Format facts are in `documents/08-desktop-entry-format.md`; the language conventions are in `prompts/flavors/02-cpp-conventions.md` and the naming conventions in `prompts/flavors/01-semantic-sort-naming.md`. The parser is a library with no dependency on the rest of the project.
+Format facts are in `documents/08-desktop-entry-format.md`; the language conventions are in `common.in/prompts/flavors/02-cpp-conventions.md` and the naming conventions in `common.in/prompts/flavors/01-semantic-sort-naming.md`. The parser is a library with no dependency on the rest of the project.
 </note>
 
 ## TASK-FILES
