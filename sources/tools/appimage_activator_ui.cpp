@@ -516,7 +516,7 @@ public:
         return nullptr != p_entry && p_entry->is_object() ? *p_entry : value_c::make_object();
     }
 
-    void save(const std::string &s_key, GtkWindow *p_window) {
+    void save_geometry(const std::string &s_key, GtkWindow *p_window) {
         value_c o_entry = entry(s_key);
         const int i_width = gtk_widget_get_width(GTK_WIDGET(p_window));
         const int i_height = gtk_widget_get_height(GTK_WIDGET(p_window));
@@ -1508,18 +1508,18 @@ private:
         static_cast<void>(p_object);
         static_cast<void>(p_spec);
         activator_c *p_activator = static_cast<activator_c *>(p_data);
-        p_activator->o_geometry_.save("main", GTK_WINDOW(p_activator->p_window_));
+        p_activator->o_geometry_.save_geometry("main", GTK_WINDOW(p_activator->p_window_));
     }
 
     static gboolean on_close_request(GtkWindow *p_window, gpointer p_data) {
         activator_c *p_activator = static_cast<activator_c *>(p_data);
-        p_activator->o_geometry_.save("main", p_window);
+        p_activator->o_geometry_.save_geometry("main", p_window);
         return FALSE;
     }
 
     static gboolean on_autosave(gpointer p_data) {
         activator_c *p_activator = static_cast<activator_c *>(p_data);
-        p_activator->o_geometry_.save("main", GTK_WINDOW(p_activator->p_window_));
+        p_activator->o_geometry_.save_geometry("main", GTK_WINDOW(p_activator->p_window_));
         return G_SOURCE_CONTINUE;
     }
 
@@ -1795,7 +1795,7 @@ private:
 
     // -- actions ------------------------------------------------------------
     void on_close() {
-        o_geometry_.save("main", GTK_WINDOW(p_window_));
+        o_geometry_.save_geometry("main", GTK_WINDOW(p_window_));
         gtk_window_close(GTK_WINDOW(p_window_));
     }
 
