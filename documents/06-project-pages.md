@@ -178,6 +178,8 @@ Match private addresses only as dotted quads, so a numbered heading such as
 
 ## How this project does it
 
+Customized from v2026-12-19.1.
+
 - `site.in/index.txt` — the status page, written for this project rather than
   left as the skeleton placeholder.
 - `site.in/dashboard.txt` — the live state, as `__KEY__` placeholders.
