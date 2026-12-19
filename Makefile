@@ -55,7 +55,7 @@ deploy:
 	@echo '==== Build the pages here (make site), then run the homelab''s "make deploy"'
 	@echo '==== to publish (see homelab documents/09-project-pages-conventions.md).'
 
-install:
+install: build
 	sh scripts/program-install.sh
 
 release:
