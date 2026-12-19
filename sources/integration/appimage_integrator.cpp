@@ -101,7 +101,7 @@ std::unique_ptr<payload_reader_c> open_payload_reader(const appimage_info_o &o_i
         s_error = "unsupported AppImage type";
         return nullptr;
     }
-    if (!p_reader->open(s_path, o_info.payload_offset, s_error)) {
+    if (!p_reader->payload_reader_open(s_path, o_info.payload_offset, s_error)) {
         return nullptr;
     }
     return p_reader;
@@ -349,7 +349,7 @@ std::string canonical_icon_size_directory(const std::string &s_name) {
     if ("scalable" == s_name) {
         return s_name;
     }
-    const int i_size = icon_theme_locator_c::size_from_directory_name(s_name);
+    const int i_size = icon_theme_locator_c::icon_theme_locator_size_from_directory_name(s_name);
     if (0 >= i_size) {
         return "256x256";
     }
@@ -641,7 +641,7 @@ std::string version_from_appstream_text(const std::string &s_text) {    std::siz
 std::string version_of_appimage(const std::string &s_path, std::string &s_source) {
     s_source.clear();
     appimage_info_o o_info;
-    if (!appimage_reader_c::read(s_path, o_info) || !has_readable_payload(o_info)) {
+    if (!appimage_reader_c::appimage_reader_read(s_path, o_info) || !has_readable_payload(o_info)) {
         return {};
     }
     std::string s_error;
@@ -651,15 +651,15 @@ std::string version_of_appimage(const std::string &s_path, std::string &s_source
     }
 
     std::vector<squashfs_entry_o> o_desktops;
-    if (p_reader->list_root_files_with_extension(".desktop", o_desktops, s_error)
+    if (p_reader->payload_reader_list_root_files_with_extension(".desktop", o_desktops, s_error)
         && !o_desktops.empty()) {
         std::string s_content;
-        if (p_reader->read_file(o_desktops[0].path, s_content, s_error)) {
+        if (p_reader->payload_reader_read_file(o_desktops[0].path, s_content, s_error)) {
             desktop_entry_file_o o_entry;
             std::vector<gnome_appimage::desktop::desktop_entry_diagnostic_o> o_diagnostics;
-            desktop_entry_reader_c::parse_text(s_content, o_entry, o_diagnostics);
+            desktop_entry_reader_c::desktop_entry_reader_parse_text(s_content, o_entry, o_diagnostics);
             const std::string s_value =
-                o_entry.value("Desktop Entry", "X-AppImage-Version").value_or(std::string());
+                o_entry.desktop_entry_file_value("Desktop Entry", "X-AppImage-Version").value_or(std::string());
             if (!s_value.empty()) {
                 s_source = "X-AppImage-Version";
                 return s_value;
@@ -668,14 +668,14 @@ std::string version_of_appimage(const std::string &s_path, std::string &s_source
     }
 
     std::vector<squashfs_entry_o> o_metainfo;
-    if (p_reader->list_directory("/usr/share/metainfo", o_metainfo, s_error)) {
+    if (p_reader->payload_reader_list_directory("/usr/share/metainfo", o_metainfo, s_error)) {
         for (const squashfs_entry_o &o_file : o_metainfo) {
             if (std::string::npos == o_file.name.find(".appdata.xml")
                 && std::string::npos == o_file.name.find(".metainfo.xml")) {
                 continue;
             }
             std::string s_content;
-            if (!p_reader->read_file(o_file.path, s_content, s_error)) {
+            if (!p_reader->payload_reader_read_file(o_file.path, s_content, s_error)) {
                 continue;
             }
             const std::string s_version = version_from_appstream_text(s_content);
@@ -708,7 +708,7 @@ std::vector<integration_conflict_o> detect_application_conflicts(
     std::vector<integration_conflict_o> o_conflicts;
     const desktop_entry_locator_c o_locator(o_environment);
     for (const gnome_appimage::desktop::desktop_entry_candidate_o &o_candidate :
-         o_locator.list()) {
+         o_locator.desktop_entry_locator_list()) {
         const installed_appimage_o *p_record = nullptr;
         for (const installed_appimage_o &o_entry : o_installed) {
             if (o_entry.desktop_entry_path == o_candidate.path) {
@@ -725,12 +725,12 @@ std::vector<integration_conflict_o> detect_application_conflicts(
         // never a silent takeover.
         desktop_entry_file_o o_entry;
         std::vector<gnome_appimage::desktop::desktop_entry_diagnostic_o> o_diagnostics;
-        if (!desktop_entry_reader_c::parse_file(o_candidate.path, o_entry, o_diagnostics)) {
+        if (!desktop_entry_reader_c::desktop_entry_reader_parse_file(o_candidate.path, o_entry, o_diagnostics)) {
             continue;
         }
         if (b_managed && o_candidate.id == s_new_desktop_id) {
             const std::string s_existing_appimage =
-                exec_program(o_entry.value("Desktop Entry", "Exec").value_or(std::string()));
+                exec_program(o_entry.desktop_entry_file_value("Desktop Entry", "Exec").value_or(std::string()));
             const bool b_same_file = same_file_path(s_existing_appimage, s_new_appimage_path);
             const bool b_same_appimage =
                 b_same_file
@@ -739,11 +739,11 @@ std::vector<integration_conflict_o> detect_application_conflicts(
                 integration_conflict_o o_upgrade;
                 o_upgrade.desktop_id = o_candidate.id;
                 o_upgrade.path = o_candidate.path;
-                o_upgrade.name = o_entry.value("Desktop Entry", "Name").value_or(std::string());
+                o_upgrade.name = o_entry.desktop_entry_file_value("Desktop Entry", "Name").value_or(std::string());
                 o_upgrade.appimage_path = s_existing_appimage;
-                o_upgrade.icon = o_entry.value("Desktop Entry", "Icon").value_or(std::string());
+                o_upgrade.icon = o_entry.desktop_entry_file_value("Desktop Entry", "Icon").value_or(std::string());
                 o_upgrade.wm_class =
-                    o_entry.value("Desktop Entry", "StartupWMClass").value_or(std::string());
+                    o_entry.desktop_entry_file_value("Desktop Entry", "StartupWMClass").value_or(std::string());
                 o_upgrade.exec_exists =
                     !s_existing_appimage.empty() && fs::exists(s_existing_appimage);
                 if (o_upgrade.exec_exists) {
@@ -768,13 +768,13 @@ std::vector<integration_conflict_o> detect_application_conflicts(
             }
         }
         const std::string s_name_key = normalize_application_name(
-            o_entry.value("Desktop Entry", "Name").value_or(std::string()));
+            o_entry.desktop_entry_file_value("Desktop Entry", "Name").value_or(std::string()));
         const std::string s_appimage_name =
-            o_entry.value("Desktop Entry", "X-AppImage-Name").value_or(std::string());
+            o_entry.desktop_entry_file_value("Desktop Entry", "X-AppImage-Name").value_or(std::string());
         const std::string s_wm_class =
-            o_entry.value("Desktop Entry", "StartupWMClass").value_or(std::string());
+            o_entry.desktop_entry_file_value("Desktop Entry", "StartupWMClass").value_or(std::string());
         const std::string s_exec =
-            exec_program(o_entry.value("Desktop Entry", "Exec").value_or(std::string()));
+            exec_program(o_entry.desktop_entry_file_value("Desktop Entry", "Exec").value_or(std::string()));
         const std::string s_exec_stem = strip_extension(fs::path(s_exec).filename().string());
 
         const bool b_name_match =
@@ -801,9 +801,9 @@ std::vector<integration_conflict_o> detect_application_conflicts(
         integration_conflict_o o_conflict;
         o_conflict.desktop_id = o_candidate.id;
         o_conflict.path = o_candidate.path;
-        o_conflict.name = o_entry.value("Desktop Entry", "Name").value_or(std::string());
+        o_conflict.name = o_entry.desktop_entry_file_value("Desktop Entry", "Name").value_or(std::string());
         o_conflict.appimage_path = s_exec;
-        o_conflict.icon = o_entry.value("Desktop Entry", "Icon").value_or(std::string());
+        o_conflict.icon = o_entry.desktop_entry_file_value("Desktop Entry", "Icon").value_or(std::string());
         o_conflict.wm_class = s_wm_class;
         o_conflict.exec_exists = !s_exec.empty() && fs::exists(s_exec);
         if (o_conflict.exec_exists) {
@@ -816,11 +816,11 @@ std::vector<integration_conflict_o> detect_application_conflicts(
             o_conflict.origin = o_candidate.id == s_new_desktop_id
                                     ? "this tool (a different AppImage for the same identifier)"
                                     : "this tool";
-        } else if (!o_entry.value("Desktop Entry", "X-AppImage-Identifier")
+        } else if (!o_entry.desktop_entry_file_value("Desktop Entry", "X-AppImage-Identifier")
                         .value_or(std::string())
                         .empty()) {
             // This tool writes the same key, so provenance, not the key, decides.
-            o_conflict.origin = !o_entry.value("Desktop Entry", "X-Integrated-By")
+            o_conflict.origin = !o_entry.desktop_entry_file_value("Desktop Entry", "X-Integrated-By")
                                      .value_or(std::string())
                                      .empty()
                                     ? "this tool (launcher with no record)"
@@ -1129,16 +1129,16 @@ appimage_integrator_c::appimage_integrator_c() {
             o_environment_[s_name] = s_value;
         }
     }
-    build();
+    appimage_integrator_build();
 }
 
 appimage_integrator_c::appimage_integrator_c(
     const std::map<std::string, std::string> &o_environment)
     : o_environment_(o_environment) {
-    build();
+    appimage_integrator_build();
 }
 
-void appimage_integrator_c::build() {
+void appimage_integrator_c::appimage_integrator_build() {
     const std::optional<std::string> s_home = environment_value(o_environment_, VARIABLE_HOME);
     const std::optional<std::string> s_data_home =
         environment_value(o_environment_, VARIABLE_DATA_HOME);
@@ -1157,14 +1157,15 @@ void appimage_integrator_c::build() {
                                               : std::string("Applications");
     o_application_directories_.push_back(s_applications_directory_);
     const desktop_entry_locator_c o_locator(o_environment_);
-    for (const std::string &s_directory : o_locator.application_directories()) {
+    for (const std::string &s_directory :
+         o_locator.desktop_entry_locator_application_directories()) {
         if (s_directory != s_applications_directory_) {
             o_application_directories_.push_back(s_directory);
         }
     }
 }
 
-bool appimage_integrator_c::plan(const std::string &s_appimage_path,
+bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appimage_path,
                                  const integration_options_o &o_options,
                                  integration_plan_o &o_plan) const {
     o_plan = integration_plan_o{};
@@ -1175,7 +1176,7 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
         o_plan.appimage_path = o_error ? s_appimage_path : s_absolute;
 
         appimage_info_o o_info;
-        if (!appimage_reader_c::read(o_plan.appimage_path, o_info)) {
+        if (!appimage_reader_c::appimage_reader_read(o_plan.appimage_path, o_info)) {
             o_plan.error = o_info.error;
             return false;
         }
@@ -1248,7 +1249,7 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
         }
 
         std::vector<squashfs_entry_o> o_desktop_entries;
-        if (!p_reader->list_root_files_with_extension(".desktop", o_desktop_entries, s_error)) {
+        if (!p_reader->payload_reader_list_root_files_with_extension(".desktop", o_desktop_entries, s_error)) {
             o_plan.error = s_error;
             return false;
         }
@@ -1263,14 +1264,14 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
         o_plan.embedded_desktop_path = o_desktop_entries[0].path;
 
         std::string s_embedded_text;
-        if (!p_reader->read_file(o_plan.embedded_desktop_path, s_embedded_text, s_error)) {
+        if (!p_reader->payload_reader_read_file(o_plan.embedded_desktop_path, s_embedded_text, s_error)) {
             o_plan.error = s_error;
             return false;
         }
         desktop_entry_file_o o_entry;
         std::vector<gnome_appimage::desktop::desktop_entry_diagnostic_o> o_diagnostics;
-        desktop_entry_reader_c::parse_text(s_embedded_text, o_entry, o_diagnostics);
-        const desktop_entry_group_o *p_group = o_entry.desktop_entry_group();
+        desktop_entry_reader_c::desktop_entry_reader_parse_text(s_embedded_text, o_entry, o_diagnostics);
+        const desktop_entry_group_o *p_group = o_entry.desktop_entry_file_group();
         if (nullptr == p_group) {
             o_plan.error = "the embedded desktop entry has no [Desktop Entry] group";
             return false;
@@ -1285,7 +1286,7 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
                                 ? integration_identifier(s_probe)
                                 : o_options.identifier_override;
 
-        o_plan.name = o_entry.value("Desktop Entry", "Name").value_or(std::string());
+        o_plan.name = o_entry.desktop_entry_file_value("Desktop Entry", "Name").value_or(std::string());
         if (!o_options.name_override.empty()) {
             // A launcher may be renamed so several of them can be told apart; the
             // embedded name still drives conflict detection.
@@ -1294,13 +1295,13 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
                 o_plan.warnings.push_back(
                     "the requested name has no printable characters; the name from the "
                     "embedded entry is used instead");
-                o_plan.name = o_entry.value("Desktop Entry", "Name").value_or(std::string());
+                o_plan.name = o_entry.desktop_entry_file_value("Desktop Entry", "Name").value_or(std::string());
             } else if (o_plan.name != o_options.name_override) {
                 o_plan.notes.push_back("launcher name: " + o_plan.name);
             }
         }
-        o_plan.generic_name = o_entry.value("Desktop Entry", "GenericName").value_or(std::string());
-        o_plan.comment = o_entry.value("Desktop Entry", "Comment").value_or(std::string());
+        o_plan.generic_name = o_entry.desktop_entry_file_value("Desktop Entry", "GenericName").value_or(std::string());
+        o_plan.comment = o_entry.desktop_entry_file_value("Desktop Entry", "Comment").value_or(std::string());
         o_plan.detection_name = appimage_detection_name(o_info.detection);
         o_plan.file_size = o_info.file_size;
         o_plan.payload_size = o_info.payload_size;
@@ -1345,7 +1346,7 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
                                 : o_options.desktop_file_name;
 
         const std::string s_icon_value =
-            o_entry.value("Desktop Entry", "Icon").value_or(std::string());
+            o_entry.desktop_entry_file_value("Desktop Entry", "Icon").value_or(std::string());
         const std::string s_icon_base = integration_sanitize_token(
             0 != s_icon_value.find('/') && has_icon_extension(s_icon_value)
                 ? strip_extension(s_icon_value)
@@ -1361,7 +1362,7 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
             join_path(s_install_directory, fs::path(o_plan.appimage_path).filename().string());
 
         const std::string s_embedded_exec =
-            o_entry.value("Desktop Entry", "Exec").value_or(std::string());
+            o_entry.desktop_entry_file_value("Desktop Entry", "Exec").value_or(std::string());
         o_plan.field_code = exec_field_code(s_embedded_exec);
         o_plan.extra_exec_arguments = o_options.extra_exec_arguments;
         o_plan.sandbox = o_options.sandbox;
@@ -1424,7 +1425,7 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
                                    + ", which an earlier install set explicitly");
         } else {
             o_plan.startup_wm_class =
-                o_entry.value("Desktop Entry", "StartupWMClass").value_or(std::string());
+                o_entry.desktop_entry_file_value("Desktop Entry", "StartupWMClass").value_or(std::string());
             b_class_from_embedded_entry = !o_plan.startup_wm_class.empty();
         }
         if (o_plan.startup_wm_class.empty()) {
@@ -1444,23 +1445,23 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
                 }
                 std::sort(o_backups.begin(), o_backups.end());
                 const std::string s_name_key = normalize_application_name(
-                    o_entry.value("Desktop Entry", "Name").value_or(std::string()));
+                    o_entry.desktop_entry_file_value("Desktop Entry", "Name").value_or(std::string()));
                 for (const std::string &s_backup : o_backups) {
                     desktop_entry_file_o o_backup_entry;
                     std::vector<gnome_appimage::desktop::desktop_entry_diagnostic_o>
                         o_backup_diagnostics;
-                    if (!desktop_entry_reader_c::parse_file(s_backup, o_backup_entry,
+                    if (!desktop_entry_reader_c::desktop_entry_reader_parse_file(s_backup, o_backup_entry,
                                                             o_backup_diagnostics)) {
                         continue;
                     }
                     if (normalize_application_name(o_backup_entry
-                                                       .value("Desktop Entry", "Name")
+                                                       .desktop_entry_file_value("Desktop Entry", "Name")
                                                        .value_or(std::string()))
                         != s_name_key) {
                         continue;
                     }
                     const std::string s_class =
-                        o_backup_entry.value("Desktop Entry", "StartupWMClass")
+                        o_backup_entry.desktop_entry_file_value("Desktop Entry", "StartupWMClass")
                             .value_or(std::string());
                     if (!s_class.empty()) {
                         o_plan.startup_wm_class = s_class;
@@ -1475,13 +1476,13 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
         // Launchers that already represent this application.  The class takes part in
         // that decision, so the detection is a lambda: adopting a class below can change
         // which launchers match, and then it has to be asked again.
-        const std::vector<installed_appimage_o> o_installed = list_installed();
+        const std::vector<installed_appimage_o> o_installed = appimage_integrator_list_installed();
         const auto o_detect_conflicts = [&]() {
             return detect_application_conflicts(
                 o_environment_,
                 normalize_application_name(
-                    o_entry.value("Desktop Entry", "Name").value_or(std::string())),
-                o_entry.value("Desktop Entry", "X-AppImage-Name").value_or(std::string()),
+                    o_entry.desktop_entry_file_value("Desktop Entry", "Name").value_or(std::string())),
+                o_entry.desktop_entry_file_value("Desktop Entry", "X-AppImage-Name").value_or(std::string()),
                 o_plan.startup_wm_class,
                 strip_extension(fs::path(o_plan.appimage_path).filename().string()),
                 o_plan.appimage_path, o_plan.desktop_id, o_plan.identifier, o_installed,
@@ -1687,13 +1688,13 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
             std::set<std::string> o_installed_slots;
 
             std::vector<squashfs_entry_o> o_size_entries;
-            if (p_reader->list_directory("/usr/share/icons/hicolor", o_size_entries, s_error)) {
+            if (p_reader->payload_reader_list_directory("/usr/share/icons/hicolor", o_size_entries, s_error)) {
                 for (const squashfs_entry_o &o_size_entry : o_size_entries) {
                     if (squashfs_node_type_e::directory != o_size_entry.type) {
                         continue;
                     }
                     std::vector<squashfs_entry_o> o_apps_entries;
-                    if (!p_reader->list_directory(o_size_entry.path + "/apps", o_apps_entries,
+                    if (!p_reader->payload_reader_list_directory(o_size_entry.path + "/apps", o_apps_entries,
                                                  s_error)) {
                         continue;
                     }
@@ -1714,7 +1715,7 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
                             continue;
                         }
                         std::string s_data;
-                        if (!p_reader->read_file(o_icon_entry.path, s_data, s_error)) {
+                        if (!p_reader->payload_reader_read_file(o_icon_entry.path, s_data, s_error)) {
                             continue;
                         }
                         integration_icon_o o_icon;
@@ -1724,7 +1725,7 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
                         o_icon.extension = s_extension.empty() ? std::string(".png") : s_extension;
                         o_icon.content = s_data;
                         o_icon.pixel_size = std::max(
-                            0, icon_theme_locator_c::size_from_directory_name(s_size_directory));
+                            0, icon_theme_locator_c::icon_theme_locator_size_from_directory_name(s_size_directory));
                         o_installed_slots.insert(s_slot);
                         o_plan.icons.push_back(std::move(o_icon));
                     }
@@ -1732,7 +1733,7 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
             }
 
             std::vector<squashfs_entry_o> o_root_entries;
-            if (p_reader->list_root(o_root_entries, s_error)) {
+            if (p_reader->payload_reader_list_root(o_root_entries, s_error)) {
                 for (const squashfs_entry_o &o_root_entry : o_root_entries) {
                     if (squashfs_node_type_e::directory == o_root_entry.type) {
                         continue;
@@ -1754,7 +1755,7 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
                         continue;
                     }
                     std::string s_data;
-                    if (!p_reader->read_file(o_root_entry.path, s_data, s_error)) {
+                    if (!p_reader->payload_reader_read_file(o_root_entry.path, s_data, s_error)) {
                         continue;
                     }
                     integration_icon_o o_icon;
@@ -1793,13 +1794,13 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
 
         // MIME definition files shipped by the AppImage.
         std::vector<squashfs_entry_o> o_mime_entries;
-        if (p_reader->list_directory("/usr/share/mime/packages", o_mime_entries, s_error)) {
+        if (p_reader->payload_reader_list_directory("/usr/share/mime/packages", o_mime_entries, s_error)) {
             for (const squashfs_entry_o &o_mime_entry : o_mime_entries) {
                 if (".xml" != fs::path(o_mime_entry.name).extension().string()) {
                     continue;
                 }
                 std::string s_data;
-                if (!p_reader->read_file(o_mime_entry.path, s_data, s_error)) {
+                if (!p_reader->payload_reader_read_file(o_mime_entry.path, s_data, s_error)) {
                     continue;
                 }
                 integration_mime_package_o o_package;
@@ -1809,7 +1810,7 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
                 o_plan.mime_package_files.push_back(std::move(o_package));
             }
         }
-        o_plan.mime_types = o_entry.list_value("Desktop Entry", "MimeType");
+        o_plan.mime_types = o_entry.desktop_entry_file_list_value("Desktop Entry", "MimeType");
 
         // AppStream metadata shipped by the AppImage.  AppStream requires the file to be
         // named after the component id, so unlike a MIME definition the name cannot be
@@ -1821,7 +1822,7 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
         // wins, one file per component id is taken, and anything that is not metadata or
         // names no component is left where it is.
         std::vector<squashfs_entry_o> o_metainfo_entries;
-        if (p_reader->list_directory("/usr/share/metainfo", o_metainfo_entries, s_error)) {
+        if (p_reader->payload_reader_list_directory("/usr/share/metainfo", o_metainfo_entries, s_error)) {
             std::set<std::string> o_components_taken;
             for (int i_pass = 0; i_pass < 2; ++i_pass) {
                 const bool b_modern_pass = 0 == i_pass;
@@ -1835,7 +1836,7 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
                         continue;
                     }
                     std::string s_data;
-                    if (!p_reader->read_file(o_file.path, s_data, s_error)) {
+                    if (!p_reader->payload_reader_read_file(o_file.path, s_data, s_error)) {
                         continue;
                     }
                     const std::string s_id = appstream_id_from_text(s_data);
@@ -1874,7 +1875,7 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
         o_plan.manifest_path = join_path(s_state_directory_, o_plan.identifier + ".manifest");
 
         const std::string s_exec_in_embedded =
-            o_entry.value("Desktop Entry", "Exec").value_or(std::string());
+            o_entry.desktop_entry_file_value("Desktop Entry", "Exec").value_or(std::string());
         if (!s_exec_in_embedded.empty() && 0 == s_exec_in_embedded.find("AppRun")) {
             o_plan.notes.push_back(
                 "the embedded Exec names AppRun, which only exists inside the payload; the "
@@ -2011,7 +2012,7 @@ bool appimage_integrator_c::plan(const std::string &s_appimage_path,
     }
 }
 
-bool appimage_integrator_c::install(const integration_plan_o &o_plan,
+bool appimage_integrator_c::appimage_integrator_install(const integration_plan_o &o_plan,
                                     std::string &s_error) const {
     try {
         if (!o_plan.valid) {
@@ -2086,7 +2087,7 @@ bool appimage_integrator_c::install(const integration_plan_o &o_plan,
                     o_removed_conflicts.emplace_back(o_conflict.path, s_backup);
                 }
                 if (b_retire_manifest) {
-                    for (const installed_appimage_o &o_entry : list_installed()) {
+                    for (const installed_appimage_o &o_entry : appimage_integrator_list_installed()) {
                         if (o_entry.desktop_entry_path != o_conflict.path) {
                             continue;
                         }
@@ -2272,7 +2273,7 @@ bool appimage_integrator_c::install(const integration_plan_o &o_plan,
     }
 }
 
-bool appimage_integrator_c::uninstall(const std::string &s_identifier,
+bool appimage_integrator_c::appimage_integrator_uninstall(const std::string &s_identifier,
                                       bool b_remove_appimage,
                                       std::string &s_error) const {
     try {
@@ -2351,12 +2352,12 @@ bool appimage_integrator_c::uninstall(const std::string &s_identifier,
     }
 }
 
-std::string appimage_integrator_c::appimage_version(const std::string &s_appimage_path,
+std::string appimage_integrator_c::appimage_integrator_appimage_version(const std::string &s_appimage_path,
                                                     std::string &s_source) const {
     return version_of_appimage(s_appimage_path, s_source);
 }
 
-std::vector<installed_appimage_o> appimage_integrator_c::list_installed() const {
+std::vector<installed_appimage_o> appimage_integrator_c::appimage_integrator_list_installed() const {
     std::vector<installed_appimage_o> o_results;
     try {
         std::error_code o_error;
@@ -2404,12 +2405,12 @@ std::vector<installed_appimage_o> appimage_integrator_c::list_installed() const 
     return o_results;
 }
 
-std::string appimage_integrator_c::describe(const std::string &s_appimage_path,
+std::string appimage_integrator_c::appimage_integrator_describe(const std::string &s_appimage_path,
                                             const integration_options_o &o_options) const {
     std::ostringstream o_out;
     try {
         appimage_info_o o_info;
-        if (!appimage_reader_c::read(s_appimage_path, o_info)) {
+        if (!appimage_reader_c::appimage_reader_read(s_appimage_path, o_info)) {
             o_out << "Cannot read " << s_appimage_path << "\n" << o_info.error << "\n";
             return o_out.str();
         }
@@ -2456,10 +2457,10 @@ std::string appimage_integrator_c::describe(const std::string &s_appimage_path,
             auto p_reader = open_payload_reader(o_info, s_appimage_path, s_error);
             if (p_reader) {
                 std::vector<squashfs_entry_o> o_desktop_entries;
-                if (p_reader->list_root_files_with_extension(".desktop", o_desktop_entries, s_error)
+                if (p_reader->payload_reader_list_root_files_with_extension(".desktop", o_desktop_entries, s_error)
                     && !o_desktop_entries.empty()) {
                     std::string s_content;
-                    if (p_reader->read_file(o_desktop_entries[0].path, s_content, s_error)) {
+                    if (p_reader->payload_reader_read_file(o_desktop_entries[0].path, s_content, s_error)) {
                         o_out << "\nembedded desktop entry: " << o_desktop_entries[0].path << "\n"
                               << s_content;
                         if (s_content.empty() || '\n' != s_content.back()) {
@@ -2472,12 +2473,12 @@ std::string appimage_integrator_c::describe(const std::string &s_appimage_path,
                     o_out << "\nembedded desktop entry: (none)\n";
                 }
                 std::vector<squashfs_entry_o> o_root_entries;
-                if (p_reader->list_root(o_root_entries, s_error)) {
+                if (p_reader->payload_reader_list_root(o_root_entries, s_error)) {
                     o_out << "\npayload root:\n";
                     for (const squashfs_entry_o &o_entry : o_root_entries) {
                         std::uint64_t u_size = o_entry.size;
                         squashfs_stat_o o_stat;
-                        if (p_reader->stat(o_entry.path, o_stat, s_error)) {
+                        if (p_reader->payload_reader_stat(o_entry.path, o_stat, s_error)) {
                             u_size = o_stat.size;
                         }
                         o_out << "  " << squashfs_node_type_name(o_entry.type) << "\t" << u_size
@@ -2490,8 +2491,8 @@ std::string appimage_integrator_c::describe(const std::string &s_appimage_path,
         }
 
         integration_plan_o o_plan;
-        if (plan(s_appimage_path, o_options, o_plan)) {
-            o_out << "\n" << describe_plan(o_plan);
+        if (appimage_integrator_plan(s_appimage_path, o_options, o_plan)) {
+            o_out << "\n" << appimage_integrator_describe_plan(o_plan);
         } else {
             o_out << "\ninstall preview unavailable: " << o_plan.error << "\n";
             for (const integration_conflict_o &o_conflict : o_plan.conflicts) {
@@ -2505,7 +2506,7 @@ std::string appimage_integrator_c::describe(const std::string &s_appimage_path,
     return o_out.str();
 }
 
-std::string appimage_integrator_c::describe_plan(const integration_plan_o &o_plan) const {
+std::string appimage_integrator_c::appimage_integrator_describe_plan(const integration_plan_o &o_plan) const {
     std::ostringstream o_out;
     if (!o_plan.valid) {
         o_out << o_plan.error << "\n";
@@ -2568,7 +2569,7 @@ std::string appimage_integrator_c::describe_plan(const integration_plan_o &o_pla
     return o_out.str();
 }
 
-std::vector<audit_finding_o> appimage_integrator_c::audit() const {
+std::vector<audit_finding_o> appimage_integrator_c::appimage_integrator_audit() const {
     std::vector<audit_finding_o> o_findings;
     try {
         const desktop_entry_locator_c o_locator(o_environment_);
@@ -2576,21 +2577,21 @@ std::vector<audit_finding_o> appimage_integrator_c::audit() const {
         const std::vector<std::string> o_common_themes = {"Yaru", "Adwaita", "gnome",
                                                           "Humanity", "HighContrast"};
         const std::vector<gnome_appimage::desktop::desktop_entry_candidate_o> o_candidates =
-            o_locator.list();
-        const std::vector<installed_appimage_o> o_installed = list_installed();
+            o_locator.desktop_entry_locator_list();
+        const std::vector<installed_appimage_o> o_installed = appimage_integrator_list_installed();
 
         std::map<std::string, std::vector<std::string>> o_groups;
         for (const gnome_appimage::desktop::desktop_entry_candidate_o &o_candidate :
              o_candidates) {
             desktop_entry_file_o o_entry;
             std::vector<gnome_appimage::desktop::desktop_entry_diagnostic_o> o_diagnostics;
-            if (!desktop_entry_reader_c::parse_file(o_candidate.path, o_entry, o_diagnostics)) {
+            if (!desktop_entry_reader_c::desktop_entry_reader_parse_file(o_candidate.path, o_entry, o_diagnostics)) {
                 o_findings.push_back({audit_finding_o::severity_e::error, o_candidate.id,
                                       "the desktop entry cannot be parsed",
                                       "run: desktop-inspect " + o_candidate.path});
                 continue;
             }
-            const std::string s_exec = o_entry.value("Desktop Entry", "Exec").value_or("");
+            const std::string s_exec = o_entry.desktop_entry_file_value("Desktop Entry", "Exec").value_or("");
             const std::string s_program = exec_program(s_exec);
             if (!s_program.empty()) {
                 if (0 == s_program.find('/')) {
@@ -2606,7 +2607,7 @@ std::vector<audit_finding_o> appimage_integrator_c::audit() const {
                 }
             }
             const std::string s_try_exec =
-                o_entry.value("Desktop Entry", "TryExec").value_or("");
+                o_entry.desktop_entry_file_value("Desktop Entry", "TryExec").value_or("");
             if (!s_try_exec.empty() && !fs::exists(s_try_exec)) {
                 o_findings.push_back({audit_finding_o::severity_e::error, o_candidate.id,
                                       "TryExec target is missing: " + s_try_exec,
@@ -2617,7 +2618,7 @@ std::vector<audit_finding_o> appimage_integrator_c::audit() const {
                 if (0 != o_group.name.compare(0, s_action_prefix.size(), s_action_prefix)) {
                     continue;
                 }
-                const desktop_entry_key_o *p_action_exec = o_group.find_key("Exec");
+                const desktop_entry_key_o *p_action_exec = o_group.desktop_entry_group_find_key("Exec");
                 if (nullptr == p_action_exec) {
                     continue;
                 }
@@ -2631,7 +2632,7 @@ std::vector<audit_finding_o> appimage_integrator_c::audit() const {
                          "re-integrate the AppImage to replace the action"});
                 }
             }
-            if (!o_entry.value("Desktop Entry", "X-AppImage-Identifier").value_or("").empty()) {
+            if (!o_entry.desktop_entry_file_value("Desktop Entry", "X-AppImage-Identifier").value_or("").empty()) {
                 // This tool writes X-AppImage-Identifier too, so match it against the
                 // records before blaming AppImageLauncher.
                 std::vector<const installed_appimage_o *> o_records;
@@ -2642,7 +2643,7 @@ std::vector<audit_finding_o> appimage_integrator_c::audit() const {
                 }
                 if (o_records.empty()) {
                     const bool b_written_by_this_tool =
-                        !o_entry.value("Desktop Entry", "X-Integrated-By").value_or("").empty();
+                        !o_entry.desktop_entry_file_value("Desktop Entry", "X-Integrated-By").value_or("").empty();
                     o_findings.push_back(
                         {audit_finding_o::severity_e::info, o_candidate.id,
                          b_written_by_this_tool
@@ -2676,19 +2677,19 @@ std::vector<audit_finding_o> appimage_integrator_c::audit() const {
                          "uninstall the record that should not own this launcher"});
                 }
             }
-            const std::string s_icon = o_entry.value("Desktop Entry", "Icon").value_or("");
+            const std::string s_icon = o_entry.desktop_entry_file_value("Desktop Entry", "Icon").value_or("");
             if (!s_icon.empty() && 0 == s_icon.find('/')) {
                 o_findings.push_back({audit_finding_o::severity_e::warning, o_candidate.id,
                                       "Icon is an absolute path, so themes and scaling do not "
                                       "apply: " + s_icon,
                                       "install the icon under hicolor and use a name"});
             } else if (!s_icon.empty()) {
-                bool b_resolved = o_icon_locator.lookup(s_icon).found;
+                bool b_resolved = o_icon_locator.icon_theme_locator_lookup(s_icon).found;
                 for (const std::string &s_theme : o_common_themes) {
                     if (b_resolved) {
                         break;
                     }
-                    b_resolved = o_icon_locator.lookup(s_icon, s_theme).found;
+                    b_resolved = o_icon_locator.icon_theme_locator_lookup(s_icon, s_theme).found;
                 }
                 if (!b_resolved) {
                     o_findings.push_back({audit_finding_o::severity_e::warning, o_candidate.id,
@@ -2703,7 +2704,7 @@ std::vector<audit_finding_o> appimage_integrator_c::audit() const {
                 std::string::npos != s_exec.find(".AppImage")
                 || std::string::npos != s_try_exec.find(".AppImage");
             if (b_appimage_launcher) {
-                if (o_entry.value("Desktop Entry", "StartupWMClass").value_or("").empty()) {
+                if (o_entry.desktop_entry_file_value("Desktop Entry", "StartupWMClass").value_or("").empty()) {
                     o_findings.push_back(
                         {audit_finding_o::severity_e::warning, o_candidate.id,
                          "AppImage launcher has no StartupWMClass, so the dock may not match the "
@@ -2711,7 +2712,7 @@ std::vector<audit_finding_o> appimage_integrator_c::audit() const {
                          "run: appimage-integrate windows to read the class while the application "
                          "runs, then reinstall with --wm-class (or --wm-class-from-window)"});
                 }
-                std::string s_key = o_entry.value("Desktop Entry", "Name").value_or("");
+                std::string s_key = o_entry.desktop_entry_file_value("Desktop Entry", "Name").value_or("");
                 const std::size_t i_suffix = s_key.rfind(" (");
                 if (std::string::npos != i_suffix && ')' == s_key.back()) {
                     s_key = s_key.substr(0, i_suffix);
@@ -2739,7 +2740,7 @@ std::vector<audit_finding_o> appimage_integrator_c::audit() const {
                 continue;
             }
             appimage_info_o o_info;
-            if (!appimage_reader_c::read(o_entry.appimage_path, o_info)) {
+            if (!appimage_reader_c::appimage_reader_read(o_entry.appimage_path, o_info)) {
                 continue;
             }
             const std::string s_subject = fs::path(o_entry.appimage_path).filename().string();
@@ -2838,7 +2839,7 @@ std::vector<audit_finding_o> appimage_integrator_c::audit() const {
         const mime_association_reader_c o_mime(o_environment_);
         for (const char *s_type : {"application/vnd.appimage", "application/x-appimage",
                                    "application/x-iso9660-appimage"}) {
-            const gnome_appimage::desktop::mime_lookup_o o_lookup = o_mime.lookup(s_type);
+            const gnome_appimage::desktop::mime_lookup_o o_lookup = o_mime.mime_association_reader_lookup(s_type);
             if (o_lookup.found) {
                 o_findings.push_back(
                     {audit_finding_o::severity_e::info, s_type,

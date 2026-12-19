@@ -70,7 +70,7 @@ int main(int i_argument_count, char **p_arguments) {
     // A text file is not an ELF and is rejected.
     const std::string s_text_path = s_temporary + "/plain.txt";
     CHECK(write_file_bytes(s_text_path, "not an elf\n"));
-    CHECK(!appimage_reader_c::read(s_text_path, o_info));
+    CHECK(!appimage_reader_c::appimage_reader_read(s_text_path, o_info));
     CHECK(appimage_detection_e::not_elf == o_info.detection);
     CHECK(!o_info.error.empty());
 
@@ -82,7 +82,7 @@ int main(int i_argument_count, char **p_arguments) {
     }
     const std::string s_plain_path = s_temporary + "/plain.elf";
     CHECK(write_file_bytes(s_plain_path, s_elf));
-    CHECK(appimage_reader_c::read(s_plain_path, o_info));
+    CHECK(appimage_reader_c::appimage_reader_read(s_plain_path, o_info));
     CHECK(appimage_detection_e::elf_without_appimage_magic == o_info.detection);
     CHECK(0 < o_info.elf.elf_size);
     CHECK(32 == o_info.elf.elf_class || 64 == o_info.elf.elf_class);
@@ -150,7 +150,7 @@ int main(int i_argument_count, char **p_arguments) {
     s_fake.append(4096, '\0');
     const std::string s_fake_path = s_temporary + "/fake.AppImage";
     CHECK(write_file_bytes(s_fake_path, s_fake));
-    CHECK(appimage_reader_c::read(s_fake_path, o_info));
+    CHECK(appimage_reader_c::appimage_reader_read(s_fake_path, o_info));
     CHECK(appimage_detection_e::type2 == o_info.detection);
     CHECK(u_payload_offset == o_info.payload_offset);
     CHECK(4096 == o_info.payload_size);
@@ -172,7 +172,7 @@ int main(int i_argument_count, char **p_arguments) {
             s_full.append(s_squashfs);
             const std::string s_appimage_path = s_temporary + "/real.AppImage";
             CHECK(write_file_bytes(s_appimage_path, s_full));
-            CHECK(appimage_reader_c::read(s_appimage_path, o_info));
+            CHECK(appimage_reader_c::appimage_reader_read(s_appimage_path, o_info));
             CHECK(appimage_detection_e::type2 == o_info.detection);
             CHECK(u_payload_offset == o_info.payload_offset);
             CHECK(s_squashfs.size() == o_info.payload_size);

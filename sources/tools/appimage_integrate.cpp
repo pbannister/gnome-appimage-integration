@@ -302,28 +302,28 @@ std::string embedded_name(const std::string &s_appimage_path) {
     using gnome_appimage::desktop::desktop_entry_reader_c;
 
     appimage_info_o o_info;
-    if (!appimage_reader_c::read(s_appimage_path, o_info)
+    if (!appimage_reader_c::appimage_reader_read(s_appimage_path, o_info)
         || appimage_detection_e::type2 != o_info.detection || !o_info.has_squashfs) {
         return {};
     }
     squashfs_reader_c o_reader;
     std::string s_error;
-    if (!o_reader.open(s_appimage_path, o_info.payload_offset, s_error)) {
+    if (!o_reader.payload_reader_open(s_appimage_path, o_info.payload_offset, s_error)) {
         return {};
     }
     std::vector<gnome_appimage::appimage::squashfs_entry_o> o_desktop_entries;
-    if (!o_reader.list_root_files_with_extension(".desktop", o_desktop_entries, s_error)
+    if (!o_reader.payload_reader_list_root_files_with_extension(".desktop", o_desktop_entries, s_error)
         || o_desktop_entries.empty()) {
         return {};
     }
     std::string s_content;
-    if (!o_reader.read_file(o_desktop_entries[0].path, s_content, s_error)) {
+    if (!o_reader.payload_reader_read_file(o_desktop_entries[0].path, s_content, s_error)) {
         return {};
     }
     desktop_entry_file_o o_entry;
     std::vector<gnome_appimage::desktop::desktop_entry_diagnostic_o> o_diagnostics;
-    desktop_entry_reader_c::parse_text(s_content, o_entry, o_diagnostics);
-    return o_entry.value("Desktop Entry", "Name").value_or(std::string());
+    desktop_entry_reader_c::desktop_entry_reader_parse_text(s_content, o_entry, o_diagnostics);
+    return o_entry.desktop_entry_file_value("Desktop Entry", "Name").value_or(std::string());
 }
 
 void print_plan_text(const integration_plan_o &o_plan) {
@@ -482,7 +482,7 @@ int command_plan_or_explain(const std::string &s_path,
         o_effective.tool_path = tool_path(o_integrator);
     }
     integration_plan_o o_plan;
-    if (!o_integrator.plan(s_path, o_effective, o_plan)) {
+    if (!o_integrator.appimage_integrator_plan(s_path, o_effective, o_plan)) {
         std::cerr << "error: " << o_plan.error << '\n';
         return EXIT_ERROR;
     }
@@ -501,7 +501,7 @@ int command_explain_json(const std::string &s_path, const integration_options_o 
     using gnome_appimage::tools::json_escape;
     const appimage_integrator_c o_integrator;
     integration_plan_o o_plan;
-    const bool b_valid = o_integrator.plan(s_path, o_options, o_plan);
+    const bool b_valid = o_integrator.appimage_integrator_plan(s_path, o_options, o_plan);
     const update_information_o o_update =
         understand_update_information(o_plan.update_information);
     std::cout << "{\"path\":\"" << json_escape(s_path) << "\""
@@ -610,7 +610,7 @@ int command_explain_json(const std::string &s_path, const integration_options_o 
 
 int command_explain(const std::string &s_path, const integration_options_o &o_options) {
     const appimage_integrator_c o_integrator;
-    std::cout << o_integrator.describe(s_path, o_options);
+    std::cout << o_integrator.appimage_integrator_describe(s_path, o_options);
     return EXIT_OK;
 }
 
@@ -623,7 +623,7 @@ int command_install(const std::string &s_path,
         o_effective.tool_path = tool_path(o_integrator);
     }
     integration_plan_o o_plan;
-    if (!o_integrator.plan(s_path, o_effective, o_plan)) {
+    if (!o_integrator.appimage_integrator_plan(s_path, o_effective, o_plan)) {
         std::cerr << "error: " << o_plan.error << '\n';
         return EXIT_ERROR;
     }
@@ -645,7 +645,7 @@ int command_install(const std::string &s_path,
     }
 
     std::string s_error;
-    if (!o_integrator.install(o_plan, s_error)) {
+    if (!o_integrator.appimage_integrator_install(o_plan, s_error)) {
         std::cerr << "error: " << s_error << '\n';
         return EXIT_ERROR;
     }
@@ -658,7 +658,7 @@ int command_install(const std::string &s_path,
 int command_uninstall(const std::string &s_identifier, bool b_remove_appimage) {
     const appimage_integrator_c o_integrator;
     std::string s_error;
-    if (!o_integrator.uninstall(s_identifier, b_remove_appimage, s_error)) {
+    if (!o_integrator.appimage_integrator_uninstall(s_identifier, b_remove_appimage, s_error)) {
         std::cerr << "error: " << s_error << '\n';
         return EXIT_ERROR;
     }
@@ -668,7 +668,7 @@ int command_uninstall(const std::string &s_identifier, bool b_remove_appimage) {
 
 int command_list(bool b_json) {
     const appimage_integrator_c o_integrator;
-    const std::vector<installed_appimage_o> o_installed = o_integrator.list_installed();
+    const std::vector<installed_appimage_o> o_installed = o_integrator.appimage_integrator_list_installed();
     if (b_json) {
         std::cout << '[';
     }
@@ -1226,11 +1226,11 @@ bool build_refresh_plan_for(const appimage_integrator_c &o_integrator,
     std::string s_launcher_class;
     desktop_entry_file_o o_launcher;
     std::vector<gnome_appimage::desktop::desktop_entry_diagnostic_o> o_diagnostics;
-    if (desktop_entry_reader_c::parse_file(o_entry.desktop_entry_path, o_launcher,
+    if (desktop_entry_reader_c::desktop_entry_reader_parse_file(o_entry.desktop_entry_path, o_launcher,
                                            o_diagnostics)) {
-        s_name = o_launcher.value("Desktop Entry", "Name").value_or(std::string());
+        s_name = o_launcher.desktop_entry_file_value("Desktop Entry", "Name").value_or(std::string());
         s_launcher_class =
-            o_launcher.value("Desktop Entry", "StartupWMClass").value_or(std::string());
+            o_launcher.desktop_entry_file_value("Desktop Entry", "StartupWMClass").value_or(std::string());
     }
 
     // The class to write: an explicit --wm-class, then the running application when
@@ -1281,7 +1281,7 @@ bool build_refresh_plan_for(const appimage_integrator_c &o_integrator,
     o_options.sandbox = o_entry.sandbox;
     o_options.appimaged_running = appimaged_is_running();
 
-    if (!o_integrator.plan(s_appimage_path, o_options, o_plan)) {
+    if (!o_integrator.appimage_integrator_plan(s_appimage_path, o_options, o_plan)) {
         s_error = o_plan.error;
         return false;
     }
@@ -1305,7 +1305,7 @@ int command_refresh(bool b_json, bool b_assume_yes, bool b_dry_run, bool b_wm_cl
     using gnome_appimage::tools::json_escape;
 
     const appimage_integrator_c o_integrator;
-    const std::vector<installed_appimage_o> o_installed = o_integrator.list_installed();
+    const std::vector<installed_appimage_o> o_installed = o_integrator.appimage_integrator_list_installed();
     if (o_installed.empty()) {
         if (b_json) {
             std::cout << "{\"launchers\":[],\"skipped\":[],\"written\":0}\n";
@@ -1402,7 +1402,7 @@ int command_refresh(bool b_json, bool b_assume_yes, bool b_dry_run, bool b_wm_cl
     for (std::size_t i_index = 0; i_index < o_plans.size(); i_index++) {
         const integration_plan_o &o_plan = o_plans[i_index];
         std::string s_error;
-        if (!o_integrator.install(o_plan, s_error)) {
+        if (!o_integrator.appimage_integrator_install(o_plan, s_error)) {
             o_failed.push_back(o_plan.desktop_entry_path + ": " + s_error);
             std::cerr << "error: " << o_plan.desktop_entry_path << ": " << s_error << '\n';
             continue;
@@ -1577,31 +1577,31 @@ bool http_get(const std::string &s_url, const std::string &s_accept, bool b_firs
 // Read the fields of one release object from the GitHub API.
 bool release_from_object(const gnome_appimage::json::value_c &o_object,
                          update_release_o &o_release) {
-    const gnome_appimage::json::value_c *p_tag = o_object.member("tag_name");
-    if (nullptr == p_tag || !p_tag->is_string()) {
+    const gnome_appimage::json::value_c *p_tag = o_object.value_member("tag_name");
+    if (nullptr == p_tag || !p_tag->value_is_string()) {
         return false;
     }
-    o_release.tag = p_tag->as_string();
-    const gnome_appimage::json::value_c *p_prerelease = o_object.member("prerelease");
-    o_release.b_prerelease = nullptr != p_prerelease && p_prerelease->as_boolean();
-    const gnome_appimage::json::value_c *p_assets = o_object.member("assets");
-    if (nullptr == p_assets || !p_assets->is_array()) {
+    o_release.tag = p_tag->value_as_string();
+    const gnome_appimage::json::value_c *p_prerelease = o_object.value_member("prerelease");
+    o_release.b_prerelease = nullptr != p_prerelease && p_prerelease->value_as_boolean();
+    const gnome_appimage::json::value_c *p_assets = o_object.value_member("assets");
+    if (nullptr == p_assets || !p_assets->value_is_array()) {
         return true;
     }
-    for (const gnome_appimage::json::value_c &o_asset : p_assets->items()) {
-        const gnome_appimage::json::value_c *p_name = o_asset.member("name");
-        if (nullptr == p_name || !p_name->is_string()) {
+    for (const gnome_appimage::json::value_c &o_asset : p_assets->value_items()) {
+        const gnome_appimage::json::value_c *p_name = o_asset.value_member("name");
+        if (nullptr == p_name || !p_name->value_is_string()) {
             continue;
         }
         update_asset_o o_found;
-        o_found.name = p_name->as_string();
-        const gnome_appimage::json::value_c *p_size = o_asset.member("size");
-        if (nullptr != p_size && p_size->is_number()) {
-            o_found.i_size = static_cast<long long>(p_size->as_number());
+        o_found.name = p_name->value_as_string();
+        const gnome_appimage::json::value_c *p_size = o_asset.value_member("size");
+        if (nullptr != p_size && p_size->value_is_number()) {
+            o_found.i_size = static_cast<long long>(p_size->value_as_number());
         }
-        const gnome_appimage::json::value_c *p_url = o_asset.member("browser_download_url");
-        if (nullptr != p_url && p_url->is_string()) {
-            o_found.url = p_url->as_string();
+        const gnome_appimage::json::value_c *p_url = o_asset.value_member("browser_download_url");
+        if (nullptr != p_url && p_url->value_is_string()) {
+            o_found.url = p_url->value_as_string();
         }
         o_release.o_assets.push_back(std::move(o_found));
     }
@@ -1614,26 +1614,26 @@ bool release_from_response(const std::string &s_body, bool b_is_list, bool b_wan
                            update_release_o &o_release, std::string &s_error) {
     std::string s_json_error;
     const gnome_appimage::json::value_c o_value =
-        gnome_appimage::json::value_c::parse(s_body, s_json_error);
+        gnome_appimage::json::value_c::value_parse(s_body, s_json_error);
     if (!s_json_error.empty()) {
         s_error = "the answer is not JSON: " + s_json_error;
         return false;
     }
     if (!b_is_list) {
-        if (!o_value.is_object() || !release_from_object(o_value, o_release)) {
-            const gnome_appimage::json::value_c *p_message = o_value.member("message");
-            s_error = nullptr != p_message && p_message->is_string()
-                          ? "the API answered: " + p_message->as_string()
+        if (!o_value.value_is_object() || !release_from_object(o_value, o_release)) {
+            const gnome_appimage::json::value_c *p_message = o_value.value_member("message");
+            s_error = nullptr != p_message && p_message->value_is_string()
+                          ? "the API answered: " + p_message->value_as_string()
                           : "the answer describes no release";
             return false;
         }
         return true;
     }
-    if (!o_value.is_array() || o_value.items().empty()) {
+    if (!o_value.value_is_array() || o_value.value_items().empty()) {
         s_error = "the API answered with no releases";
         return false;
     }
-    for (const gnome_appimage::json::value_c &o_item : o_value.items()) {
+    for (const gnome_appimage::json::value_c &o_item : o_value.value_items()) {
         update_release_o o_candidate;
         if (!release_from_object(o_item, o_candidate)) {
             continue;
@@ -1877,14 +1877,14 @@ std::vector<update_check_o> run_update_checks(const appimage_integrator_c &o_int
     for (const std::string &s_target : o_paths) {
         gnome_appimage::appimage::appimage_info_o o_info;
         update_check_o o_check;
-        if (!gnome_appimage::appimage::appimage_reader_c::read(s_target, o_info)) {
+        if (!gnome_appimage::appimage::appimage_reader_c::appimage_reader_read(s_target, o_info)) {
             o_check.appimage = s_target;
             o_check.problem = o_info.error;
             o_checks.push_back(std::move(o_check));
             continue;
         }
         std::string s_version_source;
-        const std::string s_version = o_integrator.appimage_version(s_target, s_version_source);
+        const std::string s_version = o_integrator.appimage_integrator_appimage_version(s_target, s_version_source);
         check_update(s_target, o_info.update_information, s_version, s_version_source, o_check);
         o_checks.push_back(std::move(o_check));
     }
@@ -1928,11 +1928,11 @@ bool sha256_of_file(const std::string &s_path, std::string &s_digest, std::strin
         o_input.read(o_buffer.data(), static_cast<std::streamsize>(o_buffer.size()));
         const std::streamsize i_count = o_input.gcount();
         if (0 < i_count) {
-            o_hash.update(reinterpret_cast<const std::uint8_t *>(o_buffer.data()),
+            o_hash.sha256_update(reinterpret_cast<const std::uint8_t *>(o_buffer.data()),
                           static_cast<std::size_t>(i_count));
         }
     }
-    s_digest = o_hash.hex_digest();
+    s_digest = o_hash.sha256_hex_digest();
     return true;
 }
 
@@ -2051,7 +2051,7 @@ bool verify_download(const std::string &s_path, const std::string &s_digest_url,
     }
 
     appimage_info_o o_info;
-    if (!appimage_reader_c::read(s_path, o_info)) {
+    if (!appimage_reader_c::appimage_reader_read(s_path, o_info)) {
         o_result.problem = "the downloaded file cannot be read as an AppImage: " + o_info.error;
         o_result.b_refused = true;
         return true;
@@ -2108,7 +2108,7 @@ void retarget_records(const appimage_integrator_c &o_integrator,
             continue;
         }
         std::string s_install_error;
-        if (!o_integrator.install(o_plan, s_install_error)) {
+        if (!o_integrator.appimage_integrator_install(o_plan, s_install_error)) {
             s_note += "; the launcher " + o_entry.desktop_id
                       + " was not re-rendered: " + s_install_error;
             continue;
@@ -2252,7 +2252,7 @@ int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_no
     if (b_all) {
         // Several records can describe launchers for one file; handle the file once.
         std::vector<std::string> o_seen;
-        for (const installed_appimage_o &o_entry : o_integrator.list_installed()) {
+        for (const installed_appimage_o &o_entry : o_integrator.appimage_integrator_list_installed()) {
             std::error_code o_error;
             const std::string s_key =
                 fs::weakly_canonical(fs::path(o_entry.appimage_path), o_error).string();
@@ -2341,7 +2341,7 @@ int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_no
     }
 
     // Applying: decide first, so nothing is downloaded before the choices are known.
-    const std::vector<installed_appimage_o> o_records = o_integrator.list_installed();
+    const std::vector<installed_appimage_o> o_records = o_integrator.appimage_integrator_list_installed();
     std::vector<std::size_t> o_todo;
     bool b_failed = false;
     for (std::size_t i_index = 0; i_index < o_checks.size(); i_index++) {
@@ -2524,11 +2524,11 @@ int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_no
 std::string launcher_appimage(const gnome_appimage::desktop::desktop_entry_file_o &o_entry) {
     const std::string s_exec =
         gnome_appimage::desktop::desktop_exec_program(
-            o_entry.value("Desktop Entry", "Exec").value_or(std::string()));
+            o_entry.desktop_entry_file_value("Desktop Entry", "Exec").value_or(std::string()));
     if (!s_exec.empty()) {
         return s_exec;
     }
-    return o_entry.value("Desktop Entry", "TryExec").value_or(std::string());
+    return o_entry.desktop_entry_file_value("Desktop Entry", "TryExec").value_or(std::string());
 }
 
 int command_migrate(const std::string &s_target, bool b_assume_yes, bool b_dry_run,
@@ -2544,7 +2544,7 @@ int command_migrate(const std::string &s_target, bool b_assume_yes, bool b_dry_r
     std::error_code o_exists_error;
     if (!fs::is_regular_file(s_target, o_exists_error)) {
         const desktop_entry_locator_c o_locator;
-        const std::optional<desktop_entry_candidate_o> o_candidate = o_locator.locate(s_target);
+        const std::optional<desktop_entry_candidate_o> o_candidate = o_locator.desktop_entry_locator_locate(s_target);
         if (!o_candidate.has_value()) {
             std::cerr << "error: no launcher named " << s_target
                       << " on the desktop file search path\n";
@@ -2555,13 +2555,13 @@ int command_migrate(const std::string &s_target, bool b_assume_yes, bool b_dry_r
 
     desktop_entry_file_o o_entry;
     std::vector<gnome_appimage::desktop::desktop_entry_diagnostic_o> o_diagnostics;
-    if (!desktop_entry_reader_c::parse_file(s_launcher, o_entry, o_diagnostics)) {
+    if (!desktop_entry_reader_c::desktop_entry_reader_parse_file(s_launcher, o_entry, o_diagnostics)) {
         std::cerr << "error: cannot read the launcher " << s_launcher << '\n';
         return EXIT_ERROR;
     }
     const std::string s_integrated_by =
-        o_entry.value("Desktop Entry", "X-Integrated-By").value_or(std::string());
-    const std::string s_name = o_entry.value("Desktop Entry", "Name").value_or(std::string());
+        o_entry.desktop_entry_file_value("Desktop Entry", "X-Integrated-By").value_or(std::string());
+    const std::string s_name = o_entry.desktop_entry_file_value("Desktop Entry", "Name").value_or(std::string());
     const std::string s_appimage = launcher_appimage(o_entry);
 
     const bool b_ours = "gnome-appimage-integration" == s_integrated_by;
@@ -2628,7 +2628,7 @@ int command_migrate(const std::string &s_target, bool b_assume_yes, bool b_dry_r
     o_effective.tool_path = tool_path(o_integrator);
 
     integration_plan_o o_plan;
-    if (!o_integrator.plan(s_appimage, o_effective, o_plan)) {
+    if (!o_integrator.appimage_integrator_plan(s_appimage, o_effective, o_plan)) {
         if (b_json) {
             o_print_json(false, o_plan.error, nullptr);
         } else {
@@ -2663,7 +2663,7 @@ int command_migrate(const std::string &s_target, bool b_assume_yes, bool b_dry_r
     }
 
     std::string s_error;
-    if (!o_integrator.install(o_plan, s_error)) {
+    if (!o_integrator.appimage_integrator_install(o_plan, s_error)) {
         if (b_json) {
             o_print_json(false, s_error, nullptr);
         } else {
@@ -2691,13 +2691,13 @@ int command_migrate(const std::string &s_target, bool b_assume_yes, bool b_dry_r
 
 int command_audit(bool b_json, bool b_check) {
     const appimage_integrator_c o_integrator;
-    std::vector<audit_finding_o> o_findings = o_integrator.audit();
+    std::vector<audit_finding_o> o_findings = o_integrator.appimage_integrator_audit();
     if (b_check) {
         // Asking the transport is opt-in: it needs the network and the desktop's
         // AppImages, and an audit that reaches out on its own would be a surprise.
         std::vector<std::string> o_paths;
         std::vector<std::string> o_seen;
-        for (const installed_appimage_o &o_entry : o_integrator.list_installed()) {
+        for (const installed_appimage_o &o_entry : o_integrator.appimage_integrator_list_installed()) {
             std::error_code o_error;
             const std::string s_key =
                 fs::weakly_canonical(fs::path(o_entry.appimage_path), o_error).string();
@@ -2776,7 +2776,7 @@ std::string run_problem_for_file(const std::string &s_path) {
     using gnome_appimage::appimage::appimage_reader_c;
 
     appimage_info_o o_info;
-    if (!appimage_reader_c::read(s_path, o_info)) {
+    if (!appimage_reader_c::appimage_reader_read(s_path, o_info)) {
         return "";
     }
     const appimage_cpu_check_o o_cpu = appimage_cpu_check(o_info.elf);
@@ -2883,12 +2883,15 @@ std::string read_text_file(const std::string &s_path) {
 }
 
 std::string handler_desktop_path(const appimage_integrator_c &o_integrator) {
-    return (fs::path(o_integrator.application_directories()[0]) / HANDLER_DESKTOP_ID).string();
+    return (fs::path(o_integrator.appimage_integrator_application_directories()[0])
+            / HANDLER_DESKTOP_ID)
+        .string();
 }
 
 // The pre-rename entry, if it is still on disk.
 std::string handler_legacy_desktop_path(const appimage_integrator_c &o_integrator) {
-    return (fs::path(o_integrator.application_directories()[0]) / HANDLER_LEGACY_DESKTOP_ID)
+    return (fs::path(o_integrator.appimage_integrator_application_directories()[0])
+            / HANDLER_LEGACY_DESKTOP_ID)
         .string();
 }
 
@@ -2925,7 +2928,7 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
         return EXIT_ERROR;
     }
     std::error_code o_error;
-    const fs::path o_state_directory(o_integrator.state_directory());
+    const fs::path o_state_directory(o_integrator.appimage_integrator_state_directory());
     const fs::path o_data_home = o_state_directory.parent_path();
     fs::create_directories(o_state_directory, o_error);
 
@@ -3178,7 +3181,8 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
     static_cast<void>(s_result);
     if (command_exists("update-desktop-database")) {
         const std::string s_update = capture_command(
-            {"update-desktop-database", o_integrator.application_directories()[0]});
+            {"update-desktop-database",
+             o_integrator.appimage_integrator_application_directories()[0]});
         static_cast<void>(s_update);
     }
 
@@ -3214,7 +3218,7 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
 }
 
 int command_handler_uninstall(const appimage_integrator_c &o_integrator) {
-    const fs::path o_state_directory(o_integrator.state_directory());
+    const fs::path o_state_directory(o_integrator.appimage_integrator_state_directory());
     // Fall back to the pre-rename record, so an install from before the rename can
     // still be reversed while its entry is on disk.
     std::string s_manifest = (o_state_directory / HANDLER_MANIFEST).string();
@@ -3270,7 +3274,9 @@ int command_handler_uninstall(const appimage_integrator_c &o_integrator) {
 
     std::error_code o_error;
     const std::string s_icon_directory =
-        (fs::path(o_integrator.state_directory()).parent_path() / "icons/hicolor").string();
+        (fs::path(o_integrator.appimage_integrator_state_directory()).parent_path()
+         / "icons/hicolor")
+            .string();
     // Remove the recorded icons, and both names this handler has used, because the
     // record being reversed may predate the rename.
     for (const std::string &s_icon : o_icons) {
@@ -3344,7 +3350,7 @@ std::vector<std::string> mount_reasons_for_file(const std::string &s_path) {
     appimage_mount_needs_o o_needs;
     std::vector<std::string> o_missing_libraries;
     gnome_appimage::appimage::appimage_info_o o_info;
-    if (gnome_appimage::appimage::appimage_reader_c::read(s_path, o_info)
+    if (gnome_appimage::appimage::appimage_reader_c::appimage_reader_read(s_path, o_info)
         && gnome_appimage::appimage::appimage_detection_e::type2 == o_info.detection
         && o_info.has_squashfs) {
         o_needs.mounts = true;
@@ -3550,7 +3556,7 @@ int command_handle(const std::string &s_path, bool b_update) {
         o_options.conflict_policy = integration_conflict_policy_e::fail;
         o_options.tool_path = tool_path(o_integrator);
         o_options.appimaged_running = appimaged_is_running();
-        show_text_info(s_label, o_integrator.describe(s_path, o_options));
+        show_text_info(s_label, o_integrator.appimage_integrator_describe(s_path, o_options));
         return EXIT_OK;
     }
 
@@ -3563,7 +3569,7 @@ int command_handle(const std::string &s_path, bool b_update) {
         }
         o_options.appimaged_running = appimaged_is_running();
         integration_plan_o o_plan;
-        if (!o_integrator.plan(s_path, o_options, o_plan)) {
+        if (!o_integrator.appimage_integrator_plan(s_path, o_options, o_plan)) {
             if (o_plan.conflicts.empty()) {
                 show_text_info("AppImage", "Cannot integrate " + s_label + ":\n\n" + o_plan.error);
                 return EXIT_ERROR;
@@ -3584,20 +3590,20 @@ int command_handle(const std::string &s_path, bool b_update) {
             } else {
                 return EXIT_OK;
             }
-            if (!o_integrator.plan(s_path, o_options, o_plan)) {
+            if (!o_integrator.appimage_integrator_plan(s_path, o_options, o_plan)) {
                 show_text_info("AppImage", "Cannot integrate " + s_label + ":\n\n" + o_plan.error);
                 return EXIT_ERROR;
             }
         }
 
         std::string s_error;
-        if (!o_integrator.install(o_plan, s_error)) {
+        if (!o_integrator.appimage_integrator_install(o_plan, s_error)) {
             show_text_info("AppImage", "Cannot integrate " + s_label + ":\n\n" + s_error);
             return EXIT_ERROR;
         }
 
         std::string s_report = "Integrated " + s_label + "\n\n";
-        s_report += o_integrator.describe_plan(o_plan);
+        s_report += o_integrator.appimage_integrator_describe_plan(o_plan);
         s_report += "\nwhat was done:\n";
         for (const integration_action_o &o_action : o_plan.actions) {
             s_report += "  " + o_action.description + ": "

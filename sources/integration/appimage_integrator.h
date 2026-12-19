@@ -296,44 +296,44 @@ public:
     explicit appimage_integrator_c(const std::map<std::string, std::string> &o_environment);
 
     // Build a plan by reading the AppImage. Never writes to the filesystem.
-    bool plan(const std::string &s_appimage_path,
+    bool appimage_integrator_plan(const std::string &s_appimage_path,
               const integration_options_o &o_options,
               integration_plan_o &o_plan) const;
 
     // Execute a plan and write the manifest that makes it reversible.
-    bool install(const integration_plan_o &o_plan, std::string &s_error) const;
+    bool appimage_integrator_install(const integration_plan_o &o_plan, std::string &s_error) const;
 
     // Reverse an install. Optionally delete the AppImage itself.
-    bool uninstall(const std::string &s_identifier,
+    bool appimage_integrator_uninstall(const std::string &s_identifier,
                    bool b_remove_appimage,
                    std::string &s_error) const;
 
-    std::vector<installed_appimage_o> list_installed() const;
+    std::vector<installed_appimage_o> appimage_integrator_list_installed() const;
 
     // The version an AppImage states, and where it was found: X-AppImage-Version,
     // then AppStream metadata, then the file name.  Empty when it states none.  This
     // does not look at the desktop at all, so it is safe to call for any file.
-    std::string appimage_version(const std::string &s_appimage_path,
+    std::string appimage_integrator_appimage_version(const std::string &s_appimage_path,
                                  std::string &s_source) const;
 
     // Inspect the real desktop and report everything that is inconsistent.
-    std::vector<audit_finding_o> audit() const;
+    std::vector<audit_finding_o> appimage_integrator_audit() const;
 
     // A human-readable report of what this AppImage is and what install would write.
-    std::string describe(const std::string &s_appimage_path,
+    std::string appimage_integrator_describe(const std::string &s_appimage_path,
                          const integration_options_o &o_options) const;
 
     // A human-readable report of what an install did, or would do.
-    std::string describe_plan(const integration_plan_o &o_plan) const;
+    std::string appimage_integrator_describe_plan(const integration_plan_o &o_plan) const;
 
-    const std::vector<std::string> &application_directories() const {
+    const std::vector<std::string> &appimage_integrator_application_directories() const {
         return o_application_directories_;
     }
-    const std::string &state_directory() const { return s_state_directory_; }
-    const std::string &icon_directory() const { return s_icon_directory_; }
+    const std::string &appimage_integrator_state_directory() const { return s_state_directory_; }
+    const std::string &appimage_integrator_icon_directory() const { return s_icon_directory_; }
 
 private:
-    void build();
+    void appimage_integrator_build();
 
     std::map<std::string, std::string> o_environment_;
     std::vector<std::string> o_application_directories_;

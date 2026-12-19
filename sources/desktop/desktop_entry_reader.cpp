@@ -221,7 +221,8 @@ std::string desktop_exec_program(const std::string &s_exec) {
 }
 
 
-const desktop_entry_key_o *desktop_entry_group_o::find_key(const std::string &s_name) const {
+const desktop_entry_key_o *
+desktop_entry_group_o::desktop_entry_group_find_key(const std::string &s_name) const {
     for (const desktop_entry_key_o &o_key : keys) {
         if (o_key.name == s_name && o_key.locale.empty()) {
             return &o_key;
@@ -230,8 +231,8 @@ const desktop_entry_key_o *desktop_entry_group_o::find_key(const std::string &s_
     return nullptr;
 }
 
-const desktop_entry_key_o *desktop_entry_group_o::find_key(const std::string &s_name,
-                                                           const std::string &s_locale) const {
+const desktop_entry_key_o *desktop_entry_group_o::desktop_entry_group_find_key(
+    const std::string &s_name, const std::string &s_locale) const {
     for (const desktop_entry_key_o &o_key : keys) {
         if (o_key.name == s_name && o_key.locale == s_locale) {
             return &o_key;
@@ -240,7 +241,8 @@ const desktop_entry_key_o *desktop_entry_group_o::find_key(const std::string &s_
     return nullptr;
 }
 
-const desktop_entry_group_o *desktop_entry_file_o::find_group(const std::string &s_name) const {
+const desktop_entry_group_o *
+desktop_entry_file_o::desktop_entry_file_find_group(const std::string &s_name) const {
     for (const desktop_entry_group_o &o_group : groups) {
         if (o_group.name == s_name) {
             return &o_group;
@@ -249,47 +251,47 @@ const desktop_entry_group_o *desktop_entry_file_o::find_group(const std::string 
     return nullptr;
 }
 
-const desktop_entry_key_o *desktop_entry_file_o::find_key(const std::string &s_group,
-                                                          const std::string &s_name,
-                                                          const std::string &s_locale) const {
-    const desktop_entry_group_o *p_group = find_group(s_group);
+const desktop_entry_key_o *desktop_entry_file_o::desktop_entry_file_find_key(
+    const std::string &s_group, const std::string &s_name, const std::string &s_locale) const {
+    const desktop_entry_group_o *p_group = desktop_entry_file_find_group(s_group);
     if (nullptr == p_group) {
         return nullptr;
     }
     if (!s_locale.empty()) {
         for (const std::string &s_candidate : locale_match_candidates(s_locale)) {
-            const desktop_entry_key_o *p_key = p_group->find_key(s_name, s_candidate);
+            const desktop_entry_key_o *p_key =
+                p_group->desktop_entry_group_find_key(s_name, s_candidate);
             if (nullptr != p_key) {
                 return p_key;
             }
         }
     }
-    return p_group->find_key(s_name);
+    return p_group->desktop_entry_group_find_key(s_name);
 }
 
-std::optional<std::string> desktop_entry_file_o::value(const std::string &s_group,
+std::optional<std::string> desktop_entry_file_o::desktop_entry_file_value(const std::string &s_group,
                                                        const std::string &s_name,
                                                        const std::string &s_locale) const {
-    const desktop_entry_key_o *p_key = find_key(s_group, s_name, s_locale);
+    const desktop_entry_key_o *p_key = desktop_entry_file_find_key(s_group, s_name, s_locale);
     if (nullptr == p_key) {
         return std::nullopt;
     }
     return p_key->value;
 }
 
-std::vector<std::string> desktop_entry_file_o::list_value(const std::string &s_group,
+std::vector<std::string> desktop_entry_file_o::desktop_entry_file_list_value(const std::string &s_group,
                                                           const std::string &s_name,
                                                           const std::string &s_locale) const {
-    const desktop_entry_key_o *p_key = find_key(s_group, s_name, s_locale);
+    const desktop_entry_key_o *p_key = desktop_entry_file_find_key(s_group, s_name, s_locale);
     if (nullptr == p_key) {
         return {};
     }
     return p_key->values;
 }
 
-std::optional<bool> desktop_entry_file_o::bool_value(const std::string &s_group,
+std::optional<bool> desktop_entry_file_o::desktop_entry_file_bool_value(const std::string &s_group,
                                                      const std::string &s_name) const {
-    const desktop_entry_key_o *p_key = find_key(s_group, s_name);
+    const desktop_entry_key_o *p_key = desktop_entry_file_find_key(s_group, s_name);
     if (nullptr == p_key) {
         return std::nullopt;
     }
@@ -303,19 +305,19 @@ std::optional<bool> desktop_entry_file_o::bool_value(const std::string &s_group,
     return std::nullopt;
 }
 
-std::string desktop_entry_file_o::type() const {
-    const std::optional<std::string> s_value = value(GROUP_DESKTOP_ENTRY, "Type");
+std::string desktop_entry_file_o::desktop_entry_file_type() const {
+    const std::optional<std::string> s_value = desktop_entry_file_value(GROUP_DESKTOP_ENTRY, "Type");
     if (!s_value.has_value()) {
         return {};
     }
     return *s_value;
 }
 
-const desktop_entry_group_o *desktop_entry_file_o::desktop_entry_group() const {
-    return find_group(GROUP_DESKTOP_ENTRY);
+const desktop_entry_group_o *desktop_entry_file_o::desktop_entry_file_group() const {
+    return desktop_entry_file_find_group(GROUP_DESKTOP_ENTRY);
 }
 
-bool desktop_entry_reader_c::parse_file(const std::string &s_path,
+bool desktop_entry_reader_c::desktop_entry_reader_parse_file(const std::string &s_path,
                                         desktop_entry_file_o &o_file,
                                         std::vector<desktop_entry_diagnostic_o> &o_diagnostics) {
     std::ifstream o_input(s_path, std::ios::binary);
@@ -326,10 +328,10 @@ bool desktop_entry_reader_c::parse_file(const std::string &s_path,
     }
     std::ostringstream o_buffer;
     o_buffer << o_input.rdbuf();
-    return parse_text(o_buffer.str(), o_file, o_diagnostics);
+    return desktop_entry_reader_parse_text(o_buffer.str(), o_file, o_diagnostics);
 }
 
-bool desktop_entry_reader_c::parse_text(const std::string &s_text,
+bool desktop_entry_reader_c::desktop_entry_reader_parse_text(const std::string &s_text,
                                         desktop_entry_file_o &o_file,
                                         std::vector<desktop_entry_diagnostic_o> &o_diagnostics) {
     o_file = desktop_entry_file_o{};
@@ -511,7 +513,7 @@ bool desktop_entry_type_is_known(const std::string &s_type) {
 
 std::vector<desktop_entry_diagnostic_o> desktop_entry_validate(const desktop_entry_file_o &o_file) {
     std::vector<desktop_entry_diagnostic_o> o_diagnostics;
-    const desktop_entry_group_o *p_group = o_file.desktop_entry_group();
+    const desktop_entry_group_o *p_group = o_file.desktop_entry_file_group();
     if (nullptr == p_group) {
         o_diagnostics.push_back({desktop_entry_severity_e::error, 0,
                                  "missing required group: [" + std::string(GROUP_DESKTOP_ENTRY)
@@ -520,12 +522,12 @@ std::vector<desktop_entry_diagnostic_o> desktop_entry_validate(const desktop_ent
     }
 
     const std::size_t i_group_line = p_group->line_number;
-    const desktop_entry_key_o *p_type = p_group->find_key("Type");
+    const desktop_entry_key_o *p_type = p_group->desktop_entry_group_find_key("Type");
     if (nullptr == p_type) {
         o_diagnostics.push_back({desktop_entry_severity_e::error, i_group_line,
                                  "missing required key: Type"});
     }
-    if (nullptr == p_group->find_key("Name")) {
+    if (nullptr == p_group->desktop_entry_group_find_key("Name")) {
         o_diagnostics.push_back({desktop_entry_severity_e::error, i_group_line,
                                  "missing required key: Name"});
     }
@@ -537,24 +539,24 @@ std::vector<desktop_entry_diagnostic_o> desktop_entry_validate(const desktop_ent
     }
 
     if (TYPE_APPLICATION == s_type) {
-        const bool b_dbus_activatable = o_file.bool_value(GROUP_DESKTOP_ENTRY, "DBusActivatable")
+        const bool b_dbus_activatable = o_file.desktop_entry_file_bool_value(GROUP_DESKTOP_ENTRY, "DBusActivatable")
                                             .value_or(false);
-        if (!b_dbus_activatable && nullptr == p_group->find_key("Exec")) {
+        if (!b_dbus_activatable && nullptr == p_group->desktop_entry_group_find_key("Exec")) {
             o_diagnostics.push_back({desktop_entry_severity_e::error, i_group_line,
                                      "missing required key for Application: Exec"});
         }
     } else if (TYPE_LINK == s_type) {
-        if (nullptr == p_group->find_key("URL")) {
+        if (nullptr == p_group->desktop_entry_group_find_key("URL")) {
             o_diagnostics.push_back({desktop_entry_severity_e::error, i_group_line,
                                      "missing required key for Link: URL"});
         }
     }
 
     const std::vector<std::string> o_actions =
-        o_file.list_value(GROUP_DESKTOP_ENTRY, "Actions");
+        o_file.desktop_entry_file_list_value(GROUP_DESKTOP_ENTRY, "Actions");
     for (const std::string &s_action : o_actions) {
         const std::string s_action_group = std::string(GROUP_DESKTOP_ACTION_PREFIX) + s_action;
-        if (nullptr == o_file.find_group(s_action_group)) {
+        if (nullptr == o_file.desktop_entry_file_find_group(s_action_group)) {
             o_diagnostics.push_back({desktop_entry_severity_e::warning, i_group_line,
                                      "Actions lists an undefined action: " + s_action});
         }
@@ -570,13 +572,13 @@ std::vector<desktop_entry_diagnostic_o> desktop_entry_validate(const desktop_ent
             o_diagnostics.push_back({desktop_entry_severity_e::warning, o_candidate.line_number,
                                      "action group not listed in Actions: " + s_action});
         }
-        if (nullptr == o_candidate.find_key("Name")) {
+        if (nullptr == o_candidate.desktop_entry_group_find_key("Name")) {
             o_diagnostics.push_back({desktop_entry_severity_e::error, o_candidate.line_number,
                                      "missing required key in action group: Name"});
         }
     }
 
-    const desktop_entry_key_o *p_exec = p_group->find_key("Exec");
+    const desktop_entry_key_o *p_exec = p_group->desktop_entry_group_find_key("Exec");
     if (nullptr != p_exec) {
         const std::vector<std::string> o_codes = exec_field_codes(p_exec->value);
         for (const std::string &s_code : o_codes) {

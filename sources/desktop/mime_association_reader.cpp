@@ -166,16 +166,16 @@ mime_association_reader_c::mime_association_reader_c() {
             o_environment_[s_name] = s_value;
         }
     }
-    build();
+    mime_association_reader_build();
 }
 
 mime_association_reader_c::mime_association_reader_c(
     const std::map<std::string, std::string> &o_environment)
     : o_environment_(o_environment) {
-    build();
+    mime_association_reader_build();
 }
 
-void mime_association_reader_c::build() {
+void mime_association_reader_c::mime_association_reader_build() {
     o_application_directories_.clear();
     o_configuration_files_.clear();
 
@@ -250,11 +250,12 @@ void mime_association_reader_c::build() {
     }
 }
 
-const std::vector<std::string> &mime_association_reader_c::configuration_files() const {
+const std::vector<std::string> &
+mime_association_reader_c::mime_association_reader_configuration_files() const {
     return o_configuration_files_;
 }
 
-std::string mime_association_reader_c::resolve_desktop_id(
+std::string mime_association_reader_c::mime_association_reader_resolve_desktop_id(
     const std::string &s_desktop_id) const {
     if (s_desktop_id.empty()) {
         return {};
@@ -282,7 +283,7 @@ std::string mime_association_reader_c::resolve_desktop_id(
     return {};
 }
 
-mime_lookup_o mime_association_reader_c::lookup(const std::string &s_mime_type) const {
+mime_lookup_o mime_association_reader_c::mime_association_reader_lookup(const std::string &s_mime_type) const {
     mime_lookup_o o_result;
     o_result.mime_type = s_mime_type;
 
@@ -309,7 +310,7 @@ mime_lookup_o mime_association_reader_c::lookup(const std::string &s_mime_type) 
                 mime_association_o o_association;
                 o_association.mime_type = s_mime_type;
                 o_association.desktop_id = s_desktop_id;
-                o_association.desktop_path = resolve_desktop_id(s_desktop_id);
+                o_association.desktop_path = mime_association_reader_resolve_desktop_id(s_desktop_id);
                 o_association.source_file = s_source_file;
                 o_association.group = s_group;
                 o_association.priority = i_priority;
@@ -324,7 +325,7 @@ mime_lookup_o mime_association_reader_c::lookup(const std::string &s_mime_type) 
                 if (0 != o_removed.count(s_desktop_id)) {
                     continue;
                 }
-                const std::string s_desktop_path = resolve_desktop_id(s_desktop_id);
+                const std::string s_desktop_path = mime_association_reader_resolve_desktop_id(s_desktop_id);
                 if (s_desktop_path.empty()) {
                     continue;
                 }
@@ -369,7 +370,7 @@ mime_lookup_o mime_association_reader_c::lookup(const std::string &s_mime_type) 
                             ? s_ids.substr(i_start)
                             : s_ids.substr(i_start, i_end - i_start);
                     if (!s_desktop_id.empty()) {
-                        const std::string s_desktop_path = resolve_desktop_id(s_desktop_id);
+                        const std::string s_desktop_path = mime_association_reader_resolve_desktop_id(s_desktop_id);
                         if (!s_desktop_path.empty() && !o_result.found) {
                             o_result.default_application.mime_type = s_mime_type;
                             o_result.default_application.desktop_id = s_desktop_id;

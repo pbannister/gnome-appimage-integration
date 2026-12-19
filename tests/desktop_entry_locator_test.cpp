@@ -75,21 +75,21 @@ int main(int i_argument_count, char **p_arguments) {
 
     const desktop_entry_locator_c o_locator(o_environment);
 
-    CHECK(3 == o_locator.data_directories().size());
-    CHECK(o_data_one.string() == o_locator.data_directories()[0]);
-    CHECK(o_data_two.string() == o_locator.data_directories()[1]);
-    CHECK(o_data_three.string() == o_locator.data_directories()[2]);
+    CHECK(3 == o_locator.desktop_entry_locator_data_directories().size());
+    CHECK(o_data_one.string() == o_locator.desktop_entry_locator_data_directories()[0]);
+    CHECK(o_data_two.string() == o_locator.desktop_entry_locator_data_directories()[1]);
+    CHECK(o_data_three.string() == o_locator.desktop_entry_locator_data_directories()[2]);
 
-    CHECK(3 == o_locator.application_directories().size());
+    CHECK(3 == o_locator.desktop_entry_locator_application_directories().size());
     CHECK((o_data_one / "applications").string()
-          == o_locator.application_directories()[0]);
+          == o_locator.desktop_entry_locator_application_directories()[0]);
 
-    CHECK(2 == o_locator.autostart_directories().size());
+    CHECK(2 == o_locator.desktop_entry_locator_autostart_directories().size());
     CHECK((o_home / ".config" / "autostart").string()
-          == o_locator.autostart_directories()[0]);
-    CHECK("/etc/xdg/autostart" == o_locator.autostart_directories()[1]);
+          == o_locator.desktop_entry_locator_autostart_directories()[0]);
+    CHECK("/etc/xdg/autostart" == o_locator.desktop_entry_locator_autostart_directories()[1]);
 
-    const std::vector<desktop_entry_candidate_o> o_candidates = o_locator.list();
+    const std::vector<desktop_entry_candidate_o> o_candidates = o_locator.desktop_entry_locator_list();
     CHECK(3 == o_candidates.size());
 
     const desktop_entry_candidate_o *p_user = find_candidate(o_candidates, "a.desktop");
@@ -107,33 +107,35 @@ int main(int i_argument_count, char **p_arguments) {
         CHECK("kde/c.desktop" == p_nested->relative_path);
     }
 
-    CHECK(!o_locator.locate("missing.desktop").has_value());
-    const std::optional<desktop_entry_candidate_o> o_located = o_locator.locate("a.desktop");
+    CHECK(!o_locator.desktop_entry_locator_locate("missing.desktop").has_value());
+    const std::optional<desktop_entry_candidate_o> o_located = o_locator.desktop_entry_locator_locate("a.desktop");
     CHECK(o_located.has_value());
     if (o_located.has_value()) {
         CHECK(o_data_one.string() == o_located->data_directory);
     }
 
     CHECK("a.desktop"
-          == desktop_entry_locator_c::desktop_id_for_path(
+          == desktop_entry_locator_c::desktop_entry_locator_desktop_id_for_path(
               (o_data_one / "applications" / "a.desktop").string(), o_data_one.string()));
     CHECK("kde-c.desktop"
-          == desktop_entry_locator_c::desktop_id_for_path(
+          == desktop_entry_locator_c::desktop_entry_locator_desktop_id_for_path(
               (o_data_two / "applications" / "kde" / "c.desktop").string(),
               o_data_two.string()));
-    CHECK(desktop_entry_locator_c::desktop_id_for_path(
+    CHECK(desktop_entry_locator_c::desktop_entry_locator_desktop_id_for_path(
               (o_data_one / "other" / "a.desktop").string(), o_data_one.string())
               .empty());
 
     std::map<std::string, std::string> o_default_environment;
     o_default_environment["HOME"] = o_home.string();
     const desktop_entry_locator_c o_default_locator(o_default_environment);
-    CHECK(3 == o_default_locator.data_directories().size());
-    CHECK((o_home / ".local/share").string() == o_default_locator.data_directories()[0]);
-    CHECK("/usr/local/share" == o_default_locator.data_directories()[1]);
-    CHECK("/usr/share" == o_default_locator.data_directories()[2]);
-    CHECK((o_home / ".config").string() == o_default_locator.config_directories()[0]);
-    CHECK("/etc/xdg" == o_default_locator.config_directories()[1]);
+    CHECK(3 == o_default_locator.desktop_entry_locator_data_directories().size());
+    CHECK((o_home / ".local/share").string()
+          == o_default_locator.desktop_entry_locator_data_directories()[0]);
+    CHECK("/usr/local/share" == o_default_locator.desktop_entry_locator_data_directories()[1]);
+    CHECK("/usr/share" == o_default_locator.desktop_entry_locator_data_directories()[2]);
+    CHECK((o_home / ".config").string()
+          == o_default_locator.desktop_entry_locator_config_directories()[0]);
+    CHECK("/etc/xdg" == o_default_locator.desktop_entry_locator_config_directories()[1]);
 
     if (0 != g_count_failure) {
         std::fprintf(stderr, "desktop-entry-locator-test: %d failure(s)\n", g_count_failure);

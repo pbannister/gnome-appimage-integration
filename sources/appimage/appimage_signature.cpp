@@ -145,7 +145,7 @@ public:
     temp_file_c(const temp_file_c &) = delete;
     temp_file_c &operator=(const temp_file_c &) = delete;
 
-    bool write_text(const std::string &s_content) {
+    bool temp_file_write_text(const std::string &s_content) {
         const char *s_runtime = std::getenv("XDG_RUNTIME_DIR");
         std::string s_template =
             std::string(nullptr == s_runtime ? "/tmp" : s_runtime) + "/appimage-signature-XXXXXX";
@@ -162,7 +162,7 @@ public:
         return i_written == static_cast<ssize_t>(s_content.size());
     }
 
-    const std::string &path() const {
+    const std::string &temp_file_path() const {
         return s_path_;
     }
 
@@ -199,7 +199,7 @@ bool compute_signature_digest(const std::string &s_path, const appimage_info_o &
             if (0 >= i_read) {
                 return false;
             }
-            o_hasher.update(reinterpret_cast<const std::uint8_t *>(o_buffer.data()),
+            o_hasher.sha256_update(reinterpret_cast<const std::uint8_t *>(o_buffer.data()),
                             static_cast<std::size_t>(i_read));
             u_remaining -= static_cast<std::uint64_t>(i_read);
         }
@@ -209,14 +209,14 @@ bool compute_signature_digest(const std::string &s_path, const appimage_info_o &
         s_error = "cannot read the file before the signature section";
         return false;
     }
-    o_hasher.update_zeros(u_section_size);
+    o_hasher.sha256_update_zeros(u_section_size);
     if (u_section_offset + u_section_size < o_info.file_size
         && !hash_range(u_section_offset + u_section_size,
                        o_info.file_size - u_section_offset - u_section_size)) {
         s_error = "cannot read the file after the signature section";
         return false;
     }
-    s_digest = o_hasher.hex_digest();
+    s_digest = o_hasher.sha256_hex_digest();
     return true;
 }
 
@@ -298,14 +298,15 @@ bool verify_appimage_signature(const std::string &s_path, appimage_info_o &o_inf
     }
     temp_file_c o_signature_file;
     temp_file_c o_digest_file;
-    if (!o_signature_file.write_text(o_info.signature_text)
-        || !o_digest_file.write_text(s_computed)) {
+    if (!o_signature_file.temp_file_write_text(o_info.signature_text)
+        || !o_digest_file.temp_file_write_text(s_computed)) {
         o_info.signature_result_note = "cannot write a temporary file for gpg";
         return true;
     }
     std::string s_output;
     int i_exit_code = -1;
-    if (!capture_process({"gpg", "--verify", o_signature_file.path(), o_digest_file.path()},
+    if (!capture_process({"gpg", "--verify", o_signature_file.temp_file_path(),
+                          o_digest_file.temp_file_path()},
                          s_output, i_exit_code)) {
         o_info.signature_result_note = "gpg could not be run";
         return true;

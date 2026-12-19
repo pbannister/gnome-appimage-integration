@@ -272,7 +272,7 @@ appimage_cpu_check_o appimage_cpu_check(const appimage_elf_info_o &o_elf) {
     return o_check;
 }
 
-bool appimage_reader_c::read(const std::string &s_path, appimage_info_o &o_info) {
+bool appimage_reader_c::appimage_reader_read(const std::string &s_path, appimage_info_o &o_info) {
     o_info = appimage_info_o{};
     o_info.path = s_path;
 

@@ -27,29 +27,29 @@ public:
     explicit desktop_entry_locator_c(const std::map<std::string, std::string> &o_environment);
 
     // Base data directories: $XDG_DATA_HOME first, then each $XDG_DATA_DIRS entry.
-    const std::vector<std::string> &data_directories() const;
+    const std::vector<std::string> &desktop_entry_locator_data_directories() const;
 
     // `<data-directory>/applications` in the same order.
-    const std::vector<std::string> &application_directories() const;
+    const std::vector<std::string> &desktop_entry_locator_application_directories() const;
 
     // Base config directories: $XDG_CONFIG_HOME first, then each $XDG_CONFIG_DIRS entry.
-    const std::vector<std::string> &config_directories() const;
+    const std::vector<std::string> &desktop_entry_locator_config_directories() const;
 
     // `<config-directory>/autostart` in the same order.
-    const std::vector<std::string> &autostart_directories() const;
+    const std::vector<std::string> &desktop_entry_locator_autostart_directories() const;
 
     // Enumerate every entry on the application search path, first match per ID wins.
-    std::vector<desktop_entry_candidate_o> list() const;
+    std::vector<desktop_entry_candidate_o> desktop_entry_locator_list() const;
 
     // Resolve one desktop file ID, or return no value when it is absent.
-    std::optional<desktop_entry_candidate_o> locate(const std::string &s_id) const;
+    std::optional<desktop_entry_candidate_o> desktop_entry_locator_locate(const std::string &s_id) const;
 
     // Compute the desktop file ID of a path relative to one data directory.
-    static std::string desktop_id_for_path(const std::string &s_path,
+    static std::string desktop_entry_locator_desktop_id_for_path(const std::string &s_path,
                                            const std::string &s_data_directory);
 
 private:
-    void build();
+    void desktop_entry_locator_build();
 
     std::map<std::string, std::string> o_environment_;
     std::vector<std::string> o_data_directories_;

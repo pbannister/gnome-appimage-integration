@@ -32,18 +32,18 @@ public:
     icon_theme_locator_c();
     explicit icon_theme_locator_c(const std::map<std::string, std::string> &o_environment);
 
-    icon_lookup_o lookup(const std::string &s_icon_name,
+    icon_lookup_o icon_theme_locator_lookup(const std::string &s_icon_name,
                          const std::string &s_preferred_theme = std::string()) const;
 
-    const std::vector<std::string> &icon_base_directories() const;
+    const std::vector<std::string> &icon_theme_locator_icon_base_directories() const;
 
     // "48x48" -> 48, "scalable" -> 0, anything else -> -1.
-    static int size_from_directory_name(const std::string &s_directory);
+    static int icon_theme_locator_size_from_directory_name(const std::string &s_directory);
 
 private:
     std::map<std::string, std::string> o_environment_;
     std::vector<std::string> o_base_directories_;
-    void build();
+    void icon_theme_locator_build();
 };
 
 }  // namespace gnome_appimage::desktop

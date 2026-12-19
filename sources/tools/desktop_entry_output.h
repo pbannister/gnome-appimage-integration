@@ -65,7 +65,8 @@ inline void print_desktop_entry_text(const desktop::desktop_entry_file_o &o_file
 inline void print_desktop_entry_resolved(const desktop::desktop_entry_file_o &o_file,
                                          const std::string &s_locale,
                                          std::ostream &o_out) {
-    const desktop::desktop_entry_group_o *p_group = o_file.desktop_entry_group();
+    const desktop::desktop_entry_group_o *p_group =
+        o_file.desktop_entry_file_group();
     if (nullptr == p_group) {
         return;
     }
@@ -76,7 +77,7 @@ inline void print_desktop_entry_resolved(const desktop::desktop_entry_file_o &o_
             continue;
         }
         o_seen.insert(o_key.name);
-        const std::optional<std::string> s_value = o_file.value(p_group->name, o_key.name,
+        const std::optional<std::string> s_value = o_file.desktop_entry_file_value(p_group->name, o_key.name,
                                                                 s_locale);
         if (s_value.has_value()) {
             o_out << "  " << o_key.name << '=' << *s_value << '\n';

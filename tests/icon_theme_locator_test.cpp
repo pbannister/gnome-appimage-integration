@@ -109,12 +109,14 @@ int main(int i_argument_count, char **p_arguments) {
     const icon_theme_locator_c o_locator(o_environment);
 
     // Base icon directories keep the documented precedence order.
-    CHECK(!o_locator.icon_base_directories().empty());
-    CHECK((o_data_home / "icons").string() == o_locator.icon_base_directories()[0]);
-    CHECK((o_data / "icons").string() == o_locator.icon_base_directories()[1]);
+    CHECK(!o_locator.icon_theme_locator_icon_base_directories().empty());
+    CHECK((o_data_home / "icons").string()
+          == o_locator.icon_theme_locator_icon_base_directories()[0]);
+    CHECK((o_data / "icons").string()
+          == o_locator.icon_theme_locator_icon_base_directories()[1]);
 
     // Preferred theme first, then its inherited theme, then hicolor.
-    const icon_lookup_o o_adwaita_lookup = o_locator.lookup("example", "Adwaita");
+    const icon_lookup_o o_adwaita_lookup = o_locator.icon_theme_locator_lookup("example", "Adwaita");
     CHECK(o_adwaita_lookup.found);
     CHECK("example" == o_adwaita_lookup.icon_name);
     CHECK(!o_adwaita_lookup.candidates.empty());
@@ -139,7 +141,7 @@ int main(int i_argument_count, char **p_arguments) {
     CHECK(contains(o_adwaita_lookup.searched_themes, "hicolor"));
 
     // A hicolor lookup orders scalable before the raster sizes.
-    const icon_lookup_o o_hicolor_lookup = o_locator.lookup("example", "hicolor");
+    const icon_lookup_o o_hicolor_lookup = o_locator.icon_theme_locator_lookup("example", "hicolor");
     CHECK(o_hicolor_lookup.found);
     CHECK(!o_hicolor_lookup.candidates.empty());
     if (!o_hicolor_lookup.candidates.empty()) {
@@ -161,12 +163,12 @@ int main(int i_argument_count, char **p_arguments) {
     // pixmaps tree is not searched and "legacy" is not found.  This is the
     // documented consequence of not adding <XDG_DATA_HOME>/pixmaps to the
     // base list.
-    const icon_lookup_o o_legacy_lookup = o_locator.lookup("legacy");
+    const icon_lookup_o o_legacy_lookup = o_locator.icon_theme_locator_lookup("legacy");
     CHECK(!o_legacy_lookup.found);
     CHECK(o_legacy_lookup.candidates.empty());
 
     // An absolute path is used verbatim, and a missing one is not found.
-    const icon_lookup_o o_absolute_lookup = o_locator.lookup(o_absolute_icon.string());
+    const icon_lookup_o o_absolute_lookup = o_locator.icon_theme_locator_lookup(o_absolute_icon.string());
     CHECK(o_absolute_lookup.found);
     CHECK(1 == o_absolute_lookup.candidates.size());
     CHECK(o_absolute_icon.string() == o_absolute_lookup.best_path);
@@ -178,19 +180,19 @@ int main(int i_argument_count, char **p_arguments) {
         CHECK(o_absolute_lookup.candidates.front().context.empty());
     }
 
-    const icon_lookup_o o_missing_lookup = o_locator.lookup((o_root / "missing.png").string());
+    const icon_lookup_o o_missing_lookup = o_locator.icon_theme_locator_lookup((o_root / "missing.png").string());
     CHECK(!o_missing_lookup.found);
     CHECK(o_missing_lookup.candidates.empty());
     CHECK(!o_missing_lookup.searched_directories.empty());
 
     // Size directory name parsing.  "0x0" also parses as digits-x-digits and
     // therefore returns 0, indistinguishable from the "scalable" sentinel.
-    CHECK(48 == icon_theme_locator_c::size_from_directory_name("48x48"));
-    CHECK(0 == icon_theme_locator_c::size_from_directory_name("scalable"));
-    CHECK(0 == icon_theme_locator_c::size_from_directory_name("0x0"));
-    CHECK(-1 == icon_theme_locator_c::size_from_directory_name("weird"));
-    CHECK(48 == icon_theme_locator_c::size_from_directory_name("48x48/apps"));
-    CHECK(-1 == icon_theme_locator_c::size_from_directory_name("48"));
+    CHECK(48 == icon_theme_locator_c::icon_theme_locator_size_from_directory_name("48x48"));
+    CHECK(0 == icon_theme_locator_c::icon_theme_locator_size_from_directory_name("scalable"));
+    CHECK(0 == icon_theme_locator_c::icon_theme_locator_size_from_directory_name("0x0"));
+    CHECK(-1 == icon_theme_locator_c::icon_theme_locator_size_from_directory_name("weird"));
+    CHECK(48 == icon_theme_locator_c::icon_theme_locator_size_from_directory_name("48x48/apps"));
+    CHECK(-1 == icon_theme_locator_c::icon_theme_locator_size_from_directory_name("48"));
 
     if (0 != g_count_failure) {
         std::fprintf(stderr, "icon-theme-locator-test: %d failure(s)\n", g_count_failure);

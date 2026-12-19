@@ -13,32 +13,32 @@ public:
     parser_c(const std::string &s_text, std::string &s_error)
         : s_text_(s_text), s_error_(s_error) {}
 
-    bool parse(value_c &o_result) {
-        skip_space();
-        if (!parse_value(o_result)) {
+    bool parser_parse(value_c &o_result) {
+        parser_skip_space();
+        if (!parser_parse_value(o_result)) {
             return false;
         }
-        skip_space();
+        parser_skip_space();
         if (i_index_ != s_text_.size()) {
-            return fail("unexpected trailing text");
+            return parser_fail("unexpected trailing text");
         }
         return true;
     }
 
 private:
-    bool fail(const std::string &s_message) {
+    bool parser_fail(const std::string &s_message) {
         std::ostringstream o_error;
         o_error << s_message << " at offset " << i_index_;
         s_error_ = o_error.str();
         return false;
     }
 
-    bool at_end() const { return i_index_ >= s_text_.size(); }
+    bool parser_at_end() const { return i_index_ >= s_text_.size(); }
 
-    char peek() const { return at_end() ? '\0' : s_text_[i_index_]; }
+    char parser_peek() const { return parser_at_end() ? '\0' : s_text_[i_index_]; }
 
-    void skip_space() {
-        while (!at_end()) {
+    void parser_skip_space() {
+        while (!parser_at_end()) {
             const char c_character = s_text_[i_index_];
             if (' ' != c_character && '\t' != c_character && '\n' != c_character
                 && '\r' != c_character) {
@@ -48,128 +48,128 @@ private:
         }
     }
 
-    bool consume(const char *s_literal) {
+    bool parser_consume(const char *s_literal) {
         const std::string s_expected(s_literal);
         if (0 != s_text_.compare(i_index_, s_expected.size(), s_expected)) {
-            return fail("expected " + s_expected);
+            return parser_fail("expected " + s_expected);
         }
         i_index_ += s_expected.size();
         return true;
     }
 
-    bool parse_value(value_c &o_result) {
-        if (at_end()) {
-            return fail("unexpected end of input");
+    bool parser_parse_value(value_c &o_result) {
+        if (parser_at_end()) {
+            return parser_fail("unexpected end of input");
         }
-        switch (peek()) {
+        switch (parser_peek()) {
             case '{':
-                return parse_object(o_result);
+                return parser_parse_object(o_result);
             case '[':
-                return parse_array(o_result);
+                return parser_parse_array(o_result);
             case '"': {
                 std::string s_text;
-                if (!parse_string(s_text)) {
+                if (!parser_parse_string(s_text)) {
                     return false;
                 }
-                o_result = value_c::make_string(s_text);
+                o_result = value_c::value_make_string(s_text);
                 return true;
             }
             case 't':
-                if (!consume("true")) {
+                if (!parser_consume("true")) {
                     return false;
                 }
-                o_result = value_c::make_boolean(true);
+                o_result = value_c::value_make_boolean(true);
                 return true;
             case 'f':
-                if (!consume("false")) {
+                if (!parser_consume("false")) {
                     return false;
                 }
-                o_result = value_c::make_boolean(false);
+                o_result = value_c::value_make_boolean(false);
                 return true;
             case 'n':
-                if (!consume("null")) {
+                if (!parser_consume("null")) {
                     return false;
                 }
-                o_result = value_c::make_null();
+                o_result = value_c::value_make_null();
                 return true;
             default:
-                return parse_number(o_result);
+                return parser_parse_number(o_result);
         }
     }
 
-    bool parse_object(value_c &o_result) {
+    bool parser_parse_object(value_c &o_result) {
         i_index_++;  // '{'
-        value_c o_object = value_c::make_object();
-        skip_space();
-        if ('}' == peek()) {
+        value_c o_object = value_c::value_make_object();
+        parser_skip_space();
+        if ('}' == parser_peek()) {
             i_index_++;
             o_result = o_object;
             return true;
         }
         while (true) {
-            skip_space();
+            parser_skip_space();
             std::string s_key;
-            if (!parse_string(s_key)) {
+            if (!parser_parse_string(s_key)) {
                 return false;
             }
-            skip_space();
-            if (':' != peek()) {
-                return fail("expected :");
+            parser_skip_space();
+            if (':' != parser_peek()) {
+                return parser_fail("expected :");
             }
             i_index_++;
-            skip_space();
+            parser_skip_space();
             value_c o_value;
-            if (!parse_value(o_value)) {
+            if (!parser_parse_value(o_value)) {
                 return false;
             }
-            o_object.set(s_key, o_value);
-            skip_space();
-            if (',' == peek()) {
+            o_object.value_set(s_key, o_value);
+            parser_skip_space();
+            if (',' == parser_peek()) {
                 i_index_++;
                 continue;
             }
-            if ('}' == peek()) {
+            if ('}' == parser_peek()) {
                 i_index_++;
                 o_result = o_object;
                 return true;
             }
-            return fail("expected , or }");
+            return parser_fail("expected , or }");
         }
     }
 
-    bool parse_array(value_c &o_result) {
+    bool parser_parse_array(value_c &o_result) {
         i_index_++;  // '['
-        value_c o_array = value_c::make_array();
-        skip_space();
-        if (']' == peek()) {
+        value_c o_array = value_c::value_make_array();
+        parser_skip_space();
+        if (']' == parser_peek()) {
             i_index_++;
             o_result = o_array;
             return true;
         }
         while (true) {
-            skip_space();
+            parser_skip_space();
             value_c o_value;
-            if (!parse_value(o_value)) {
+            if (!parser_parse_value(o_value)) {
                 return false;
             }
-            o_array.append(o_value);
-            skip_space();
-            if (',' == peek()) {
+            o_array.value_append(o_value);
+            parser_skip_space();
+            if (',' == parser_peek()) {
                 i_index_++;
                 continue;
             }
-            if (']' == peek()) {
+            if (']' == parser_peek()) {
                 i_index_++;
                 o_result = o_array;
                 return true;
             }
-            return fail("expected , or ]");
+            return parser_fail("expected , or ]");
         }
     }
 
-    bool parse_hex4(unsigned int &u_value) {
+    bool parser_parse_hex4(unsigned int &u_value) {
         if (i_index_ + 4 > s_text_.size()) {
-            return fail("truncated \\u escape");
+            return parser_fail("truncated \\u escape");
         }
         u_value = 0;
         for (int i_digit = 0; i_digit < 4; i_digit++) {
@@ -182,13 +182,13 @@ private:
             } else if ('A' <= c_character && 'F' >= c_character) {
                 u_value |= static_cast<unsigned int>(c_character - 'A' + 10);
             } else {
-                return fail("invalid hexadecimal digit");
+                return parser_fail("invalid hexadecimal digit");
             }
         }
         return true;
     }
 
-    static void append_utf8(std::string &s_text, unsigned int u_code_point) {
+    static void parser_append_utf8(std::string &s_text, unsigned int u_code_point) {
         if (0x80 > u_code_point) {
             s_text += static_cast<char>(u_code_point);
         } else if (0x800 > u_code_point) {
@@ -201,15 +201,15 @@ private:
         }
     }
 
-    bool parse_string(std::string &s_result) {
-        if ('"' != peek()) {
-            return fail("expected a string");
+    bool parser_parse_string(std::string &s_result) {
+        if ('"' != parser_peek()) {
+            return parser_fail("expected a string");
         }
         i_index_++;
         s_result.clear();
         while (true) {
-            if (at_end()) {
-                return fail("unterminated string");
+            if (parser_at_end()) {
+                return parser_fail("unterminated string");
             }
             const char c_character = s_text_[i_index_++];
             if ('"' == c_character) {
@@ -219,8 +219,8 @@ private:
                 s_result += c_character;
                 continue;
             }
-            if (at_end()) {
-                return fail("unterminated escape");
+            if (parser_at_end()) {
+                return parser_fail("unterminated escape");
             }
             const char c_escape = s_text_[i_index_++];
             switch (c_escape) {
@@ -250,48 +250,48 @@ private:
                     break;
                 case 'u': {
                     unsigned int u_code_point = 0;
-                    if (!parse_hex4(u_code_point)) {
+                    if (!parser_parse_hex4(u_code_point)) {
                         return false;
                     }
-                    append_utf8(s_result, u_code_point);
+                    parser_append_utf8(s_result, u_code_point);
                     break;
                 }
                 default:
-                    return fail("unknown escape");
+                    return parser_fail("unknown escape");
             }
         }
     }
 
-    bool parse_number(value_c &o_result) {
+    bool parser_parse_number(value_c &o_result) {
         const std::size_t i_begin = i_index_;
-        if ('-' == peek()) {
+        if ('-' == parser_peek()) {
             i_index_++;
         }
         bool b_digits = false;
-        while (!at_end() && '0' <= peek() && '9' >= peek()) {
+        while (!parser_at_end() && '0' <= parser_peek() && '9' >= parser_peek()) {
             i_index_++;
             b_digits = true;
         }
         if (!b_digits) {
-            return fail("expected a value");
+            return parser_fail("expected a value");
         }
-        if ('.' == peek()) {
+        if ('.' == parser_peek()) {
             i_index_++;
-            while (!at_end() && '0' <= peek() && '9' >= peek()) {
+            while (!parser_at_end() && '0' <= parser_peek() && '9' >= parser_peek()) {
                 i_index_++;
             }
         }
-        if ('e' == peek() || 'E' == peek()) {
+        if ('e' == parser_peek() || 'E' == parser_peek()) {
             i_index_++;
-            if ('+' == peek() || '-' == peek()) {
+            if ('+' == parser_peek() || '-' == parser_peek()) {
                 i_index_++;
             }
-            while (!at_end() && '0' <= peek() && '9' >= peek()) {
+            while (!parser_at_end() && '0' <= parser_peek() && '9' >= parser_peek()) {
                 i_index_++;
             }
         }
         const std::string s_number = s_text_.substr(i_begin, i_index_ - i_begin);
-        o_result = value_c::make_number(std::strtod(s_number.c_str(), nullptr));
+        o_result = value_c::value_make_number(std::strtod(s_number.c_str(), nullptr));
         return true;
     }
 
@@ -318,19 +318,19 @@ void write_indent(std::ostringstream &o_out, int i_depth) {
 }
 
 void write_value(std::ostringstream &o_out, const value_c &o_value, int i_depth) {
-    switch (o_value.kind()) {
+    switch (o_value.value_kind()) {
         case value_c::kind_e::null_value:
             o_out << "null";
             return;
         case value_c::kind_e::boolean:
-            o_out << (o_value.as_boolean() ? "true" : "false");
+            o_out << (o_value.value_as_boolean() ? "true" : "false");
             return;
         case value_c::kind_e::number:
-            o_out << number_text(o_value.as_number());
+            o_out << number_text(o_value.value_as_number());
             return;
         case value_c::kind_e::string: {
             o_out << '"';
-            for (const char c_character : o_value.as_string()) {
+            for (const char c_character : o_value.value_as_string()) {
                 switch (c_character) {
                     case '"':
                         o_out << "\\\"";
@@ -356,7 +356,7 @@ void write_value(std::ostringstream &o_out, const value_c &o_value, int i_depth)
             return;
         }
         case value_c::kind_e::array: {
-            const std::vector<value_c> &o_items = o_value.items();
+            const std::vector<value_c> &o_items = o_value.value_items();
             if (o_items.empty()) {
                 o_out << "[]";
                 return;
@@ -378,7 +378,7 @@ void write_value(std::ostringstream &o_out, const value_c &o_value, int i_depth)
             // Members are sorted on the way out, so the file is stable however it
             // was built up.
             std::vector<std::pair<std::string, const value_c *>> o_sorted;
-            for (const std::pair<std::string, value_c> &o_member : o_value.members()) {
+            for (const std::pair<std::string, value_c> &o_member : o_value.value_members()) {
                 o_sorted.emplace_back(o_member.first, &o_member.second);
             }
             std::sort(o_sorted.begin(), o_sorted.end(),
@@ -412,97 +412,97 @@ const std::vector<value_c> o_no_items;
 
 }  // namespace
 
-value_c value_c::parse(const std::string &s_text, std::string &s_error) {
+value_c value_c::value_parse(const std::string &s_text, std::string &s_error) {
     value_c o_result;
     parser_c o_parser(s_text, s_error);
-    if (!o_parser.parse(o_result)) {
+    if (!o_parser.parser_parse(o_result)) {
         return value_c();
     }
     return o_result;
 }
 
-value_c value_c::make_null() {
+value_c value_c::value_make_null() {
     return value_c();
 }
 
-value_c value_c::make_boolean(bool b_value) {
+value_c value_c::value_make_boolean(bool b_value) {
     value_c o_value;
     o_value.e_kind_ = kind_e::boolean;
     o_value.b_boolean_ = b_value;
     return o_value;
 }
 
-value_c value_c::make_number(double d_value) {
+value_c value_c::value_make_number(double d_value) {
     value_c o_value;
     o_value.e_kind_ = kind_e::number;
     o_value.d_number_ = d_value;
     return o_value;
 }
 
-value_c value_c::make_string(const std::string &s_text) {
+value_c value_c::value_make_string(const std::string &s_text) {
     value_c o_value;
     o_value.e_kind_ = kind_e::string;
     o_value.s_string_ = s_text;
     return o_value;
 }
 
-value_c value_c::make_array() {
+value_c value_c::value_make_array() {
     value_c o_value;
     o_value.e_kind_ = kind_e::array;
     return o_value;
 }
 
-value_c value_c::make_object() {
+value_c value_c::value_make_object() {
     value_c o_value;
     o_value.e_kind_ = kind_e::object;
     return o_value;
 }
 
-value_c::kind_e value_c::kind() const {
+value_c::kind_e value_c::value_kind() const {
     return e_kind_;
 }
 
-bool value_c::is_null() const {
+bool value_c::value_is_null() const {
     return kind_e::null_value == e_kind_;
 }
 
-bool value_c::is_boolean() const {
+bool value_c::value_is_boolean() const {
     return kind_e::boolean == e_kind_;
 }
 
-bool value_c::is_number() const {
+bool value_c::value_is_number() const {
     return kind_e::number == e_kind_;
 }
 
-bool value_c::is_string() const {
+bool value_c::value_is_string() const {
     return kind_e::string == e_kind_;
 }
 
-bool value_c::is_array() const {
+bool value_c::value_is_array() const {
     return kind_e::array == e_kind_;
 }
 
-bool value_c::is_object() const {
+bool value_c::value_is_object() const {
     return kind_e::object == e_kind_;
 }
 
-bool value_c::as_boolean(bool b_fallback) const {
+bool value_c::value_as_boolean(bool b_fallback) const {
     return kind_e::boolean == e_kind_ ? b_boolean_ : b_fallback;
 }
 
-double value_c::as_number(double d_fallback) const {
+double value_c::value_as_number(double d_fallback) const {
     return kind_e::number == e_kind_ ? d_number_ : d_fallback;
 }
 
-const std::string &value_c::as_string() const {
+const std::string &value_c::value_as_string() const {
     return kind_e::string == e_kind_ ? s_string_ : s_no_string;
 }
 
-const std::vector<value_c> &value_c::items() const {
+const std::vector<value_c> &value_c::value_items() const {
     return kind_e::array == e_kind_ ? o_items_ : o_no_items;
 }
 
-const value_c *value_c::member(const std::string &s_key) const {
+const value_c *value_c::value_member(const std::string &s_key) const {
     if (kind_e::object != e_kind_) {
         return nullptr;
     }
@@ -514,11 +514,11 @@ const value_c *value_c::member(const std::string &s_key) const {
     return nullptr;
 }
 
-const std::vector<std::pair<std::string, value_c>> &value_c::members() const {
+const std::vector<std::pair<std::string, value_c>> &value_c::value_members() const {
     return o_members_;
 }
 
-void value_c::set(const std::string &s_key, value_c o_value) {
+void value_c::value_set(const std::string &s_key, value_c o_value) {
     if (kind_e::object != e_kind_) {
         return;
     }
@@ -531,46 +531,46 @@ void value_c::set(const std::string &s_key, value_c o_value) {
     o_members_.emplace_back(s_key, std::move(o_value));
 }
 
-void value_c::append(value_c o_value) {
+void value_c::value_append(value_c o_value) {
     if (kind_e::array == e_kind_) {
         o_items_.push_back(std::move(o_value));
     }
 }
 
-std::string value_c::string_or(const std::string &s_key,
+std::string value_c::value_string_or(const std::string &s_key,
                                const std::string &s_fallback) const {
-    const value_c *p_member = member(s_key);
-    if (nullptr == p_member || !p_member->is_string()) {
+    const value_c *p_member = value_member(s_key);
+    if (nullptr == p_member || !p_member->value_is_string()) {
         return s_fallback;
     }
-    return p_member->as_string();
+    return p_member->value_as_string();
 }
 
-bool value_c::boolean_or(const std::string &s_key, bool b_fallback) const {
-    const value_c *p_member = member(s_key);
-    if (nullptr == p_member || !p_member->is_boolean()) {
+bool value_c::value_boolean_or(const std::string &s_key, bool b_fallback) const {
+    const value_c *p_member = value_member(s_key);
+    if (nullptr == p_member || !p_member->value_is_boolean()) {
         return b_fallback;
     }
-    return p_member->as_boolean();
+    return p_member->value_as_boolean();
 }
 
-double value_c::number_or(const std::string &s_key, double d_fallback) const {
-    const value_c *p_member = member(s_key);
-    if (nullptr == p_member || !p_member->is_number()) {
+double value_c::value_number_or(const std::string &s_key, double d_fallback) const {
+    const value_c *p_member = value_member(s_key);
+    if (nullptr == p_member || !p_member->value_is_number()) {
         return d_fallback;
     }
-    return p_member->as_number();
+    return p_member->value_as_number();
 }
 
-std::vector<value_c> value_c::array_or_empty(const std::string &s_key) const {
-    const value_c *p_member = member(s_key);
-    if (nullptr == p_member || !p_member->is_array()) {
+std::vector<value_c> value_c::value_array_or_empty(const std::string &s_key) const {
+    const value_c *p_member = value_member(s_key);
+    if (nullptr == p_member || !p_member->value_is_array()) {
         return {};
     }
-    return p_member->items();
+    return p_member->value_items();
 }
 
-std::string value_c::to_text() const {
+std::string value_c::value_to_text() const {
     std::ostringstream o_out;
     write_value(o_out, *this, 0);
     o_out << '\n';

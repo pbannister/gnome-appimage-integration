@@ -12,16 +12,16 @@ namespace gnome_appimage::crypto {
 // signature covers the file with the `.sha256_sig` section zeroed.
 class sha256_c {
 public:
-    void update(const std::uint8_t *p_data, std::size_t u_size);
-    void update(const std::string &s_text);
-    void update_zeros(std::uint64_t u_size);
+    void sha256_update(const std::uint8_t *p_data, std::size_t u_size);
+    void sha256_update(const std::string &s_text);
+    void sha256_update_zeros(std::uint64_t u_size);
 
     // Finish and return the digest as lowercase hexadecimal.  Calling this twice
     // returns the same text; updating after it has no effect.
-    std::string hex_digest();
+    std::string sha256_hex_digest();
 
 private:
-    void transform(const std::uint8_t *p_block);
+    void sha256_transform(const std::uint8_t *p_block);
 
     std::uint32_t o_state_[8] = {0x6a09e667U, 0xbb67ae85U, 0x3c6ef372U, 0xa54ff53aU,
                                  0x510e527fU, 0x9b05688cU, 0x1f83d9abU, 0x5be0cd19U};

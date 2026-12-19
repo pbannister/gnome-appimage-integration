@@ -177,12 +177,12 @@ struct iso9660_reader_state_o {
 iso9660_reader_c::iso9660_reader_c() = default;
 
 iso9660_reader_c::~iso9660_reader_c() {
-    close();
+    payload_reader_close();
 }
 
-bool iso9660_reader_c::open(const std::string &s_image_path, std::uint64_t u_payload_offset,
+bool iso9660_reader_c::payload_reader_open(const std::string &s_image_path, std::uint64_t u_payload_offset,
                             std::string &s_error) {
-    close();
+    payload_reader_close();
     FILE *p_file = std::fopen(s_image_path.c_str(), "rb");
     if (nullptr == p_file) {
         s_error = "cannot open image: " + s_image_path;
@@ -218,7 +218,7 @@ bool iso9660_reader_c::open(const std::string &s_image_path, std::uint64_t u_pay
     return true;
 }
 
-void iso9660_reader_c::close() {
+void iso9660_reader_c::payload_reader_close() {
     delete p_state_;
     p_state_ = nullptr;
 }
@@ -333,8 +333,8 @@ void to_entry(const iso_dir_record_o &o_record, const std::string &s_path, squas
 
 }  // namespace
 
-bool iso9660_reader_c::list_root(std::vector<squashfs_entry_o> &o_entries, std::string &s_error) {
-    if (!is_open()) {
+bool iso9660_reader_c::payload_reader_list_root(std::vector<squashfs_entry_o> &o_entries, std::string &s_error) {
+    if (!payload_reader_is_open()) {
         s_error = "reader is not open";
         return false;
     }
@@ -351,10 +351,10 @@ bool iso9660_reader_c::list_root(std::vector<squashfs_entry_o> &o_entries, std::
     return true;
 }
 
-bool iso9660_reader_c::list_directory(const std::string &s_path,
+bool iso9660_reader_c::payload_reader_list_directory(const std::string &s_path,
                                       std::vector<squashfs_entry_o> &o_entries,
                                       std::string &s_error) {
-    if (!is_open()) {
+    if (!payload_reader_is_open()) {
         s_error = "reader is not open";
         return false;
     }
@@ -379,9 +379,9 @@ bool iso9660_reader_c::list_directory(const std::string &s_path,
     return true;
 }
 
-bool iso9660_reader_c::stat(const std::string &s_path, squashfs_stat_o &o_stat,
+bool iso9660_reader_c::payload_reader_stat(const std::string &s_path, squashfs_stat_o &o_stat,
                             std::string &s_error) {
-    if (!is_open()) {
+    if (!payload_reader_is_open()) {
         s_error = "reader is not open";
         return false;
     }
@@ -394,9 +394,9 @@ bool iso9660_reader_c::stat(const std::string &s_path, squashfs_stat_o &o_stat,
     return true;
 }
 
-bool iso9660_reader_c::read_file(const std::string &s_path, std::string &s_data,
+bool iso9660_reader_c::payload_reader_read_file(const std::string &s_path, std::string &s_data,
                                  std::string &s_error) {
-    if (!is_open()) {
+    if (!payload_reader_is_open()) {
         s_error = "reader is not open";
         return false;
     }
@@ -411,10 +411,10 @@ bool iso9660_reader_c::read_file(const std::string &s_path, std::string &s_data,
     return read_extent(*p_state_, o_record, s_data, s_error);
 }
 
-bool iso9660_reader_c::list_root_files_with_extension(const std::string &s_extension,
+bool iso9660_reader_c::payload_reader_list_root_files_with_extension(const std::string &s_extension,
                                                       std::vector<squashfs_entry_o> &o_entries,
                                                       std::string &s_error) {
-    if (!list_root(o_entries, s_error)) {
+    if (!payload_reader_list_root(o_entries, s_error)) {
         return false;
     }
     std::vector<squashfs_entry_o> o_filtered;

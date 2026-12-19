@@ -8,3 +8,14 @@
 ## Capabilities In Use
 
 - `execution/06-execution-boundary.md`
+
+## C++ Method Naming
+
+- Project-owned C++ methods use semantic-sort names with the domain first and at
+  least one additional component, in the form `<domain>_<role>[_<purpose>...]`.
+- For a method declared in a project class, the domain is the class name without
+  its `_c` or `_o` suffix; for an override, retain the inherited interface domain.
+- For example, `geometry_c::geometry_save()` is valid, while
+  `geometry_c::save_geometry()` and `geometry_c::save()` are not.
+- Constructors, destructors, and overloaded operators are exempt because C++
+  requires their names or spelling.

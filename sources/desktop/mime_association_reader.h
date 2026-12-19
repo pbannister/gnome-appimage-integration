@@ -33,18 +33,18 @@ public:
     mime_association_reader_c();
     explicit mime_association_reader_c(const std::map<std::string, std::string> &o_environment);
 
-    const std::vector<std::string> &configuration_files() const;
+    const std::vector<std::string> &mime_association_reader_configuration_files() const;
 
     // Resolve the desktop file for a desktop ID through the application search path.
-    std::string resolve_desktop_id(const std::string &s_desktop_id) const;
+    std::string mime_association_reader_resolve_desktop_id(const std::string &s_desktop_id) const;
 
-    mime_lookup_o lookup(const std::string &s_mime_type) const;
+    mime_lookup_o mime_association_reader_lookup(const std::string &s_mime_type) const;
 
 private:
     std::map<std::string, std::string> o_environment_;
     std::vector<std::string> o_application_directories_;
     std::vector<std::string> o_configuration_files_;
-    void build();
+    void mime_association_reader_build();
 };
 
 }  // namespace gnome_appimage::desktop

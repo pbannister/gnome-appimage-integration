@@ -56,8 +56,8 @@ void compare_file(squashfs_reader_c &o_reader,
     }
     std::string s_actual;
     std::string s_error;
-    if (!o_reader.read_file(s_image_path, s_actual, s_error)) {
-        std::fprintf(stderr, "FAIL read_file(%s): %s\n", s_image_path.c_str(), s_error.c_str());
+    if (!o_reader.payload_reader_read_file(s_image_path, s_actual, s_error)) {
+        std::fprintf(stderr, "FAIL payload_reader_read_file(%s): %s\n", s_image_path.c_str(), s_error.c_str());
         g_count_failure++;
         return;
     }
@@ -80,17 +80,17 @@ int main(int i_argument_count, char **p_arguments) {
 
     squashfs_reader_c o_reader;
     std::string s_error;
-    CHECK(o_reader.open(s_image, 0, s_error));
-    CHECK(o_reader.is_open());
-    CHECK(o_reader.superblock().valid);
-    CHECK(0x73717368U == o_reader.superblock().magic);
-    CHECK(4 == o_reader.superblock().major);
-    CHECK(131072 == o_reader.superblock().block_size);
+    CHECK(o_reader.payload_reader_open(s_image, 0, s_error));
+    CHECK(o_reader.payload_reader_is_open());
+    CHECK(o_reader.squashfs_reader_superblock().valid);
+    CHECK(0x73717368U == o_reader.squashfs_reader_superblock().magic);
+    CHECK(4 == o_reader.squashfs_reader_superblock().major);
+    CHECK(131072 == o_reader.squashfs_reader_superblock().block_size);
     CHECK(s_expected_compression
-          == squashfs_compression_name(o_reader.superblock().compression));
+          == squashfs_compression_name(o_reader.squashfs_reader_superblock().compression));
 
     std::vector<squashfs_entry_o> o_root_entries;
-    CHECK(o_reader.list_root(o_root_entries, s_error));
+    CHECK(o_reader.payload_reader_list_root(o_root_entries, s_error));
     CHECK(nullptr != find_entry(o_root_entries, "test.desktop"));
     CHECK(nullptr != find_entry(o_root_entries, "large.bin"));
     CHECK(nullptr != find_entry(o_root_entries, ".DirIcon"));
@@ -114,27 +114,27 @@ int main(int i_argument_count, char **p_arguments) {
                  s_source + "/share/applications/org.example.Symlinked.desktop");
 
     std::vector<squashfs_entry_o> o_share_entries;
-    CHECK(o_reader.list_directory("/usr/share", o_share_entries, s_error));
+    CHECK(o_reader.payload_reader_list_directory("/usr/share", o_share_entries, s_error));
     CHECK(nullptr != find_entry(o_share_entries, "icons"));
 
     std::vector<squashfs_entry_o> o_through_link;
-    CHECK(o_reader.list_directory("/sharealias/icons/hicolor", o_through_link, s_error));
+    CHECK(o_reader.payload_reader_list_directory("/sharealias/icons/hicolor", o_through_link, s_error));
     CHECK(nullptr != find_entry(o_through_link, "256x256"));
 
     squashfs_stat_o o_stat;
-    CHECK(o_reader.stat("/test.desktop", o_stat, s_error));
+    CHECK(o_reader.payload_reader_stat("/test.desktop", o_stat, s_error));
     CHECK(squashfs_node_type_e::regular_file == o_stat.type);
     CHECK(nullptr != find_entry(o_root_entries, "test.desktop"));
 
     // stat reports the node the path names, so a link stays a link there.
     squashfs_stat_o o_link_stat;
-    CHECK(o_reader.stat("/link.desktop", o_link_stat, s_error));
+    CHECK(o_reader.payload_reader_stat("/link.desktop", o_link_stat, s_error));
     CHECK(squashfs_node_type_e::symlink == o_link_stat.type);
 
     // The root desktop listing takes real files first and follows a link when that is
     // all there is, without listing the same file twice under two names.
     std::vector<squashfs_entry_o> o_desktop_entries;
-    CHECK(o_reader.list_root_files_with_extension(".desktop", o_desktop_entries, s_error));
+    CHECK(o_reader.payload_reader_list_root_files_with_extension(".desktop", o_desktop_entries, s_error));
     CHECK(2 == o_desktop_entries.size());
     if (2 == o_desktop_entries.size()) {
         CHECK("test.desktop" == o_desktop_entries[0].name);
@@ -143,7 +143,7 @@ int main(int i_argument_count, char **p_arguments) {
     CHECK(nullptr == find_entry(o_desktop_entries, "link.desktop"));
 
     std::string s_data;
-    CHECK(!o_reader.read_file("/does-not-exist", s_data, s_error));
+    CHECK(!o_reader.payload_reader_read_file("/does-not-exist", s_data, s_error));
 
     if (0 != g_count_failure) {
         std::fprintf(stderr, "squashfs-reader-test: %d failure(s)\n", g_count_failure);

@@ -50,33 +50,33 @@ void test_streaming_matches_one_shot() {
     const std::string s_text = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
     sha256_c o_hasher;
     for (const char c_character : s_text) {
-        o_hasher.update(std::string(1, c_character));
+        o_hasher.sha256_update(std::string(1, c_character));
     }
-    check(o_hasher.hex_digest() == sha256_hex(s_text), "byte-at-a-time equals one shot");
-    check(o_hasher.hex_digest() == sha256_hex(s_text), "finalising twice gives the same answer");
-    o_hasher.update("ignored");
-    check(o_hasher.hex_digest() == sha256_hex(s_text), "updating after finalising changes nothing");
+    check(o_hasher.sha256_hex_digest() == sha256_hex(s_text), "byte-at-a-time equals one shot");
+    check(o_hasher.sha256_hex_digest() == sha256_hex(s_text), "finalising twice gives the same answer");
+    o_hasher.sha256_update("ignored");
+    check(o_hasher.sha256_hex_digest() == sha256_hex(s_text), "updating after finalising changes nothing");
 
     // And in awkward chunk sizes, including one that straddles the block boundary.
     for (const std::size_t u_chunk : {std::size_t(1), std::size_t(7), std::size_t(63),
                                       std::size_t(64), std::size_t(65), std::size_t(1000)}) {
         sha256_c o_chunked;
         for (std::size_t i_offset = 0; i_offset < s_text.size(); i_offset += u_chunk) {
-            o_chunked.update(s_text.substr(i_offset, u_chunk));
+            o_chunked.sha256_update(s_text.substr(i_offset, u_chunk));
         }
-        check(o_chunked.hex_digest() == sha256_hex(s_text),
+        check(o_chunked.sha256_hex_digest() == sha256_hex(s_text),
               "chunk size " + std::to_string(u_chunk) + " equals one shot");
     }
 }
 
 void test_million_a() {
     sha256_c o_hasher;
-    o_hasher.update_zeros(0);
+    o_hasher.sha256_update_zeros(0);
     const std::string s_block(1000, 'a');
     for (int i_index = 0; i_index < 1000; i_index++) {
-        o_hasher.update(s_block);
+        o_hasher.sha256_update(s_block);
     }
-    check(o_hasher.hex_digest()
+    check(o_hasher.sha256_hex_digest()
               == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0",
           "one million a");
 }
@@ -86,17 +86,19 @@ void test_zero_padding() {
     // to hash exactly like the same number of zero bytes.
     const std::string s_zeros(100, '\0');
     sha256_c o_padded;
-    o_padded.update("head");
-    o_padded.update_zeros(100);
-    o_padded.update("tail");
+    o_padded.sha256_update("head");
+    o_padded.sha256_update_zeros(100);
+    o_padded.sha256_update("tail");
 
     sha256_c o_explicit;
-    o_explicit.update("head");
-    o_explicit.update(s_zeros);
-    o_explicit.update("tail");
+    o_explicit.sha256_update("head");
+    o_explicit.sha256_update(s_zeros);
+    o_explicit.sha256_update("tail");
 
-    check(o_padded.hex_digest() == o_explicit.hex_digest(), "zero padding equals literal zeros");
-    check(o_padded.hex_digest() != sha256_hex("head" "tail"), "the zeros are not skipped");
+    check(o_padded.sha256_hex_digest() == o_explicit.sha256_hex_digest(),
+          "zero padding equals literal zeros");
+    check(o_padded.sha256_hex_digest() != sha256_hex("head" "tail"),
+          "the zeros are not skipped");
 }
 
 }  // namespace

@@ -25,7 +25,7 @@ inline std::uint32_t rotate_right(std::uint32_t u_value, unsigned int u_bits) {
 
 }  // namespace
 
-void sha256_c::transform(const std::uint8_t *p_block) {
+void sha256_c::sha256_transform(const std::uint8_t *p_block) {
     std::uint32_t o_words[64];
     for (int i_index = 0; i_index < 16; i_index++) {
         o_words[i_index] = (static_cast<std::uint32_t>(p_block[i_index * 4]) << 24U)
@@ -79,7 +79,7 @@ void sha256_c::transform(const std::uint8_t *p_block) {
     o_state_[7] += h;
 }
 
-void sha256_c::update(const std::uint8_t *p_data, std::size_t u_size) {
+void sha256_c::sha256_update(const std::uint8_t *p_data, std::size_t u_size) {
     if (nullptr == p_data || b_final_) {
         return;
     }
@@ -92,43 +92,43 @@ void sha256_c::update(const std::uint8_t *p_data, std::size_t u_size) {
         u_buffered_ += u_take;
         i_offset += u_take;
         if (sizeof(o_buffer_) == u_buffered_) {
-            transform(o_buffer_);
+            sha256_transform(o_buffer_);
             u_buffered_ = 0;
         }
     }
 }
 
-void sha256_c::update(const std::string &s_text) {
-    update(reinterpret_cast<const std::uint8_t *>(s_text.data()), s_text.size());
+void sha256_c::sha256_update(const std::string &s_text) {
+    sha256_update(reinterpret_cast<const std::uint8_t *>(s_text.data()), s_text.size());
 }
 
-void sha256_c::update_zeros(std::uint64_t u_size) {
+void sha256_c::sha256_update_zeros(std::uint64_t u_size) {
     static const std::uint8_t o_zeros[64] = {};
     while (0 < u_size) {
         const std::size_t u_take =
             static_cast<std::size_t>(std::min<std::uint64_t>(u_size, sizeof(o_zeros)));
-        update(o_zeros, u_take);
+        sha256_update(o_zeros, u_take);
         u_size -= u_take;
     }
 }
 
-std::string sha256_c::hex_digest() {
+std::string sha256_c::sha256_hex_digest() {
     if (b_final_) {
         return s_digest_;
     }
     const std::uint64_t u_bits = u_length_ * 8U;
     const std::uint8_t u_padding = 0x80U;
-    update(&u_padding, 1);
+    sha256_update(&u_padding, 1);
     // Pad to 56 bytes modulo 64, then the length in bits as a big-endian word.
     std::uint8_t o_zero = 0;
     while (56 != (u_buffered_ % 64)) {
-        update(&o_zero, 1);
+        sha256_update(&o_zero, 1);
     }
     std::uint8_t o_length[8];
     for (int i_index = 0; i_index < 8; i_index++) {
         o_length[i_index] = static_cast<std::uint8_t>(u_bits >> (56U - 8U * i_index));
     }
-    update(o_length, sizeof(o_length));
+    sha256_update(o_length, sizeof(o_length));
 
     std::string s_result;
     s_result.reserve(64);
@@ -147,8 +147,8 @@ std::string sha256_c::hex_digest() {
 
 std::string sha256_hex(const std::string &s_text) {
     sha256_c o_hasher;
-    o_hasher.update(s_text);
-    return o_hasher.hex_digest();
+    o_hasher.sha256_update(s_text);
+    return o_hasher.sha256_hex_digest();
 }
 
 }  // namespace gnome_appimage::crypto

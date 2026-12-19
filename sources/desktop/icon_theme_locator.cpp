@@ -223,8 +223,8 @@ int size_rank(int i_size) {
 }
 
 bool compare_size_names(const std::string &s_left, const std::string &s_right) {
-    const int i_size_left = icon_theme_locator_c::size_from_directory_name(s_left);
-    const int i_size_right = icon_theme_locator_c::size_from_directory_name(s_right);
+    const int i_size_left = icon_theme_locator_c::icon_theme_locator_size_from_directory_name(s_left);
+    const int i_size_right = icon_theme_locator_c::icon_theme_locator_size_from_directory_name(s_right);
     const int i_rank_left = size_rank(i_size_left);
     const int i_rank_right = size_rank(i_size_right);
     if (i_rank_left != i_rank_right) {
@@ -315,16 +315,16 @@ icon_theme_locator_c::icon_theme_locator_c() {
             o_environment_[s_name] = s_value;
         }
     }
-    build();
+    icon_theme_locator_build();
 }
 
 icon_theme_locator_c::icon_theme_locator_c(
     const std::map<std::string, std::string> &o_environment)
     : o_environment_(o_environment) {
-    build();
+    icon_theme_locator_build();
 }
 
-void icon_theme_locator_c::build() {
+void icon_theme_locator_c::icon_theme_locator_build() {
     o_base_directories_.clear();
 
     const std::optional<std::string> s_home = get_nonempty(o_environment_, VARIABLE_HOME);
@@ -364,11 +364,12 @@ void icon_theme_locator_c::build() {
     add_existing_directory(o_base_directories_, DIRECTORY_PIXMAPS);
 }
 
-const std::vector<std::string> &icon_theme_locator_c::icon_base_directories() const {
+const std::vector<std::string> &
+icon_theme_locator_c::icon_theme_locator_icon_base_directories() const {
     return o_base_directories_;
 }
 
-int icon_theme_locator_c::size_from_directory_name(const std::string &s_directory) {
+int icon_theme_locator_c::icon_theme_locator_size_from_directory_name(const std::string &s_directory) {
     if ("scalable" == s_directory) {
         return 0;
     }
@@ -406,7 +407,7 @@ int icon_theme_locator_c::size_from_directory_name(const std::string &s_director
     return i_size;
 }
 
-icon_lookup_o icon_theme_locator_c::lookup(const std::string &s_icon_name,
+icon_lookup_o icon_theme_locator_c::icon_theme_locator_lookup(const std::string &s_icon_name,
                                            const std::string &s_preferred_theme) const {
     icon_lookup_o o_result;
     o_result.icon_name = s_icon_name;

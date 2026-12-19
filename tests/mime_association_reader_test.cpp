@@ -81,22 +81,24 @@ int main(int i_argument_count, char **p_arguments) {
 
     const mime_association_reader_c o_reader(o_environment);
 
-    CHECK(4 <= o_reader.configuration_files().size());
-    CHECK((o_config_home / "mimeapps.list").string() == o_reader.configuration_files()[0]);
-    CHECK((o_config_directory / "mimeapps.list").string() == o_reader.configuration_files()[1]);
+    CHECK(4 <= o_reader.mime_association_reader_configuration_files().size());
+    CHECK((o_config_home / "mimeapps.list").string()
+          == o_reader.mime_association_reader_configuration_files()[0]);
+    CHECK((o_config_directory / "mimeapps.list").string()
+          == o_reader.mime_association_reader_configuration_files()[1]);
     CHECK((o_data_home / "applications" / "mimeapps.list").string()
-          == o_reader.configuration_files()[2]);
+          == o_reader.mime_association_reader_configuration_files()[2]);
     CHECK((o_data_directory / "applications" / "mimeapps.list").string()
-          == o_reader.configuration_files()[3]);
+          == o_reader.mime_association_reader_configuration_files()[3]);
 
     CHECK((o_data_home / "applications" / "second.desktop").string()
-          == o_reader.resolve_desktop_id("second.desktop"));
+          == o_reader.mime_association_reader_resolve_desktop_id("second.desktop"));
     CHECK((o_data_directory / "applications" / "kde" / "fourth.desktop").string()
-          == o_reader.resolve_desktop_id("kde-fourth.desktop"));
-    CHECK(o_reader.resolve_desktop_id("missing.desktop").empty());
+          == o_reader.mime_association_reader_resolve_desktop_id("kde-fourth.desktop"));
+    CHECK(o_reader.mime_association_reader_resolve_desktop_id("missing.desktop").empty());
 
     // Only second.desktop exists, so the first ID falls through to the second.
-    const mime_lookup_o o_test = o_reader.lookup("application/x-test");
+    const mime_lookup_o o_test = o_reader.mime_association_reader_lookup("application/x-test");
     CHECK(o_test.found);
     CHECK("application/x-test" == o_test.mime_type);
     CHECK("second.desktop" == o_test.default_application.desktop_id);
@@ -106,10 +108,11 @@ int main(int i_argument_count, char **p_arguments) {
     CHECK("Default Applications" == o_test.default_application.group);
     CHECK(0 == o_test.default_application.priority);
     CHECK(!o_test.associations.empty());
-    CHECK(o_reader.configuration_files().size() == o_test.searched_files.size());
+    CHECK(o_reader.mime_association_reader_configuration_files().size()
+          == o_test.searched_files.size());
 
     // A lower-precedence data file supplies a default when no config file does.
-    const mime_lookup_o o_other = o_reader.lookup("application/x-other");
+    const mime_lookup_o o_other = o_reader.mime_association_reader_lookup("application/x-other");
     CHECK(o_other.found);
     CHECK("third.desktop" == o_other.default_application.desktop_id);
     CHECK((o_data_directory / "applications" / "third.desktop").string()
@@ -117,7 +120,7 @@ int main(int i_argument_count, char **p_arguments) {
     CHECK((o_config_directory / "mimeapps.list").string()
           == o_other.default_application.source_file);
 
-    const mime_lookup_o o_absent = o_reader.lookup("application/nope");
+    const mime_lookup_o o_absent = o_reader.mime_association_reader_lookup("application/nope");
     CHECK(!o_absent.found);
     CHECK("application/nope" == o_absent.mime_type);
     CHECK(o_absent.associations.empty());
@@ -125,7 +128,7 @@ int main(int i_argument_count, char **p_arguments) {
     // Creating first.desktop makes the first ID in the value win again.
     write_desktop_file(o_data_home / "applications" / "first.desktop", "First", "first");
     const mime_association_reader_c o_reader_after(o_environment);
-    const mime_lookup_o o_test_after = o_reader_after.lookup("application/x-test");
+    const mime_lookup_o o_test_after = o_reader_after.mime_association_reader_lookup("application/x-test");
     CHECK(o_test_after.found);
     CHECK("first.desktop" == o_test_after.default_application.desktop_id);
     CHECK((o_data_home / "applications" / "first.desktop").string()

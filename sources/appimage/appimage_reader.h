@@ -128,7 +128,7 @@ class appimage_reader_c {
 public:
     static constexpr std::uint32_t MAX_UPDATE_INFORMATION_SIZE = 64U * 1024U;
 
-    static bool read(const std::string &s_path, appimage_info_o &o_info);
+    static bool appimage_reader_read(const std::string &s_path, appimage_info_o &o_info);
 };
 
 }  // namespace gnome_appimage::appimage

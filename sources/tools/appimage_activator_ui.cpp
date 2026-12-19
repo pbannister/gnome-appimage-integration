@@ -323,38 +323,38 @@ bool is_significant_line(const std::string &s_line) {
 std::string describe_conflict(int i_index, const value_c &o_conflict) {
     std::ostringstream o_text;
     o_text << "Existing launcher " << i_index << '\n';
-    const std::string s_id = o_conflict.string_or("desktop_id");
-    const std::string s_name = o_conflict.string_or("name");
-    const std::string s_origin = o_conflict.string_or("origin");
+    const std::string s_id = o_conflict.value_string_or("desktop_id");
+    const std::string s_name = o_conflict.value_string_or("name");
+    const std::string s_origin = o_conflict.value_string_or("origin");
     o_text << "  id:        " << (s_id.empty() ? "(unknown)" : s_id) << '\n';
     o_text << "  name:      " << (s_name.empty() ? "(unknown)" : s_name) << '\n';
     o_text << "  origin:    " << (s_origin.empty() ? "unknown" : s_origin) << '\n';
-    if (o_conflict.boolean_or("repair", false)) {
+    if (o_conflict.value_boolean_or("repair", false)) {
         o_text << "  state:     the same AppImage, not where this launcher expects it\n";
-    } else if (o_conflict.boolean_or("upgrade", false)) {
+    } else if (o_conflict.value_boolean_or("upgrade", false)) {
         o_text << "  state:     the same AppImage, already integrated here\n";
     } else {
         o_text << "  state:     a different AppImage for this application\n";
     }
-    const std::string s_version = o_conflict.string_or("version");
+    const std::string s_version = o_conflict.value_string_or("version");
     if (!s_version.empty()) {
         o_text << "  version:   " << s_version << '\n';
     }
-    const std::string s_appimage = o_conflict.string_or("appimage");
+    const std::string s_appimage = o_conflict.value_string_or("appimage");
     if (!s_appimage.empty()) {
         o_text << "  appimage:  " << s_appimage
-               << (o_conflict.boolean_or("exec_exists", false) ? "  [present]" : "  [MISSING]")
+               << (o_conflict.value_boolean_or("exec_exists", false) ? "  [present]" : "  [MISSING]")
                << '\n';
     }
-    const std::string s_icon = o_conflict.string_or("icon");
+    const std::string s_icon = o_conflict.value_string_or("icon");
     if (!s_icon.empty()) {
         o_text << "  icon:      " << s_icon << '\n';
     }
-    const std::string s_wm_class = o_conflict.string_or("wm_class");
+    const std::string s_wm_class = o_conflict.value_string_or("wm_class");
     if (!s_wm_class.empty()) {
         o_text << "  wm class:  " << s_wm_class << '\n';
     }
-    const std::string s_path = o_conflict.string_or("path");
+    const std::string s_path = o_conflict.value_string_or("path");
     o_text << "  file:      " << (s_path.empty() ? "(unknown)" : s_path) << '\n';
     return o_text.str();
 }
@@ -492,50 +492,50 @@ class geometry_c {
 public:
     geometry_c() : s_path_(join_path(state_directory(), "ui.json")) {
         std::string s_error;
-        o_data_ = value_c::parse(read_text_file(s_path_), s_error);
-        if (!s_error.empty() || !o_data_.is_object()) {
-            o_data_ = value_c::make_object();
+        o_data_ = value_c::value_parse(read_text_file(s_path_), s_error);
+        if (!s_error.empty() || !o_data_.value_is_object()) {
+            o_data_ = value_c::value_make_object();
         }
         // Migrate the first format, which stored one size at the top level.
-        const value_c *p_width = o_data_.member("width");
-        if (nullptr != p_width && nullptr == o_data_.member("main")) {
-            value_c o_entry = value_c::make_object();
-            const value_c *p_height = o_data_.member("height");
-            o_entry.set("width", value_c::make_number(p_width->as_number()));
-            o_entry.set("height",
-                        value_c::make_number(nullptr == p_height ? 0 : p_height->as_number()));
-            value_c o_migrated = value_c::make_object();
-            o_migrated.set("main", o_entry);
+        const value_c *p_width = o_data_.value_member("width");
+        if (nullptr != p_width && nullptr == o_data_.value_member("main")) {
+            value_c o_entry = value_c::value_make_object();
+            const value_c *p_height = o_data_.value_member("height");
+            o_entry.value_set("width", value_c::value_make_number(p_width->value_as_number()));
+            o_entry.value_set("height",
+                        value_c::value_make_number(nullptr == p_height ? 0 : p_height->value_as_number()));
+            value_c o_migrated = value_c::value_make_object();
+            o_migrated.value_set("main", o_entry);
             o_data_ = o_migrated;
-            store();
+            geometry_store();
         }
     }
 
-    value_c entry(const std::string &s_key) const {
-        const value_c *p_entry = o_data_.member(s_key);
-        return nullptr != p_entry && p_entry->is_object() ? *p_entry : value_c::make_object();
+    value_c geometry_entry(const std::string &s_key) const {
+        const value_c *p_entry = o_data_.value_member(s_key);
+        return nullptr != p_entry && p_entry->value_is_object() ? *p_entry : value_c::value_make_object();
     }
 
     void geometry_save(const std::string &s_key, GtkWindow *p_window) {
-        value_c o_entry = entry(s_key);
+        value_c o_entry = geometry_entry(s_key);
         const int i_width = gtk_widget_get_width(GTK_WIDGET(p_window));
         const int i_height = gtk_widget_get_height(GTK_WIDGET(p_window));
         if (MINIMUM_WIDTH <= i_width && MINIMUM_HEIGHT <= i_height) {
-            o_entry.set("width", value_c::make_number(i_width));
-            o_entry.set("height", value_c::make_number(i_height));
+            o_entry.value_set("width", value_c::value_make_number(i_width));
+            o_entry.value_set("height", value_c::value_make_number(i_height));
         }
         const std::optional<std::pair<int, int>> o_position = x11_position(p_window);
         if (o_position.has_value()) {
-            o_entry.set("x", value_c::make_number(o_position->first));
-            o_entry.set("y", value_c::make_number(o_position->second));
+            o_entry.value_set("x", value_c::value_make_number(o_position->first));
+            o_entry.value_set("y", value_c::value_make_number(o_position->second));
         }
-        set_entry(s_key, o_entry);
+        geometry_set_entry(s_key, o_entry);
     }
 
-    void apply(const std::string &s_key, GtkWindow *p_window) {
-        value_c o_entry = entry(s_key);
-        int i_width = static_cast<int>(o_entry.number_or("width", 0));
-        int i_height = static_cast<int>(o_entry.number_or("height", 0));
+    void geometry_apply(const std::string &s_key, GtkWindow *p_window) {
+        value_c o_entry = geometry_entry(s_key);
+        int i_width = static_cast<int>(o_entry.value_number_or("width", 0));
+        int i_height = static_cast<int>(o_entry.value_number_or("height", 0));
         if (0 >= i_width) {
             i_width = DEFAULT_WIDTH;
         }
@@ -550,30 +550,30 @@ public:
         const std::optional<GdkRectangle> o_area = work_area();
         if (o_area.has_value()) {
             // Record what the platform reported, so the clamp is never a mystery.
-            value_c o_screen = value_c::make_object();
-            o_screen.set("x", value_c::make_number(o_area->x));
-            o_screen.set("y", value_c::make_number(o_area->y));
-            o_screen.set("width", value_c::make_number(o_area->width));
-            o_screen.set("height", value_c::make_number(o_area->height));
-            o_entry.set("screen", o_screen);
-            set_entry(s_key, o_entry);
+            value_c o_screen = value_c::value_make_object();
+            o_screen.value_set("x", value_c::value_make_number(o_area->x));
+            o_screen.value_set("y", value_c::value_make_number(o_area->y));
+            o_screen.value_set("width", value_c::value_make_number(o_area->width));
+            o_screen.value_set("height", value_c::value_make_number(o_area->height));
+            o_entry.value_set("screen", o_screen);
+            geometry_set_entry(s_key, o_entry);
         }
 
-        const value_c *p_x = o_entry.member("x");
-        const value_c *p_y = o_entry.member("y");
-        if (o_area.has_value() && nullptr != p_x && p_x->is_number() && nullptr != p_y
-            && p_y->is_number()) {
+        const value_c *p_x = o_entry.value_member("x");
+        const value_c *p_y = o_entry.value_member("y");
+        if (o_area.has_value() && nullptr != p_x && p_x->value_is_number() && nullptr != p_y
+            && p_y->value_is_number()) {
             // Keep the whole window on the screen.
             move_request_o *p_request = new move_request_o();
             p_request->p_window = p_window;
-            p_request->i_x = std::max(o_area->x, std::min(static_cast<int>(p_x->as_number()),
+            p_request->i_x = std::max(o_area->x, std::min(static_cast<int>(p_x->value_as_number()),
                                                           o_area->x + o_area->width - i_width));
-            p_request->i_y = std::max(o_area->y, std::min(static_cast<int>(p_y->as_number()),
+            p_request->i_y = std::max(o_area->y, std::min(static_cast<int>(p_y->value_as_number()),
                                                           o_area->y + o_area->height - i_height));
-            g_idle_add(&move_window_idle, p_request);
+            g_idle_add(&geometry_move_window_idle, p_request);
         } else {
             // No usable position: behave like a dialog and ask to be centred.
-            g_idle_add(&centre_window_idle, p_window);
+            g_idle_add(&geometry_centre_window_idle, p_window);
         }
     }
 
@@ -584,33 +584,33 @@ private:
         int i_y = 0;
     };
 
-    static gboolean move_window_idle(gpointer p_data) {
+    static gboolean geometry_move_window_idle(gpointer p_data) {
         move_request_o *p_request = static_cast<move_request_o *>(p_data);
         x11_move(p_request->p_window, p_request->i_x, p_request->i_y);
         delete p_request;
         return G_SOURCE_REMOVE;
     }
 
-    static gboolean centre_window_idle(gpointer p_data) {
+    static gboolean geometry_centre_window_idle(gpointer p_data) {
         center_window(GTK_WINDOW(p_data));
         return G_SOURCE_REMOVE;
     }
 
-    void set_entry(const std::string &s_key, value_c o_entry) {
-        const value_c *p_current = o_data_.member(s_key);
-        if (nullptr != p_current && p_current->to_text() == o_entry.to_text()) {
+    void geometry_set_entry(const std::string &s_key, value_c o_entry) {
+        const value_c *p_current = o_data_.value_member(s_key);
+        if (nullptr != p_current && p_current->value_to_text() == o_entry.value_to_text()) {
             return;
         }
-        o_data_.set(s_key, std::move(o_entry));
-        store();
+        o_data_.value_set(s_key, std::move(o_entry));
+        geometry_store();
     }
 
-    void store() const {
-        write_text_file(s_path_, o_data_.to_text());
+    void geometry_store() const {
+        write_text_file(s_path_, o_data_.value_to_text());
     }
 
     std::string s_path_;
-    value_c o_data_ = value_c::make_object();
+    value_c o_data_ = value_c::value_make_object();
 };
 
 enum class action_e {
@@ -665,63 +665,63 @@ public:
 
     activator_c(GtkApplication *p_application, std::string s_tool, std::string s_path)
         : p_application_(p_application), s_tool_(std::move(s_tool)), s_path_(std::move(s_path)) {
-        load_description();
+        activator_load_description();
         p_window_ = gtk_application_window_new(p_application_);
         gtk_window_set_title(GTK_WINDOW(p_window_), "AppImage");
-        build_content();
-        watch_geometry();
-        show_initial_buttons();
-        refresh_status();
-        refresh_discovered();
-        set_tab(tab_e::actions, "No action has changed the system yet.\n");
+        activator_build_content();
+        activator_watch_geometry();
+        activator_show_initial_buttons();
+        activator_refresh_status();
+        activator_refresh_discovered();
+        activator_set_tab(tab_e::actions, "No action has changed the system yet.\n");
     }
 
-    void present() {
+    void activator_present() {
         gtk_window_present(GTK_WINDOW(p_window_));
     }
 
     // Test hooks: act as if a button had been clicked, and type into Name.
-    void perform(action_e e_action) {
+    void activator_perform(action_e e_action) {
         switch (e_action) {
             case action_e::run_once:
-                on_run_once();
+                activator_on_run_once();
                 return;
             case action_e::integrate:
-                on_integrate();
+                activator_on_integrate();
                 return;
             case action_e::inspect:
-                on_inspect();
+                activator_on_inspect();
                 return;
             case action_e::update:
-                on_update();
+                activator_on_update();
                 return;
             case action_e::close:
-                on_close();
+                activator_on_close();
                 return;
             case action_e::back:
-                on_back();
+                activator_on_back();
                 return;
             case action_e::add_alongside:
-                run_install({"--add"});
+                activator_run_install({"--add"});
                 return;
             case action_e::replace_existing:
-                run_install({"--replace"});
+                activator_run_install({"--replace"});
                 return;
             case action_e::run_now:
-                on_run_now();
+                activator_on_run_now();
                 return;
         }
     }
 
     // The other driven-run hook: the checkbox is offered only when firejail is present,
     // so a test ticks it the way a person would.
-    void set_sandbox_requested() {
+    void activator_set_sandbox_requested() {
         if (nullptr != p_sandbox_check_) {
             gtk_check_button_set_active(GTK_CHECK_BUTTON(p_sandbox_check_), TRUE);
         }
     }
 
-    void set_name_text(const std::string &s_text) {
+    void activator_set_name_text(const std::string &s_text) {
         gtk_editable_set_text(GTK_EDITABLE(p_name_entry_), s_text.c_str());
     }
 
@@ -729,7 +729,7 @@ public:
     // the same directory -- bin/ in a release, dataflow.out/build in a build tree -- so a
     // sibling is the only place it lives.  The window and the tool can be different
     // builds, and the inspector is the build whose version a person can act on.
-    static std::string inspector_program(const std::string &s_tool) {
+    static std::string activator_inspector_program(const std::string &s_tool) {
         const fs::path o_candidate = fs::path(s_tool).parent_path() / "appimage-inspect";
         std::error_code o_error;
         if (fs::is_regular_file(o_candidate, o_error)) {
@@ -741,8 +741,8 @@ public:
     // What the program is, and where it comes from.  The version is the one the inspector
     // reports when it is asked, rather than a string compiled into this window: the two
     // are separate builds, and the one a person can run is the one worth showing.
-    std::string inspector_version() const {
-        const std::string s_inspector = inspector_program(s_tool_);
+    std::string activator_inspector_version() const {
+        const std::string s_inspector = activator_inspector_program(s_tool_);
         if (s_inspector.empty()) {
             return "appimage-inspect --version: not found beside " + s_tool_;
         }
@@ -774,23 +774,23 @@ public:
         return s_line;
     }
 
-    static std::string about_name() {
+    static std::string activator_about_name() {
         return "AppImage Activator";
     }
 
-    static std::string about_project() {
+    static std::string activator_about_project() {
         return "gnome-appimage-integration";
     }
 
-    static std::string about_url() {
+    static std::string activator_about_url() {
         return "https://github.com/pbannister/gnome-appimage-integration";
     }
 
     // What the window holds, for a driven run: the test reads the logs rather than
     // the screen.
-    void print_tabs(std::ostream &o_out) const {
+    void activator_print_tabs(std::ostream &o_out) const {
         // Which page is up says what the window decided to show after an action.
-        o_out << "=== showing: " << tab_name(static_cast<tab_e>(
+        o_out << "=== showing: " << activator_tab_name(static_cast<tab_e>(
                                          gtk_notebook_get_current_page(GTK_NOTEBOOK(p_notebook_))))
               << " ===\n";
         // The pages there are, in order, so a test can see a panel was added rather than
@@ -822,13 +822,13 @@ public:
         // Whether the offer is *shown*, not merely known: a test that read the JSON field
         // would pass while the checkbox stayed hidden, which is the whole failure mode.
         o_out << "=== sandbox offer: "
-              << (firejail_offered() ? "firejail" : "(none)")
+              << (activator_firejail_offered() ? "firejail" : "(none)")
               << (nullptr != p_sandbox_box_ && gtk_widget_get_visible(p_sandbox_box_)
                       ? " shown"
                       : " hidden")
-              << (sandbox_requested() ? " requested" : "")
+              << (activator_sandbox_requested() ? " requested" : "")
               << " ===\n";
-        const std::vector<std::string> o_optouts = optout_sentences();
+        const std::vector<std::string> o_optouts = activator_optout_sentences();
         o_out << "=== desktop integration warning: "
               << (o_optouts.empty() ? "(none)" : std::to_string(o_optouts.size()))
               << (nullptr != p_optout_box_ && gtk_widget_get_visible(p_optout_box_)
@@ -898,14 +898,14 @@ public:
             }
         }
         o_out << "\n";
-        o_out << "\n=== Status ===\n" << tab_text(tab_e::status);
-        o_out << "=== Discovered ===\n" << tab_text(tab_e::discovered);
-        o_out << "=== Actions ===\n" << tab_text(tab_e::actions);
-        o_out << "\n=== About ===\n" << about_name() << "\n" << about_project() << "\n"
-              << inspector_version() << "\n" << about_url() << "\n";
+        o_out << "\n=== Status ===\n" << activator_tab_text(tab_e::status);
+        o_out << "=== Discovered ===\n" << activator_tab_text(tab_e::discovered);
+        o_out << "=== Actions ===\n" << activator_tab_text(tab_e::actions);
+        o_out << "\n=== About ===\n" << activator_about_name() << "\n" << activator_about_project() << "\n"
+              << activator_inspector_version() << "\n" << activator_about_url() << "\n";
     }
 
-    static const char *tab_name(tab_e e_tab) {
+    static const char *activator_tab_name(tab_e e_tab) {
         switch (e_tab) {
             case tab_e::status:
                 return "Status";
@@ -921,73 +921,73 @@ public:
 
 private:
     // -- data ---------------------------------------------------------------
-    void load_description() {
+    void activator_load_description() {
         const process_result_o o_result = run_tool(s_tool_, {"explain", "--json", s_path_});
         std::string s_error;
         if (!trim_spaces(o_result.out).empty()) {
-            o_data_ = value_c::parse(o_result.out, s_error);
+            o_data_ = value_c::value_parse(o_result.out, s_error);
         }
-        if (!s_error.empty() || !o_data_.is_object()) {
-            o_data_ = value_c::make_object();
+        if (!s_error.empty() || !o_data_.value_is_object()) {
+            o_data_ = value_c::value_make_object();
         }
-        if (o_data_.members().empty()) {
+        if (o_data_.value_members().empty()) {
             // Say something useful when the tool could not describe the file.
             const std::string s_message =
                 trim_spaces(o_result.err).empty() ? "cannot read this AppImage"
                                                   : trim_spaces(o_result.err);
-            o_data_.set("path", value_c::make_string(s_path_));
-            o_data_.set("name", value_c::make_string(fs::path(s_path_).filename().string()));
-            o_data_.set("error", value_c::make_string(s_message));
-            o_data_.set("conflicts", value_c::make_array());
-            o_data_.set("valid", value_c::make_boolean(false));
+            o_data_.value_set("path", value_c::value_make_string(s_path_));
+            o_data_.value_set("name", value_c::value_make_string(fs::path(s_path_).filename().string()));
+            o_data_.value_set("error", value_c::value_make_string(s_message));
+            o_data_.value_set("conflicts", value_c::value_make_array());
+            o_data_.value_set("valid", value_c::value_make_boolean(false));
         }
     }
 
-    std::vector<value_c> conflicts() const {
-        return o_data_.array_or_empty("conflicts");
+    std::vector<value_c> activator_conflicts() const {
+        return o_data_.value_array_or_empty("conflicts");
     }
 
-    bool is_missing() const {
+    bool activator_is_missing() const {
         std::error_code o_error;
         return !fs::exists(s_path_, o_error);
     }
 
     // The tool compares the AppImage's ELF machine with this one; the window asks it
     // rather than guessing, so Run is offered only where the tool would allow it.
-    bool can_run_here() const {
-        return o_data_.boolean_or("can_run", true);
+    bool activator_can_run_here() const {
+        return o_data_.value_boolean_or("can_run", true);
     }
 
-    std::string run_problem() const {
-        return o_data_.string_or("run_problem");
+    std::string activator_run_problem() const {
+        return o_data_.value_string_or("run_problem");
     }
 
-    bool is_complete_integration() const {
-        return MODE_INTEGRATED == o_data_.string_or("mode");
+    bool activator_is_complete_integration() const {
+        return MODE_INTEGRATED == o_data_.value_string_or("mode");
     }
 
     // How this file's version compares with what is already installed.
-    std::string version_relation() const {
-        return o_data_.string_or("version_relation");
+    std::string activator_version_relation() const {
+        return o_data_.value_string_or("version_relation");
     }
 
-    bool is_older() const {
-        return "older" == version_relation();
+    bool activator_is_older() const {
+        return "older" == activator_version_relation();
     }
 
     // Close is the likely action when there is nothing to do, or when integrating
     // would put an older build in place of a newer one.
-    bool close_is_suggested() const {
-        return is_complete_integration() || is_older();
+    bool activator_close_is_suggested() const {
+        return activator_is_complete_integration() || activator_is_older();
     }
 
-    std::string display_name() const {
-        const std::string s_name = o_data_.string_or("name");
+    std::string activator_display_name() const {
+        const std::string s_name = o_data_.value_string_or("name");
         return s_name.empty() ? fs::path(s_path_).filename().string() : s_name;
     }
 
     // -- widgets ------------------------------------------------------------
-    static GtkWidget *make_label(const std::string &s_text, bool b_wrap) {
+    static GtkWidget *activator_make_label(const std::string &s_text, bool b_wrap) {
         GtkWidget *p_label = gtk_label_new(nullptr);
         gtk_label_set_text(GTK_LABEL(p_label), s_text.c_str());
         gtk_label_set_xalign(GTK_LABEL(p_label), 0.0F);
@@ -995,7 +995,7 @@ private:
         return p_label;
     }
 
-    void build_content() {
+    void activator_build_content() {
         GtkWidget *p_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
         gtk_widget_set_margin_top(p_box, 16);
         gtk_widget_set_margin_bottom(p_box, 16);
@@ -1004,22 +1004,22 @@ private:
 
         GtkWidget *p_title = gtk_label_new(nullptr);
         const std::string s_markup =
-            "<span size='x-large' weight='bold'>" + escape_markup(display_name()) + "</span>";
+            "<span size='x-large' weight='bold'>" + escape_markup(activator_display_name()) + "</span>";
         gtk_label_set_markup(GTK_LABEL(p_title), s_markup.c_str());
         gtk_label_set_xalign(GTK_LABEL(p_title), 0.0F);
         gtk_label_set_wrap(GTK_LABEL(p_title), TRUE);
         gtk_box_append(GTK_BOX(p_box), p_title);
 
         std::string s_subtitle;
-        const std::string s_version = o_data_.string_or("version");
+        const std::string s_version = o_data_.value_string_or("version");
         if (!s_version.empty()) {
-            std::string s_source = o_data_.string_or("version_source");
+            std::string s_source = o_data_.value_string_or("version_source");
             if (s_source.empty()) {
                 s_source = "?";
             }
             s_subtitle = "Version " + s_version + "  (" + s_source + ")";
         }
-        const std::string s_generic_name = o_data_.string_or("generic_name");
+        const std::string s_generic_name = o_data_.value_string_or("generic_name");
         if (!s_generic_name.empty()) {
             if (!s_subtitle.empty()) {
                 s_subtitle += "\n";
@@ -1027,12 +1027,12 @@ private:
             s_subtitle += s_generic_name;
         }
         if (!s_subtitle.empty()) {
-            gtk_box_append(GTK_BOX(p_box), make_label(s_subtitle, true));
+            gtk_box_append(GTK_BOX(p_box), activator_make_label(s_subtitle, true));
         }
 
-        const std::string s_comment = o_data_.string_or("comment");
+        const std::string s_comment = o_data_.value_string_or("comment");
         if (!s_comment.empty()) {
-            gtk_box_append(GTK_BOX(p_box), make_label(s_comment, true));
+            gtk_box_append(GTK_BOX(p_box), activator_make_label(s_comment, true));
         }
 
         gtk_box_append(GTK_BOX(p_box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
@@ -1051,7 +1051,7 @@ private:
         GtkWidget *p_optout_icon = gtk_image_new_from_icon_name("dialog-warning-symbolic");
         gtk_widget_set_valign(p_optout_icon, GTK_ALIGN_START);
         gtk_box_append(GTK_BOX(p_optout_box_), p_optout_icon);
-        p_optout_label_ = make_label("", true);
+        p_optout_label_ = activator_make_label("", true);
         gtk_label_set_wrap(GTK_LABEL(p_optout_label_), TRUE);
         gtk_label_set_xalign(GTK_LABEL(p_optout_label_), 0.0F);
         gtk_box_append(GTK_BOX(p_optout_box_), p_optout_label_);
@@ -1060,7 +1060,7 @@ private:
 
         p_details_container_ = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
         gtk_box_append(GTK_BOX(p_box), p_details_container_);
-        update_details();
+        activator_update_details();
 
         // The tool's own report, and the already-installed notice, are the Status
         // tab's business, not separate labels above the buttons.
@@ -1079,7 +1079,7 @@ private:
         // The details above were built before this widget existed, so their pass over the
         // offer found nothing to show.  Ask again now that there is something to show it
         // on: the tool's answer was already loaded by the time the window was built.
-        update_sandbox_offer();
+        activator_update_sandbox_offer();
 
         p_name_box_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
         gtk_box_append(GTK_BOX(p_name_box_), gtk_label_new("Name:"));
@@ -1107,10 +1107,10 @@ private:
         gtk_widget_set_vexpand(p_notebook_, TRUE);
         gtk_widget_set_hexpand(p_notebook_, TRUE);
         gtk_widget_set_size_request(p_notebook_, -1, MINIMUM_HEIGHT);
-        add_text_page("Status", &p_status_view_, &p_status_buffer_);
-        add_text_page("Discovered", &p_discovered_view_, &p_discovered_buffer_);
-        add_text_page("Actions", &p_actions_view_, &p_actions_buffer_);
-        add_about_page();
+        activator_add_text_page("Status", &p_status_view_, &p_status_buffer_);
+        activator_add_text_page("Discovered", &p_discovered_view_, &p_discovered_buffer_);
+        activator_add_text_page("Actions", &p_actions_view_, &p_actions_buffer_);
+        activator_add_about_page();
         p_significant_tag_ = gtk_text_buffer_create_tag(p_discovered_buffer_, "significant",
                                                        "weight", PANGO_WEIGHT_BOLD, nullptr);
         p_notice_tag_ = gtk_text_buffer_create_tag(p_status_buffer_, "notice",
@@ -1124,7 +1124,7 @@ private:
     // The About page: what this program is, which build of it is running, and where its
     // source lives.  It is widgets rather than a log, so the link is a button that opens
     // the browser rather than text a person has to copy out.
-    void add_about_page() {
+    void activator_add_about_page() {
         GtkWidget *p_page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
         gtk_widget_set_margin_top(p_page, 18);
         gtk_widget_set_margin_bottom(p_page, 18);
@@ -1134,18 +1134,18 @@ private:
         GtkWidget *p_name = gtk_label_new(nullptr);
         gtk_label_set_markup(GTK_LABEL(p_name),
                              ("<span size='x-large' weight='bold'>"
-                              + escape_markup(about_name()) + "</span>")
+                              + escape_markup(activator_about_name()) + "</span>")
                                  .c_str());
         gtk_label_set_xalign(GTK_LABEL(p_name), 0.0F);
         gtk_box_append(GTK_BOX(p_page), p_name);
 
-        GtkWidget *p_project = make_label(about_project(), false);
+        GtkWidget *p_project = activator_make_label(activator_about_project(), false);
         gtk_widget_add_css_class(p_project, "dim-label");
         gtk_box_append(GTK_BOX(p_page), p_project);
 
-        gtk_box_append(GTK_BOX(p_page), make_label(inspector_version(), false));
+        gtk_box_append(GTK_BOX(p_page), activator_make_label(activator_inspector_version(), false));
 
-        GtkWidget *p_link = gtk_link_button_new_with_label(about_url().c_str(), about_url().c_str());
+        GtkWidget *p_link = gtk_link_button_new_with_label(activator_about_url().c_str(), activator_about_url().c_str());
         gtk_widget_set_halign(p_link, GTK_ALIGN_START);
         gtk_widget_set_margin_top(p_link, 6);
         gtk_box_append(GTK_BOX(p_page), p_link);
@@ -1153,7 +1153,7 @@ private:
         gtk_notebook_append_page(GTK_NOTEBOOK(p_notebook_), p_page, gtk_label_new("About"));
     }
 
-    void add_text_page(const char *s_title, GtkWidget **p_view, GtkTextBuffer **p_buffer) {
+    void activator_add_text_page(const char *s_title, GtkWidget **p_view, GtkTextBuffer **p_buffer) {
         GtkWidget *p_scroller = gtk_scrolled_window_new();
         gtk_widget_set_vexpand(p_scroller, TRUE);
         gtk_widget_set_hexpand(p_scroller, TRUE);
@@ -1169,7 +1169,7 @@ private:
                                  gtk_label_new(s_title));
     }
 
-    void clear_container(GtkWidget *p_container) {
+    void activator_clear_container(GtkWidget *p_container) {
         GtkWidget *p_child = gtk_widget_get_first_child(p_container);
         while (nullptr != p_child) {
             GtkWidget *p_following = gtk_widget_get_next_sibling(p_child);
@@ -1178,17 +1178,17 @@ private:
         }
     }
 
-    std::vector<std::pair<std::string, std::string>> detail_rows() const {
+    std::vector<std::pair<std::string, std::string>> activator_detail_rows() const {
         std::vector<std::pair<std::string, std::string>> o_rows;
         o_rows.emplace_back("File", s_path_);
-        o_rows.emplace_back("Size", human_size(o_data_.number_or("file_size", 0)));
-        if (!can_run_here()) {
-            o_rows.emplace_back("Integrate/Run", run_problem().empty()
+        o_rows.emplace_back("Size", human_size(o_data_.value_number_or("file_size", 0)));
+        if (!activator_can_run_here()) {
+            o_rows.emplace_back("Integrate/Run", activator_run_problem().empty()
                                                     ? "disabled: this AppImage cannot run on this machine"
-                                                    : "disabled: " + run_problem());
+                                                    : "disabled: " + activator_run_problem());
         }
-        const std::string s_installed_version = o_data_.string_or("installed_version");
-        const std::string s_relation = version_relation();
+        const std::string s_installed_version = o_data_.value_string_or("installed_version");
+        const std::string s_relation = activator_version_relation();
         if (!s_installed_version.empty()) {
             std::string s_value = s_installed_version;
             if (!s_relation.empty() && "unknown" != s_relation) {
@@ -1197,15 +1197,15 @@ private:
             o_rows.emplace_back("Installed version", s_value);
         }
         // What Integrate would do with this file, in the tool's own words.
-        const std::string s_mode = o_data_.string_or("mode");
+        const std::string s_mode = o_data_.value_string_or("mode");
         if (!s_mode.empty()) {
             o_rows.emplace_back("Integrate will", s_mode);
         }
-        const std::string s_desktop_id = o_data_.string_or("desktop_id");
+        const std::string s_desktop_id = o_data_.value_string_or("desktop_id");
         if (!s_desktop_id.empty()) {
             o_rows.emplace_back("Will install as", s_desktop_id);
         }
-        if (is_missing()) {
+        if (activator_is_missing()) {
             o_rows.emplace_back("Note", "this file is no longer at that path");
         }
         return o_rows;
@@ -1213,11 +1213,11 @@ private:
 
     // What the AppImage specification says about integrating on this machine, as
     // sentences.  Empty when nothing holds, which is the usual case.
-    std::vector<std::string> optout_sentences() const {
+    std::vector<std::string> activator_optout_sentences() const {
         std::vector<std::string> o_sentences;
-        for (const value_c &o_item : o_data_.array_or_empty("desktop_integration_optout")) {
-            const std::string s_consequence = o_item.string_or("consequence");
-            const std::string s_condition = o_item.string_or("condition");
+        for (const value_c &o_item : o_data_.value_array_or_empty("desktop_integration_optout")) {
+            const std::string s_consequence = o_item.value_string_or("consequence");
+            const std::string s_condition = o_item.value_string_or("condition");
             if (s_consequence.empty() && s_condition.empty()) {
                 continue;
             }
@@ -1230,11 +1230,11 @@ private:
 
     // The warning above the details: shown only when there is something to say, and it
     // never disables a button.  The person asked; the specification is a comment.
-    void update_optout_warning() {
+    void activator_update_optout_warning() {
         if (nullptr == p_optout_box_ || nullptr == p_optout_label_) {
             return;
         }
-        const std::vector<std::string> o_sentences = optout_sentences();
+        const std::vector<std::string> o_sentences = activator_optout_sentences();
         if (o_sentences.empty()) {
             gtk_widget_set_visible(p_optout_box_, FALSE);
             return;
@@ -1250,29 +1250,29 @@ private:
 
     // Whether the tool said firejail is installed.  It is the tool's answer, not the
     // window's guess, so the offer and the install agree.
-    bool firejail_offered() const {
-        const value_c *p_available = o_data_.member("firejail_available");
-        return nullptr != p_available && p_available->is_boolean() && p_available->as_boolean();
+    bool activator_firejail_offered() const {
+        const value_c *p_available = o_data_.value_member("firejail_available");
+        return nullptr != p_available && p_available->value_is_boolean() && p_available->value_as_boolean();
     }
 
-    void update_sandbox_offer() {
+    void activator_update_sandbox_offer() {
         if (nullptr == p_sandbox_box_) {
             return;
         }
-        gtk_widget_set_visible(p_sandbox_box_, firejail_offered() ? TRUE : FALSE);
+        gtk_widget_set_visible(p_sandbox_box_, activator_firejail_offered() ? TRUE : FALSE);
     }
 
-    void update_details() {
-        clear_container(p_details_container_);
-        update_optout_warning();
-        update_sandbox_offer();
+    void activator_update_details() {
+        activator_clear_container(p_details_container_);
+        activator_update_optout_warning();
+        activator_update_sandbox_offer();
         GtkWidget *p_grid = gtk_grid_new();        gtk_grid_set_column_spacing(GTK_GRID(p_grid), 12);
         gtk_grid_set_row_spacing(GTK_GRID(p_grid), 4);
         int i_row = 0;
-        for (const std::pair<std::string, std::string> &o_row : detail_rows()) {
-            GtkWidget *p_key = make_label(o_row.first, false);
+        for (const std::pair<std::string, std::string> &o_row : activator_detail_rows()) {
+            GtkWidget *p_key = activator_make_label(o_row.first, false);
             gtk_widget_add_css_class(p_key, "dim-label");
-            GtkWidget *p_value = make_label(o_row.second, true);
+            GtkWidget *p_value = activator_make_label(o_row.second, true);
             gtk_label_set_selectable(GTK_LABEL(p_value), TRUE);
             gtk_grid_attach(GTK_GRID(p_grid), p_key, 0, i_row, 1, 1);
             gtk_grid_attach(GTK_GRID(p_grid), p_value, 1, i_row, 1, 1);
@@ -1292,11 +1292,11 @@ private:
         bool b_sensitive = true;
     };
 
-    void set_buttons(const std::vector<button_spec_o> &o_specs) {
-        clear_container(p_button_box_);
+    void activator_set_buttons(const std::vector<button_spec_o> &o_specs) {
+        activator_clear_container(p_button_box_);
         for (const button_spec_o &o_spec : o_specs) {
             GtkWidget *p_button = gtk_button_new_with_label(o_spec.s_label.c_str());
-            g_signal_connect(p_button, "clicked", G_CALLBACK(on_button_clicked), this);
+            g_signal_connect(p_button, "clicked", G_CALLBACK(activator_on_button_clicked), this);
             g_object_set_data(G_OBJECT(p_button), "activator-action",
                               GINT_TO_POINTER(static_cast<int>(o_spec.e_action)));
             if (o_spec.b_suggested) {
@@ -1307,37 +1307,37 @@ private:
         }
     }
 
-    static void on_button_clicked(GtkButton *p_button, gpointer p_data) {
+    static void activator_on_button_clicked(GtkButton *p_button, gpointer p_data) {
         activator_c *p_activator = static_cast<activator_c *>(p_data);
         const int i_action =
             GPOINTER_TO_INT(g_object_get_data(G_OBJECT(p_button), "activator-action"));
-        p_activator->perform(static_cast<action_e>(i_action));
+        p_activator->activator_perform(static_cast<action_e>(i_action));
     }
 
     // Whether this AppImage says where its updates come from.  Without that the window
     // has no Update button and the launcher's context menu has no Update item.
-    bool update_is_offered() const {
-        return o_data_.boolean_or("update_usable", false);
+    bool activator_update_is_offered() const {
+        return o_data_.value_boolean_or("update_usable", false);
     }
 
-    void show_initial_buttons() {
-        const bool b_can_run = can_run_here();
-        const bool b_close = close_is_suggested() || !b_can_run;
+    void activator_show_initial_buttons() {
+        const bool b_can_run = activator_can_run_here();
+        const bool b_close = activator_close_is_suggested() || !b_can_run;
         std::vector<button_spec_o> o_specs = {{"Integrate", action_e::integrate,
                                                !b_close && b_can_run, b_can_run},
                                               {"Run once", action_e::run_once, false,
                                                b_can_run},
                                               {"Inspect", action_e::inspect, false}};
-        if (update_is_offered()) {
+        if (activator_update_is_offered()) {
             o_specs.push_back({"Update", action_e::update, false,
-                               !b_update_running_ && !is_missing() && !b_update_disabled_});
+                               !b_update_running_ && !activator_is_missing() && !b_update_disabled_});
         }
         o_specs.push_back({"Close", action_e::close, b_close});
-        set_buttons(o_specs);
+        activator_set_buttons(o_specs);
     }
 
     // -- the three logs -----------------------------------------------------
-    GtkTextBuffer *buffer_for(tab_e e_tab) const {
+    GtkTextBuffer *activator_buffer_for(tab_e e_tab) const {
         switch (e_tab) {
             case tab_e::status:
                 return p_status_buffer_;
@@ -1352,7 +1352,7 @@ private:
         return nullptr;
     }
 
-    GtkWidget *view_for(tab_e e_tab) const {
+    GtkWidget *activator_view_for(tab_e e_tab) const {
         switch (e_tab) {
             case tab_e::status:
                 return p_status_view_;
@@ -1367,8 +1367,8 @@ private:
         return nullptr;
     }
 
-    std::string tab_text(tab_e e_tab) const {
-        GtkTextBuffer *p_buffer = buffer_for(e_tab);
+    std::string activator_tab_text(tab_e e_tab) const {
+        GtkTextBuffer *p_buffer = activator_buffer_for(e_tab);
         if (nullptr == p_buffer) {
             return {};
         }
@@ -1381,21 +1381,21 @@ private:
         return s_result;
     }
 
-    void set_tab(tab_e e_tab, const std::string &s_text) {
-        GtkTextBuffer *p_buffer = buffer_for(e_tab);
+    void activator_set_tab(tab_e e_tab, const std::string &s_text) {
+        GtkTextBuffer *p_buffer = activator_buffer_for(e_tab);
         if (nullptr == p_buffer) {
             return;
         }
         gtk_text_buffer_set_text(p_buffer, s_text.c_str(), -1);
-        highlight_significant_lines(e_tab);
+        activator_highlight_significant_lines(e_tab);
     }
 
     // Emphasise the lines that carry the two fields the owner acts on.  Replacing or
     // appending text drops the previous tag applications, so this runs again after
     // every change rather than being applied once.
-    void highlight_significant_lines(tab_e e_tab) {
+    void activator_highlight_significant_lines(tab_e e_tab) {
         if (tab_e::status == e_tab) {
-            highlight_status_notice();
+            activator_highlight_status_notice();
             return;
         }
         if (tab_e::discovered != e_tab || nullptr == p_significant_tag_) {
@@ -1419,7 +1419,7 @@ private:
     }
 
     // Emphasise the one line an Update click produced, so the answer stands out.
-    void highlight_status_notice() {
+    void activator_highlight_status_notice() {
         if (nullptr == p_status_buffer_ || nullptr == p_notice_tag_
             || s_status_notice_line_.empty()) {
             return;
@@ -1441,16 +1441,16 @@ private:
         }
     }
 
-    void append_tab(tab_e e_tab, const std::string &s_text) {
-        GtkTextBuffer *p_buffer = buffer_for(e_tab);
-        GtkWidget *p_view = view_for(e_tab);
+    void activator_append_tab(tab_e e_tab, const std::string &s_text) {
+        GtkTextBuffer *p_buffer = activator_buffer_for(e_tab);
+        GtkWidget *p_view = activator_view_for(e_tab);
         if (nullptr == p_buffer) {
             return;
         }
         GtkTextIter o_end;
         gtk_text_buffer_get_end_iter(p_buffer, &o_end);
         gtk_text_buffer_insert(p_buffer, &o_end, s_text.c_str(), -1);
-        highlight_significant_lines(e_tab);
+        activator_highlight_significant_lines(e_tab);
         if (nullptr != p_view) {
             // Keep the newest line in view.
             gtk_text_buffer_get_end_iter(p_buffer, &o_end);
@@ -1458,13 +1458,13 @@ private:
         }
     }
 
-    void show_tab(tab_e e_tab) {
+    void activator_show_tab(tab_e e_tab) {
         gtk_notebook_set_current_page(GTK_NOTEBOOK(p_notebook_), static_cast<int>(e_tab));
     }
 
-    void show_name_field(bool b_with_version) {
-        std::string s_name = display_name();
-        const std::string s_version = o_data_.string_or("version");
+    void activator_show_name_field(bool b_with_version) {
+        std::string s_name = activator_display_name();
+        const std::string s_version = o_data_.value_string_or("version");
         // A version in the name is what tells two launchers for one application
         // apart, so it is added whenever the new launcher must live alongside one.
         if (b_with_version && !s_version.empty()
@@ -1475,18 +1475,18 @@ private:
         gtk_widget_set_visible(p_name_box_, TRUE);
     }
 
-    void hide_name_field() {
+    void activator_hide_name_field() {
         gtk_widget_set_visible(p_name_box_, FALSE);
     }
 
     // The checkbox is offered only when firejail is present, so a driven run sets it the
     // way it sets the name: the window decides whether the offer exists at all.
-    bool sandbox_requested() const {
+    bool activator_sandbox_requested() const {
         return nullptr != p_sandbox_check_
                && gtk_check_button_get_active(GTK_CHECK_BUTTON(p_sandbox_check_));
     }
 
-    std::string typed_name() const {
+    std::string activator_typed_name() const {
         if (!gtk_widget_get_visible(p_name_box_)) {
             return {};
         }
@@ -1494,37 +1494,37 @@ private:
     }
 
     // -- geometry -----------------------------------------------------------
-    void watch_geometry() {
-        o_geometry_.apply("main", GTK_WINDOW(p_window_));
+    void activator_watch_geometry() {
+        o_geometry_.geometry_apply("main", GTK_WINDOW(p_window_));
         for (const char *s_parameter :
              {"notify::default-width", "notify::default-height", "notify::maximized"}) {
-            g_signal_connect(p_window_, s_parameter, G_CALLBACK(on_geometry_changed), this);
+            g_signal_connect(p_window_, s_parameter, G_CALLBACK(activator_on_geometry_changed), this);
         }
-        g_signal_connect(p_window_, "close-request", G_CALLBACK(on_close_request), this);
-        g_timeout_add_seconds(AUTOSAVE_SECONDS, &on_autosave, this);
+        g_signal_connect(p_window_, "close-request", G_CALLBACK(activator_on_close_request), this);
+        g_timeout_add_seconds(AUTOSAVE_SECONDS, &activator_on_autosave, this);
     }
 
-    static void on_geometry_changed(GObject *p_object, GParamSpec *p_spec, gpointer p_data) {
+    static void activator_on_geometry_changed(GObject *p_object, GParamSpec *p_spec, gpointer p_data) {
         static_cast<void>(p_object);
         static_cast<void>(p_spec);
         activator_c *p_activator = static_cast<activator_c *>(p_data);
         p_activator->o_geometry_.geometry_save("main", GTK_WINDOW(p_activator->p_window_));
     }
 
-    static gboolean on_close_request(GtkWindow *p_window, gpointer p_data) {
+    static gboolean activator_on_close_request(GtkWindow *p_window, gpointer p_data) {
         activator_c *p_activator = static_cast<activator_c *>(p_data);
         p_activator->o_geometry_.geometry_save("main", p_window);
         return FALSE;
     }
 
-    static gboolean on_autosave(gpointer p_data) {
+    static gboolean activator_on_autosave(gpointer p_data) {
         activator_c *p_activator = static_cast<activator_c *>(p_data);
         p_activator->o_geometry_.geometry_save("main", GTK_WINDOW(p_activator->p_window_));
         return G_SOURCE_CONTINUE;
     }
 
     // -- the logs -----------------------------------------------------------
-    static std::string timestamp_now() {
+    static std::string activator_timestamp_now() {
         const std::time_t i_now = std::time(nullptr);
         std::tm o_local{};
         localtime_r(&i_now, &o_local);
@@ -1534,7 +1534,7 @@ private:
     }
 
     // What the current state is, in the tool's own words where it has them.
-    std::string compose_status() const {
+    std::string activator_compose_status() const {
         std::ostringstream o_text;
         if (!s_update_notice_.empty()) {
             o_text << s_update_notice_ << "\n\n";
@@ -1542,25 +1542,25 @@ private:
         if (!s_status_note_.empty()) {
             o_text << s_status_note_ << "\n\n";
         }
-        const std::string s_mode = o_data_.string_or("mode");
-        const std::string s_desktop_id = o_data_.string_or("desktop_id");
+        const std::string s_mode = o_data_.value_string_or("mode");
+        const std::string s_desktop_id = o_data_.value_string_or("desktop_id");
         o_text << "State:     " << (s_mode.empty() ? "unknown" : s_mode) << '\n';
         o_text << "Launcher:  " << (s_desktop_id.empty() ? "(none yet)" : s_desktop_id) << '\n';
-        o_text << "File:      " << s_path_ << (is_missing() ? "  [MISSING]" : "") << '\n';
-        if (!can_run_here()) {
+        o_text << "File:      " << s_path_ << (activator_is_missing() ? "  [MISSING]" : "") << '\n';
+        if (!activator_can_run_here()) {
             o_text << "\nIntegrate and Run are unavailable: "
-                   << (run_problem().empty() ? "this AppImage cannot run on this machine"
-                                             : run_problem())
+                   << (activator_run_problem().empty() ? "this AppImage cannot run on this machine"
+                                             : activator_run_problem())
                    << '\n';
         }
 
-        const std::string s_installed_version = o_data_.string_or("installed_version");
-        const std::string s_relation = version_relation();
+        const std::string s_installed_version = o_data_.value_string_or("installed_version");
+        const std::string s_relation = activator_version_relation();
         if (!s_installed_version.empty() && ("older" == s_relation || "newer" == s_relation)) {
             o_text << "\nThis AppImage is " << s_relation << " than the installed version.\n"
                    << "  this file:  "
-                   << (o_data_.string_or("version").empty() ? "(unknown)"
-                                                           : o_data_.string_or("version"))
+                   << (o_data_.value_string_or("version").empty() ? "(unknown)"
+                                                           : o_data_.value_string_or("version"))
                    << '\n'
                    << "  installed:  " << s_installed_version << '\n';
             if ("older" == s_relation) {
@@ -1569,16 +1569,16 @@ private:
         }
 
         // A payload that does not match its recorded digest is a refusal, not a note.
-        if (o_data_.boolean_or("signature_mismatch", false)) {
+        if (o_data_.value_boolean_or("signature_mismatch", false)) {
             o_text << "\nThe payload does not match the digest recorded in .sha256_sig.\n"
                    << "  stored:   "
-                   << o_data_.string_or("signature_stored", "(unknown)") << '\n'
+                   << o_data_.value_string_or("signature_stored", "(unknown)") << '\n'
                    << "  computed: "
-                   << o_data_.string_or("signature_computed", "(unknown)") << '\n'
+                   << o_data_.value_string_or("signature_computed", "(unknown)") << '\n'
                    << "Integrate is refused unless --ignore-signature is given.\n";
         }
 
-        const std::vector<value_c> o_conflicts = conflicts();
+        const std::vector<value_c> o_conflicts = activator_conflicts();
         if (MODE_INTEGRATED == s_mode) {
             // Nothing is wrong and nothing is left to do; do not offer to replace
             // what is already correct.
@@ -1590,7 +1590,7 @@ private:
         }
         // Whatever the tool reported about this file, in its own words: the state it
         // could not reach, or why it stopped.
-        const std::string s_error = o_data_.string_or("error");
+        const std::string s_error = o_data_.value_string_or("error");
         if (!s_error.empty()) {
             o_text << "\n" << s_error << '\n';
         }
@@ -1602,14 +1602,14 @@ private:
                 for (std::size_t i_index = 0; i_index < o_conflicts.size(); i_index++) {
                     o_text << describe_conflict(static_cast<int>(i_index) + 1, o_conflicts[i_index])
                            << '\n';
-                    if (!o_conflicts[i_index].boolean_or("upgrade", false)) {
+                    if (!o_conflicts[i_index].value_boolean_or("upgrade", false)) {
                         b_all_upgrade = false;
                     }
-                    if (o_conflicts[i_index].boolean_or("repair", false)) {
+                    if (o_conflicts[i_index].value_boolean_or("repair", false)) {
                         b_any_repair = true;
                     }
                 }
-                const std::string s_version = o_data_.string_or("version");
+                const std::string s_version = o_data_.value_string_or("version");
                 if (!s_version.empty()) {
                     o_text << "This AppImage is version " << s_version << ".\n\n";
                 }
@@ -1643,7 +1643,7 @@ private:
                 }
             }
         }
-        const std::string s_installed = o_data_.string_or("installed");
+        const std::string s_installed = o_data_.value_string_or("installed");
         if (!s_installed.empty() && s_installed != s_path_) {
             o_text << "\nThe managed copy lives at:\n  " << s_installed << '\n';
         }
@@ -1651,7 +1651,7 @@ private:
     }
 
     // What was discovered, and which command discovered it.
-    std::string compose_discovered() const {
+    std::string activator_compose_discovered() const {
         std::ostringstream o_text;
         o_text << "appimage-integrate explain --json " << s_path_ << "\n\n";
         const auto add_fact = [&o_text](const std::string &s_label, const std::string &s_value) {
@@ -1663,67 +1663,67 @@ private:
         };
         const auto number_text = [](const value_c &o_value) {
             std::ostringstream o_number;
-            o_number << static_cast<long long>(o_value.as_number());
+            o_number << static_cast<long long>(o_value.value_as_number());
             return o_number.str();
         };
         add_fact("AppImage", s_path_);
-        add_fact("Detection", o_data_.string_or("detection", "(unknown)"));
-        const value_c *p_size = o_data_.member("file_size");
-        if (nullptr != p_size && p_size->is_number()) {
-            add_fact("Size", human_size(p_size->as_number()) + "  (" + number_text(*p_size)
+        add_fact("Detection", o_data_.value_string_or("detection", "(unknown)"));
+        const value_c *p_size = o_data_.value_member("file_size");
+        if (nullptr != p_size && p_size->value_is_number()) {
+            add_fact("Size", human_size(p_size->value_as_number()) + "  (" + number_text(*p_size)
                                  + " bytes)");
         }
-        const value_c *p_payload = o_data_.member("payload_size");
-        const value_c *p_offset = o_data_.member("payload_offset");
-        if (nullptr != p_payload && p_payload->is_number()) {
+        const value_c *p_payload = o_data_.value_member("payload_size");
+        const value_c *p_offset = o_data_.value_member("payload_offset");
+        if (nullptr != p_payload && p_payload->value_is_number()) {
             std::string s_payload = number_text(*p_payload) + " bytes";
-            if (nullptr != p_offset && p_offset->is_number()) {
+            if (nullptr != p_offset && p_offset->value_is_number()) {
                 s_payload = "offset " + number_text(*p_offset) + " bytes, size " + s_payload;
             }
             add_fact("Payload", s_payload);
         }
-        const std::string s_compression = o_data_.string_or("compression");
+        const std::string s_compression = o_data_.value_string_or("compression");
         if (!s_compression.empty()) {
             add_fact("Compression", s_compression);
         }
-        const std::string s_version = o_data_.string_or("version");
+        const std::string s_version = o_data_.value_string_or("version");
         if (!s_version.empty()) {
-            add_fact("Version", s_version + "  (from " + o_data_.string_or("version_source", "?")
+            add_fact("Version", s_version + "  (from " + o_data_.value_string_or("version_source", "?")
                                      + ")");
         }
-        const std::string s_signature = o_data_.string_or("signature");
+        const std::string s_signature = o_data_.value_string_or("signature");
         add_fact("Signature", s_signature.empty() ? "(absent)" : s_signature);
-        const std::string s_update = o_data_.string_or("update_information");
+        const std::string s_update = o_data_.value_string_or("update_information");
         if (!s_update.empty()) {
             // The raw value is a transport string; say what it means, or why nothing can
             // be done with it, rather than printing the pipe-separated form alone.
-            if (o_data_.boolean_or("update_usable", false)) {
-                const std::string s_description = o_data_.string_or("update_description");
+            if (o_data_.value_boolean_or("update_usable", false)) {
+                const std::string s_description = o_data_.value_string_or("update_description");
                 add_fact("Update info",
                          s_description.empty() ? s_update : s_description);
             } else {
                 add_fact("Update info",
                          s_update + "  (cannot be used: "
-                             + o_data_.string_or("update_problem", "unknown reason") + ")");
+                             + o_data_.value_string_or("update_problem", "unknown reason") + ")");
             }
         }
-        add_fact("Identifier", o_data_.string_or("identifier", "(unknown)"));
-        add_fact("Embedded entry", o_data_.string_or("embedded_desktop", "(unknown)"));
-        add_fact("Desktop id", o_data_.string_or("desktop_id", "(unknown)"));
-        add_fact("Installed path", o_data_.string_or("installed", "(unknown)"));
-        add_fact("Icon", o_data_.string_or("icon_name", "(none)"));
-        add_fact("Exec", o_data_.string_or("exec", "(none)"));
-        add_fact("Window class", o_data_.string_or("startup_wm_class", "(none)"));
-        const std::string s_mode = o_data_.string_or("mode");
+        add_fact("Identifier", o_data_.value_string_or("identifier", "(unknown)"));
+        add_fact("Embedded entry", o_data_.value_string_or("embedded_desktop", "(unknown)"));
+        add_fact("Desktop id", o_data_.value_string_or("desktop_id", "(unknown)"));
+        add_fact("Installed path", o_data_.value_string_or("installed", "(unknown)"));
+        add_fact("Icon", o_data_.value_string_or("icon_name", "(none)"));
+        add_fact("Exec", o_data_.value_string_or("exec", "(none)"));
+        add_fact("Window class", o_data_.value_string_or("startup_wm_class", "(none)"));
+        const std::string s_mode = o_data_.value_string_or("mode");
         if (!s_mode.empty()) {
             add_fact("This run", s_mode);
         }
-        const std::string s_error = o_data_.string_or("error");
+        const std::string s_error = o_data_.value_string_or("error");
         if (!s_error.empty()) {
             add_fact("Error", s_error);
         }
 
-        const std::string s_entry = o_data_.string_or("desktop_entry");
+        const std::string s_entry = o_data_.value_string_or("desktop_entry");
         if (!s_entry.empty()) {
             o_text << "\nEmbedded desktop entry:\n";
             std::istringstream o_lines(s_entry);
@@ -1733,7 +1733,7 @@ private:
             }
         }
 
-        const std::vector<value_c> o_conflicts = conflicts();
+        const std::vector<value_c> o_conflicts = activator_conflicts();
         o_text << "\nExisting launchers for this application:\n";
         if (o_conflicts.empty()) {
             o_text << "  (none found)\n";
@@ -1749,23 +1749,23 @@ private:
         return o_text.str();
     }
 
-    void refresh_status() {
+    void activator_refresh_status() {
         s_status_notice_line_ = s_update_notice_;
-        set_tab(tab_e::status, compose_status());
+        activator_set_tab(tab_e::status, activator_compose_status());
     }
 
-    void refresh_discovered() {
-        set_tab(tab_e::discovered, compose_discovered());
+    void activator_refresh_discovered() {
+        activator_set_tab(tab_e::discovered, activator_compose_discovered());
     }
 
     // Every entry in the Actions tab is a command that changed the system.
-    void log_action(const std::string &s_command, const std::string &s_output) {
+    void activator_log_action(const std::string &s_command, const std::string &s_output) {
         if (b_actions_empty_) {
-            set_tab(tab_e::actions, "");
+            activator_set_tab(tab_e::actions, "");
             b_actions_empty_ = false;
         }
         std::ostringstream o_entry;
-        o_entry << timestamp_now() << "  " << s_command << '\n';
+        o_entry << activator_timestamp_now() << "  " << s_command << '\n';
         const std::string s_trimmed = trim_spaces(s_output);
         if (!s_trimmed.empty()) {
             std::istringstream o_lines(s_trimmed);
@@ -1775,11 +1775,11 @@ private:
             }
         }
         o_entry << '\n';
-        append_tab(tab_e::actions, o_entry.str());
-        show_tab(tab_e::actions);
+        activator_append_tab(tab_e::actions, o_entry.str());
+        activator_show_tab(tab_e::actions);
     }
 
-    static std::string command_line(const std::string &s_tool,
+    static std::string activator_command_line(const std::string &s_tool,
                                     const std::vector<std::string> &o_arguments) {
         std::string s_result = s_tool;
         for (const std::string &s_argument : o_arguments) {
@@ -1794,65 +1794,65 @@ private:
     }
 
     // -- actions ------------------------------------------------------------
-    void on_close() {
+    void activator_on_close() {
         o_geometry_.geometry_save("main", GTK_WINDOW(p_window_));
         gtk_window_close(GTK_WINDOW(p_window_));
     }
 
-    std::string start_appimage() {
+    std::string activator_start_appimage() {
         return combined_output(run_tool(s_tool_, {"run", "--detached", s_path_}));
     }
 
-    std::string missing_message() const {
+    std::string activator_missing_message() const {
         return "This AppImage is no longer at\n  " + s_path_
-               + "\nIt has probably been integrated already.\nLook for \"" + display_name()
+               + "\nIt has probably been integrated already.\nLook for \"" + activator_display_name()
                + "\" in the application menu.";
     }
 
-    void show_missing_status() {
-        s_status_note_ = missing_message();
-        refresh_status();
-        show_tab(tab_e::status);
+    void activator_show_missing_status() {
+        s_status_note_ = activator_missing_message();
+        activator_refresh_status();
+        activator_show_tab(tab_e::status);
     }
 
-    void run_the_appimage() {
+    void activator_run_the_appimage() {
         const std::vector<std::string> o_arguments = {"run", "--detached", s_path_};
-        if (!can_run_here()) {
+        if (!activator_can_run_here()) {
             const std::string s_problem =
-                run_problem().empty() ? "this AppImage cannot run on this machine"
-                                      : run_problem();
-            log_action(command_line("appimage-integrate", o_arguments),
+                activator_run_problem().empty() ? "this AppImage cannot run on this machine"
+                                      : activator_run_problem();
+            activator_log_action(activator_command_line("appimage-integrate", o_arguments),
                        s_problem + "\nNot running it.");
-            show_tab(tab_e::actions);
+            activator_show_tab(tab_e::actions);
             return;
         }
         const std::string s_report = combined_output(run_tool(s_tool_, o_arguments));
-        log_action(command_line("appimage-integrate", o_arguments), s_report);
+        activator_log_action(activator_command_line("appimage-integrate", o_arguments), s_report);
     }
 
-    void on_run_once() {
-        if (is_missing()) {
-            show_missing_status();
+    void activator_on_run_once() {
+        if (activator_is_missing()) {
+            activator_show_missing_status();
             return;
         }
-        run_the_appimage();
+        activator_run_the_appimage();
     }
 
-    void on_run_now() {
-        run_the_appimage();
+    void activator_on_run_now() {
+        activator_run_the_appimage();
     }
 
-    void on_inspect() {
+    void activator_on_inspect() {
         const std::vector<std::string> o_arguments = {"explain", s_path_};
         const std::string s_report = combined_output(run_tool(s_tool_, o_arguments));
-        append_tab(tab_e::discovered,
-                   "\n" + timestamp_now() + "  " + command_line("appimage-integrate", o_arguments)
+        activator_append_tab(tab_e::discovered,
+                   "\n" + activator_timestamp_now() + "  " + activator_command_line("appimage-integrate", o_arguments)
                        + "\n\n" + s_report + "\n");
-        show_tab(tab_e::discovered);
+        activator_show_tab(tab_e::discovered);
     }
 
     // One line of output has no carriage returns: curl's progress bar uses them.
-    static std::string without_carriage_returns(const std::string &s_text) {
+    static std::string activator_without_carriage_returns(const std::string &s_text) {
         std::string s_result = s_text;
         for (char &c_character : s_result) {
             if ('\r' == c_character) {
@@ -1864,46 +1864,46 @@ private:
 
     // Ask the tool what the transport offers.  Returns the URL to download, empty when
     // there is nothing to do; s_note says why.
-    std::string offered_update_url(std::string &s_note, std::string &s_latest_version,
+    std::string activator_offered_update_url(std::string &s_note, std::string &s_latest_version,
                                    std::string &s_relation, bool &b_needs_force) {
         const std::vector<std::string> o_arguments = {"update", "--check", "--json", s_path_};
         const process_result_o o_result = run_tool(s_tool_, o_arguments);
-        log_action(command_line("appimage-integrate", o_arguments), combined_output(o_result));
+        activator_log_action(activator_command_line("appimage-integrate", o_arguments), combined_output(o_result));
         std::string s_error;
-        const value_c o_parsed = value_c::parse(o_result.out, s_error);
-        const value_c *p_checks = o_parsed.member("checks");
-        if (nullptr == p_checks || !p_checks->is_array() || p_checks->items().empty()) {
+        const value_c o_parsed = value_c::value_parse(o_result.out, s_error);
+        const value_c *p_checks = o_parsed.value_member("checks");
+        if (nullptr == p_checks || !p_checks->value_is_array() || p_checks->value_items().empty()) {
             s_note = "The update information could not be read:\n"
                      + trim_spaces(s_error.empty() ? o_result.err : s_error);
             return {};
         }
-        const value_c &o_check = p_checks->items().front();
-        const std::string s_problem = o_check.string_or("problem");
+        const value_c &o_check = p_checks->value_items().front();
+        const std::string s_problem = o_check.value_string_or("problem");
         if (!s_problem.empty()) {
             s_note = "This AppImage cannot be updated: " + s_problem;
             return {};
         }
-        s_latest_version = o_check.string_or("latest_version");
-        s_relation = o_check.string_or("relation");
-        const std::string s_url = o_check.string_or("download_url");
-        if (o_check.boolean_or("update_available", false)) {
+        s_latest_version = o_check.value_string_or("latest_version");
+        s_relation = o_check.value_string_or("relation");
+        const std::string s_url = o_check.value_string_or("download_url");
+        if (o_check.value_boolean_or("update_available", false)) {
             return s_url;
         }
         // A zsync file names no version, so the check can only say that a different file
         // is offered.  Taking it is what --force is for, and the owner asked for it by
         // clicking Update.
-        if ("other-file" == o_check.string_or("relation") && !s_url.empty()) {
+        if ("other-file" == o_check.value_string_or("relation") && !s_url.empty()) {
             b_needs_force = true;
-            s_latest_version = o_check.string_or("appimage_asset");
+            s_latest_version = o_check.value_string_or("appimage_asset");
             return s_url;
         }
-        s_note = "There is nothing to update: " + o_check.string_or("relation", "up to date");
+        s_note = "There is nothing to update: " + o_check.value_string_or("relation", "up to date");
         return {};
     }
 
-    void on_update() {
-        if (is_missing()) {
-            show_missing_status();
+    void activator_on_update() {
+        if (activator_is_missing()) {
+            activator_show_missing_status();
             return;
         }
         if (b_update_running_) {
@@ -1914,7 +1914,7 @@ private:
         std::string s_relation;
         bool b_needs_force = false;
         const std::string s_url =
-            offered_update_url(s_note, s_latest_version, s_relation, b_needs_force);
+            activator_offered_update_url(s_note, s_latest_version, s_relation, b_needs_force);
         if (s_url.empty()) {
             s_status_note_ = s_note;
             s_update_notice_.clear();
@@ -1927,9 +1927,9 @@ private:
                 s_update_notice_ = "The release is older than the version you are using.";
                 b_update_disabled_ = true;
             }
-            refresh_status();
-            show_initial_buttons();
-            show_tab(tab_e::status);
+            activator_refresh_status();
+            activator_show_initial_buttons();
+            activator_show_tab(tab_e::status);
             return;
         }
         s_update_notice_.clear();
@@ -1957,8 +1957,8 @@ private:
             if (nullptr != p_error) {
                 g_error_free(p_error);
             }
-            refresh_status();
-            show_tab(tab_e::status);
+            activator_refresh_status();
+            activator_show_tab(tab_e::status);
             return;
         }
         if (nullptr != p_error) {
@@ -1970,19 +1970,19 @@ private:
         s_status_note_ = "Downloading " + s_latest_version
                          + (b_needs_force ? " (the transport names no version)" : "")
                          + ".\nThe window stays open; the download can take a while.";
-        refresh_status();
-        show_tab(tab_e::status);
-        show_initial_buttons();
+        activator_refresh_status();
+        activator_show_tab(tab_e::status);
+        activator_show_initial_buttons();
         g_subprocess_communicate_utf8_async(p_update_process_, nullptr, nullptr,
-                                            on_update_finished, this);
+                                            activator_on_update_finished, this);
     }
 
-    static void on_update_finished(GObject *p_source, GAsyncResult *p_result, gpointer p_data) {
+    static void activator_on_update_finished(GObject *p_source, GAsyncResult *p_result, gpointer p_data) {
         activator_c *p_activator = static_cast<activator_c *>(p_data);
-        p_activator->finish_update(G_SUBPROCESS(p_source), p_result);
+        p_activator->activator_finish_update(G_SUBPROCESS(p_source), p_result);
     }
 
-    void finish_update(GSubprocess *p_process, GAsyncResult *p_result) {
+    void activator_finish_update(GSubprocess *p_process, GAsyncResult *p_result) {
         GError *p_error = nullptr;
         char *p_out = nullptr;
         char *p_err = nullptr;
@@ -1997,54 +1997,54 @@ private:
         b_update_finished_ = true;
 
         std::string s_error;
-        const value_c o_parsed = value_c::parse(s_out, s_error);
+        const value_c o_parsed = value_c::value_parse(s_out, s_error);
         std::string s_new_path;
         std::string s_detail;
         std::string s_problem;
-        const value_c *p_updates = o_parsed.member("updates");
-        if (nullptr != p_updates && p_updates->is_array() && !p_updates->items().empty()) {
-            const value_c &o_update = p_updates->items().front();
-            s_new_path = o_update.string_or("installed");
-            s_detail = o_update.string_or("detail");
-            s_problem = o_update.string_or("problem");
+        const value_c *p_updates = o_parsed.value_member("updates");
+        if (nullptr != p_updates && p_updates->value_is_array() && !p_updates->value_items().empty()) {
+            const value_c &o_update = p_updates->value_items().front();
+            s_new_path = o_update.value_string_or("installed");
+            s_detail = o_update.value_string_or("detail");
+            s_problem = o_update.value_string_or("problem");
         } else if (nullptr != p_error) {
             s_problem = p_error->message;
         }
-        std::string s_log = without_carriage_returns(trim_spaces(s_err));
+        std::string s_log = activator_without_carriage_returns(trim_spaces(s_err));
         if (!s_new_path.empty()) {
             s_log += (s_log.empty() ? "" : "\n") + std::string("installed: ") + s_new_path;
         }
         if (!s_detail.empty()) {
             s_log += (s_log.empty() ? "" : "\n") + std::string("detail: ") + s_detail;
         }
-        log_action(command_line("appimage-integrate", o_update_arguments_), s_log);
+        activator_log_action(activator_command_line("appimage-integrate", o_update_arguments_), s_log);
 
         std::error_code o_exists_error;
         if (s_problem.empty() && !s_new_path.empty() && fs::exists(s_new_path, o_exists_error)) {
             // Switch to the file that was downloaded: the window is about that one now.
             s_path_ = s_new_path;
-            load_description();
+            activator_load_description();
             s_update_notice_.clear();
             b_update_disabled_ = false;
-            s_status_note_ = "Updated to " + display_name() + "\n  " + s_path_
+            s_status_note_ = "Updated to " + activator_display_name() + "\n  " + s_path_
                              + "\nThe Actions tab has the log of the download.";
-            refresh_status();
-            refresh_discovered();
-            update_details();
-            show_initial_buttons();
-            show_tab(tab_e::status);
+            activator_refresh_status();
+            activator_refresh_discovered();
+            activator_update_details();
+            activator_show_initial_buttons();
+            activator_show_tab(tab_e::status);
             return;
         }
         s_status_note_ = "The update did not complete: "
                          + (s_problem.empty() ? std::string("no file was installed") : s_problem);
-        refresh_status();
-        show_initial_buttons();
-        show_tab(tab_e::status);
+        activator_refresh_status();
+        activator_show_initial_buttons();
+        activator_show_tab(tab_e::status);
     }
 
 public:
     // Driven runs wait for an update, so the report they print is the finished state.
-    void wait_for_update() {
+    void activator_wait_for_update() {
         while (b_update_running_) {
             g_main_context_iteration(nullptr, TRUE);
         }
@@ -2053,110 +2053,110 @@ public:
 private:
     // Integrating is only files, so the tool allows it; the window does not offer it for
     // a file this machine cannot run, because the launcher would be a dead end.
-    bool refuse_integration_if_unrunnable() {
-        if (can_run_here()) {
+    bool activator_refuse_integration_if_unrunnable() {
+        if (activator_can_run_here()) {
             return false;
         }
         const std::string s_problem =
-            run_problem().empty() ? "this AppImage cannot run on this machine"
-                                  : run_problem();
-        log_action(command_line("appimage-integrate",
+            activator_run_problem().empty() ? "this AppImage cannot run on this machine"
+                                  : activator_run_problem();
+        activator_log_action(activator_command_line("appimage-integrate",
                                 {"install", "--yes", s_path_}),
                    s_problem + "\nNot integrating it.");
-        show_tab(tab_e::actions);
+        activator_show_tab(tab_e::actions);
         return true;
     }
 
-    void on_integrate() {
-        if (refuse_integration_if_unrunnable()) {
+    void activator_on_integrate() {
+        if (activator_refuse_integration_if_unrunnable()) {
             return;
         }
-        if (is_missing()) {
-            show_missing_status();
+        if (activator_is_missing()) {
+            activator_show_missing_status();
             return;
         }
-        if (conflicts().empty()) {
-            run_install({});
+        if (activator_conflicts().empty()) {
+            activator_run_install({});
             return;
         }
-        const std::vector<value_c> o_conflicts = conflicts();
+        const std::vector<value_c> o_conflicts = activator_conflicts();
         // The choice, and what each choice does, is status: it is what the window is
         // waiting for.  Add alongside is the likely choice when this build is older
         // than what is installed, or when there is more than one launcher to keep.
-        const bool b_add_alongside = is_older() || o_conflicts.size() > 1;
+        const bool b_add_alongside = activator_is_older() || o_conflicts.size() > 1;
         b_prompt_active_ = true;
         b_suggest_add_alongside_ = b_add_alongside;
         s_status_note_.clear();
-        refresh_status();
-        show_tab(tab_e::status);
-        show_name_field(b_add_alongside);
+        activator_refresh_status();
+        activator_show_tab(tab_e::status);
+        activator_show_name_field(b_add_alongside);
         // Ordered by likely use like the first view, with the likely choice
         // suggested.  Status explains both before either is clicked.
-        set_buttons({{"Replace existing", action_e::replace_existing, !b_add_alongside},
+        activator_set_buttons({{"Replace existing", action_e::replace_existing, !b_add_alongside},
                      {"Add alongside", action_e::add_alongside, b_add_alongside},
                      {"Back", action_e::back, false}});
     }
 
-    void on_back() {
+    void activator_on_back() {
         b_prompt_active_ = false;
-        hide_name_field();
-        refresh_status();
-        show_initial_buttons();
-        show_tab(tab_e::status);
+        activator_hide_name_field();
+        activator_refresh_status();
+        activator_show_initial_buttons();
+        activator_show_tab(tab_e::status);
     }
 
-    void run_install(const std::vector<std::string> &o_policy) {
-        if (refuse_integration_if_unrunnable()) {
+    void activator_run_install(const std::vector<std::string> &o_policy) {
+        if (activator_refuse_integration_if_unrunnable()) {
             return;
         }
         // The typed name decides Name= in the launcher, so two launchers for one
         // application can be told apart in the menu.
         std::vector<std::string> o_arguments = {"install", "--yes"};
         o_arguments.insert(o_arguments.end(), o_policy.begin(), o_policy.end());
-        const std::string s_typed = typed_name();
+        const std::string s_typed = activator_typed_name();
         if (!s_typed.empty()) {
             o_arguments.push_back("--name");
             o_arguments.push_back(s_typed);
         }
-        if (sandbox_requested()) {
+        if (activator_sandbox_requested()) {
             o_arguments.push_back("--sandbox");
             o_arguments.push_back("firejail");
         }
         o_arguments.push_back(s_path_);
-        hide_name_field();
+        activator_hide_name_field();
         const process_result_o o_result = run_tool(s_tool_, o_arguments);
         const std::string s_report = combined_output(o_result);
-        log_action(command_line("appimage-integrate", o_arguments), s_report);
+        activator_log_action(activator_command_line("appimage-integrate", o_arguments), s_report);
         // The log stays in Actions; what the owner needs next is the resulting state.
-        show_tab(tab_e::status);
+        activator_show_tab(tab_e::status);
         if (0 == o_result.exit_code) {
             // Integrate moves the AppImage; follow it so Run now and Inspect work.
-            const std::string s_installed = o_data_.string_or("installed");
-            load_description();
+            const std::string s_installed = o_data_.value_string_or("installed");
+            activator_load_description();
             std::error_code o_error;
             if (!s_installed.empty() && fs::exists(s_installed, o_error)) {
                 s_path_ = s_installed;
-                load_description();
+                activator_load_description();
             }
             b_prompt_active_ = false;
             s_status_note_.clear();
-            refresh_status();
-            refresh_discovered();
-            update_details();
-            set_buttons({{"Run now", action_e::run_now, true, can_run_here()},
+            activator_refresh_status();
+            activator_refresh_discovered();
+            activator_update_details();
+            activator_set_buttons({{"Run now", action_e::run_now, true, activator_can_run_here()},
                          {"Inspect", action_e::inspect, false},
                          {"Close", action_e::close, false}});
             return;
         }
         s_status_note_ = "The integration did not complete.";
-        refresh_status();
-        show_initial_buttons();
+        activator_refresh_status();
+        activator_show_initial_buttons();
     }
 
     GtkApplication *p_application_ = nullptr;
     std::string s_tool_;
     std::string s_path_;
-    value_c o_data_ = value_c::make_object();
+    value_c o_data_ = value_c::value_make_object();
     geometry_c o_geometry_;
     GtkWidget *p_window_ = nullptr;
     GtkWidget *p_details_container_ = nullptr;
@@ -2214,31 +2214,31 @@ struct context_o {
 void on_activate(GtkApplication *p_application, gpointer p_data) {
     context_o *p_context = static_cast<context_o *>(p_data);
     p_context->p_activator = new activator_c(p_application, p_context->s_tool, p_context->s_path);
-    p_context->p_activator->present();
+    p_context->p_activator->activator_present();
     for (const action_e e_action : p_context->o_start_actions) {
-        p_context->p_activator->perform(e_action);
+        p_context->p_activator->activator_perform(e_action);
     }
     // A driven run types the name after each action, because the action is what
     // reveals the field: Integrate shows it prefilled, --set-name then replaces the
     // prefill with the value a person would have typed, and the next action uses it.
     for (const action_e e_action : p_context->o_actions) {
-        p_context->p_activator->perform(e_action);
+        p_context->p_activator->activator_perform(e_action);
         if (action_e::close == e_action) {
             return;
         }
         if (!p_context->s_set_name.empty()) {
-            p_context->p_activator->set_name_text(p_context->s_set_name);
+            p_context->p_activator->activator_set_name_text(p_context->s_set_name);
         }
         if (p_context->b_set_sandbox) {
-            p_context->p_activator->set_sandbox_requested();
+            p_context->p_activator->activator_set_sandbox_requested();
         }
     }
     if (!p_context->o_actions.empty()) {
         // A driven run is a test: report what the window holds, then quit rather than
         // wait for a person to close it.  An update downloads in the background, so
         // wait for it before reporting.
-        p_context->p_activator->wait_for_update();
-        p_context->p_activator->print_tabs(std::cout);
+        p_context->p_activator->activator_wait_for_update();
+        p_context->p_activator->activator_print_tabs(std::cout);
         g_application_quit(G_APPLICATION(p_application));
     }
 }

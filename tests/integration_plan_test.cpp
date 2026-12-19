@@ -71,7 +71,7 @@ int main(int i_argument_count, char **p_arguments) {
     o_options.install_directory = o_install.string();
 
     integration_plan_o o_plan;
-    CHECK(o_integrator.plan(s_appimage, o_options, o_plan));
+    CHECK(o_integrator.appimage_integrator_plan(s_appimage, o_options, o_plan));
     if (!o_plan.valid) {
         std::fprintf(stderr, "FAIL plan: %s\n", o_plan.error.c_str());
         return 1;
@@ -128,7 +128,7 @@ int main(int i_argument_count, char **p_arguments) {
     CHECK(contains(o_plan.desktop_entry_text, "X-AppImage-Identifier=" + o_plan.identifier));
 
     std::string s_error;
-    CHECK(o_integrator.install(o_plan, s_error));
+    CHECK(o_integrator.appimage_integrator_install(o_plan, s_error));
     if (!s_error.empty()) {
         std::fprintf(stderr, "FAIL install: %s\n", s_error.c_str());
     }
@@ -138,41 +138,42 @@ int main(int i_argument_count, char **p_arguments) {
     CHECK(fs::exists(o_plan.manifest_path));
     for (const integration_icon_o &o_icon : o_plan.icons) {
         const fs::path o_target =
-            fs::path(o_integrator.icon_directory()) / o_icon.size_directory / "apps"
+            fs::path(o_integrator.appimage_integrator_icon_directory()) / o_icon.size_directory
+            / "apps"
             / (o_plan.icon_name + o_icon.extension);
         CHECK(fs::exists(o_target));
     }
 
     desktop_entry_file_o o_installed;
     std::vector<gnome_appimage::desktop::desktop_entry_diagnostic_o> o_diagnostics;
-    CHECK(desktop_entry_reader_c::parse_file(o_plan.desktop_entry_path, o_installed,
+    CHECK(desktop_entry_reader_c::desktop_entry_reader_parse_file(o_plan.desktop_entry_path, o_installed,
                                              o_diagnostics));
-    CHECK(o_plan.exec_command == o_installed.value("Desktop Entry", "Exec").value_or(""));
-    CHECK(o_plan.installed_path == o_installed.value("Desktop Entry", "TryExec").value_or(""));
-    CHECK(o_plan.icon_name == o_installed.value("Desktop Entry", "Icon").value_or(""));
-    CHECK(o_installed.bool_value("Desktop Entry", "Terminal").value_or(false));
-    CHECK(!o_installed.bool_value("Desktop Entry", "DBusActivatable").value_or(false));
-    CHECK(!o_installed.bool_value("Desktop Entry", "NoDisplay").value_or(false));
+    CHECK(o_plan.exec_command == o_installed.desktop_entry_file_value("Desktop Entry", "Exec").value_or(""));
+    CHECK(o_plan.installed_path == o_installed.desktop_entry_file_value("Desktop Entry", "TryExec").value_or(""));
+    CHECK(o_plan.icon_name == o_installed.desktop_entry_file_value("Desktop Entry", "Icon").value_or(""));
+    CHECK(o_installed.desktop_entry_file_bool_value("Desktop Entry", "Terminal").value_or(false));
+    CHECK(!o_installed.desktop_entry_file_bool_value("Desktop Entry", "DBusActivatable").value_or(false));
+    CHECK(!o_installed.desktop_entry_file_bool_value("Desktop Entry", "NoDisplay").value_or(false));
 
-    const std::vector<installed_appimage_o> o_installed_list = o_integrator.list_installed();
+    const std::vector<installed_appimage_o> o_installed_list = o_integrator.appimage_integrator_list_installed();
     CHECK(1 == o_installed_list.size());
     if (1 == o_installed_list.size()) {
         CHECK(o_plan.identifier == o_installed_list[0].identifier);
     }
 
-    CHECK(o_integrator.uninstall(o_plan.identifier, false, s_error));
+    CHECK(o_integrator.appimage_integrator_uninstall(o_plan.identifier, false, s_error));
     CHECK(!fs::exists(o_plan.desktop_entry_path));
     CHECK(!fs::exists(o_plan.manifest_path));
     CHECK(fs::exists(o_plan.installed_path));
-    CHECK(o_integrator.list_installed().empty());
+    CHECK(o_integrator.appimage_integrator_list_installed().empty());
 
     // A second round, this time removing the AppImage itself.
     const std::string s_second = (o_root / "second.AppImage").string();
     fs::copy_file(o_plan.installed_path, s_second, o_error);
     integration_plan_o o_second_plan;
-    CHECK(o_integrator.plan(s_second, o_options, o_second_plan));
-    CHECK(o_integrator.install(o_second_plan, s_error));
-    CHECK(o_integrator.uninstall(o_second_plan.identifier, true, s_error));
+    CHECK(o_integrator.appimage_integrator_plan(s_second, o_options, o_second_plan));
+    CHECK(o_integrator.appimage_integrator_install(o_second_plan, s_error));
+    CHECK(o_integrator.appimage_integrator_uninstall(o_second_plan.identifier, true, s_error));
     CHECK(!fs::exists(o_second_plan.installed_path));
 
     if (0 != g_count_failure) {

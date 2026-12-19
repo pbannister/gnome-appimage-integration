@@ -59,16 +59,16 @@ desktop_entry_locator_c::desktop_entry_locator_c() {
             o_environment_[s_name] = s_value;
         }
     }
-    build();
+    desktop_entry_locator_build();
 }
 
 desktop_entry_locator_c::desktop_entry_locator_c(
     const std::map<std::string, std::string> &o_environment)
     : o_environment_(o_environment) {
-    build();
+    desktop_entry_locator_build();
 }
 
-void desktop_entry_locator_c::build() {
+void desktop_entry_locator_c::desktop_entry_locator_build() {
     o_data_directories_.clear();
     o_application_directories_.clear();
     o_config_directories_.clear();
@@ -132,23 +132,27 @@ void desktop_entry_locator_c::build() {
     }
 }
 
-const std::vector<std::string> &desktop_entry_locator_c::data_directories() const {
+const std::vector<std::string> &
+desktop_entry_locator_c::desktop_entry_locator_data_directories() const {
     return o_data_directories_;
 }
 
-const std::vector<std::string> &desktop_entry_locator_c::application_directories() const {
+const std::vector<std::string> &
+desktop_entry_locator_c::desktop_entry_locator_application_directories() const {
     return o_application_directories_;
 }
 
-const std::vector<std::string> &desktop_entry_locator_c::config_directories() const {
+const std::vector<std::string> &
+desktop_entry_locator_c::desktop_entry_locator_config_directories() const {
     return o_config_directories_;
 }
 
-const std::vector<std::string> &desktop_entry_locator_c::autostart_directories() const {
+const std::vector<std::string> &
+desktop_entry_locator_c::desktop_entry_locator_autostart_directories() const {
     return o_autostart_directories_;
 }
 
-std::string desktop_entry_locator_c::desktop_id_for_path(const std::string &s_path,
+std::string desktop_entry_locator_c::desktop_entry_locator_desktop_id_for_path(const std::string &s_path,
                                                          const std::string &s_data_directory) {
     const fs::path o_path = fs::path(s_path).lexically_normal();
     const fs::path o_base = fs::path(s_data_directory).lexically_normal();
@@ -180,7 +184,7 @@ std::string desktop_entry_locator_c::desktop_id_for_path(const std::string &s_pa
     return s_id;
 }
 
-std::vector<desktop_entry_candidate_o> desktop_entry_locator_c::list() const {
+std::vector<desktop_entry_candidate_o> desktop_entry_locator_c::desktop_entry_locator_list() const {
     std::vector<desktop_entry_candidate_o> o_candidates;
     std::set<std::string> o_seen;
 
@@ -209,7 +213,7 @@ std::vector<desktop_entry_candidate_o> desktop_entry_locator_c::list() const {
         std::sort(o_paths.begin(), o_paths.end());
 
         for (const std::string &s_path : o_paths) {
-            const std::string s_id = desktop_id_for_path(s_path, s_data_directory);
+            const std::string s_id = desktop_entry_locator_desktop_id_for_path(s_path, s_data_directory);
             if (s_id.empty() || 0 != o_seen.count(s_id)) {
                 continue;
             }
@@ -237,9 +241,9 @@ std::vector<desktop_entry_candidate_o> desktop_entry_locator_c::list() const {
     return o_candidates;
 }
 
-std::optional<desktop_entry_candidate_o> desktop_entry_locator_c::locate(
+std::optional<desktop_entry_candidate_o> desktop_entry_locator_c::desktop_entry_locator_locate(
     const std::string &s_id) const {
-    for (const desktop_entry_candidate_o &o_candidate : list()) {
+    for (const desktop_entry_candidate_o &o_candidate : desktop_entry_locator_list()) {
         if (o_candidate.id == s_id) {
             return o_candidate;
         }

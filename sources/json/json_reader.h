@@ -19,45 +19,45 @@ public:
 
     // Parse one document.  On failure the returned value is null and s_error says
     // why and where.
-    static value_c parse(const std::string &s_text, std::string &s_error);
+    static value_c value_parse(const std::string &s_text, std::string &s_error);
 
-    static value_c make_null();
-    static value_c make_boolean(bool b_value);
-    static value_c make_number(double d_value);
-    static value_c make_string(const std::string &s_text);
-    static value_c make_array();
-    static value_c make_object();
+    static value_c value_make_null();
+    static value_c value_make_boolean(bool b_value);
+    static value_c value_make_number(double d_value);
+    static value_c value_make_string(const std::string &s_text);
+    static value_c value_make_array();
+    static value_c value_make_object();
 
-    kind_e kind() const;
-    bool is_null() const;
-    bool is_boolean() const;
-    bool is_number() const;
-    bool is_string() const;
-    bool is_array() const;
-    bool is_object() const;
+    kind_e value_kind() const;
+    bool value_is_null() const;
+    bool value_is_boolean() const;
+    bool value_is_number() const;
+    bool value_is_string() const;
+    bool value_is_array() const;
+    bool value_is_object() const;
 
     // Accessors for a value of the matching kind, otherwise a safe default.
-    bool as_boolean(bool b_fallback = false) const;
-    double as_number(double d_fallback = 0.0) const;
-    const std::string &as_string() const;
-    const std::vector<value_c> &items() const;
+    bool value_as_boolean(bool b_fallback = false) const;
+    double value_as_number(double d_fallback = 0.0) const;
+    const std::string &value_as_string() const;
+    const std::vector<value_c> &value_items() const;
 
     // Members of an object, or nullptr when this value is not an object.
-    const value_c *member(const std::string &s_key) const;
-    const std::vector<std::pair<std::string, value_c>> &members() const;
-    void set(const std::string &s_key, value_c o_value);
-    void append(value_c o_value);
+    const value_c *value_member(const std::string &s_key) const;
+    const std::vector<std::pair<std::string, value_c>> &value_members() const;
+    void value_set(const std::string &s_key, value_c o_value);
+    void value_append(value_c o_value);
 
     // Convenience readers for a member of an object.
-    std::string string_or(const std::string &s_key,
+    std::string value_string_or(const std::string &s_key,
                           const std::string &s_fallback = std::string()) const;
-    bool boolean_or(const std::string &s_key, bool b_fallback) const;
-    double number_or(const std::string &s_key, double d_fallback = 0.0) const;
-    std::vector<value_c> array_or_empty(const std::string &s_key) const;
+    bool value_boolean_or(const std::string &s_key, bool b_fallback) const;
+    double value_number_or(const std::string &s_key, double d_fallback = 0.0) const;
+    std::vector<value_c> value_array_or_empty(const std::string &s_key) const;
 
     // Serialise with two-space indentation and sorted keys, the format the
     // activator has always written.
-    std::string to_text() const;
+    std::string value_to_text() const;
 
 private:
     kind_e e_kind_ = kind_e::null_value;

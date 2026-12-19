@@ -30,10 +30,10 @@ struct desktop_entry_group_o {
     std::vector<desktop_entry_key_o> keys;
 
     // Return the key with the given base name and no locale postfix.
-    const desktop_entry_key_o *find_key(const std::string &s_name) const;
+    const desktop_entry_key_o *desktop_entry_group_find_key(const std::string &s_name) const;
 
     // Return the key with the given base name and locale postfix.
-    const desktop_entry_key_o *find_key(const std::string &s_name,
+    const desktop_entry_key_o *desktop_entry_group_find_key(const std::string &s_name,
                                         const std::string &s_locale) const;
 };
 
@@ -49,39 +49,39 @@ struct desktop_entry_file_o {
     std::vector<std::string> lines;
     std::vector<desktop_entry_group_o> groups;
 
-    const desktop_entry_group_o *find_group(const std::string &s_name) const;
+    const desktop_entry_group_o *desktop_entry_file_find_group(const std::string &s_name) const;
 
-    const desktop_entry_key_o *find_key(const std::string &s_group,
+    const desktop_entry_key_o *desktop_entry_file_find_key(const std::string &s_group,
                                         const std::string &s_name,
                                         const std::string &s_locale = std::string()) const;
 
     // Return the value selected for the locale, or the unlocalized value.
-    std::optional<std::string> value(const std::string &s_group,
+    std::optional<std::string> desktop_entry_file_value(const std::string &s_group,
                                      const std::string &s_name,
                                      const std::string &s_locale = std::string()) const;
 
     // Return the list elements selected for the locale.
-    std::vector<std::string> list_value(const std::string &s_group,
+    std::vector<std::string> desktop_entry_file_list_value(const std::string &s_group,
                                         const std::string &s_name,
                                         const std::string &s_locale = std::string()) const;
 
-    std::optional<bool> bool_value(const std::string &s_group,
+    std::optional<bool> desktop_entry_file_bool_value(const std::string &s_group,
                                    const std::string &s_name) const;
 
     // Return the Type value of the [Desktop Entry] group, or an empty string.
-    std::string type() const;
+    std::string desktop_entry_file_type() const;
 
-    const desktop_entry_group_o *desktop_entry_group() const;
+    const desktop_entry_group_o *desktop_entry_file_group() const;
 };
 
 // Reader for desktop entry files. The public interface does not throw.
 class desktop_entry_reader_c {
 public:
-    static bool parse_text(const std::string &s_text,
+    static bool desktop_entry_reader_parse_text(const std::string &s_text,
                            desktop_entry_file_o &o_file,
                            std::vector<desktop_entry_diagnostic_o> &o_diagnostics);
 
-    static bool parse_file(const std::string &s_path,
+    static bool desktop_entry_reader_parse_file(const std::string &s_path,
                            desktop_entry_file_o &o_file,
                            std::vector<desktop_entry_diagnostic_o> &o_diagnostics);
 };

@@ -94,30 +94,30 @@ public:
     squashfs_reader_c &operator=(const squashfs_reader_c &) = delete;
 
     // Open the payload that begins at the given offset in the image file.
-    bool open(const std::string &s_image_path,
+    bool payload_reader_open(const std::string &s_image_path,
               std::uint64_t u_payload_offset,
               std::string &s_error) override;
-    void close() override;
-    bool is_open() const override { return nullptr != p_state_; }
+    void payload_reader_close() override;
+    bool payload_reader_is_open() const override { return nullptr != p_state_; }
 
-    const squashfs_superblock_o &superblock() const;
+    const squashfs_superblock_o &squashfs_reader_superblock() const;
 
     // List the root directory.
-    bool list_root(std::vector<squashfs_entry_o> &o_entries, std::string &s_error) override;
+    bool payload_reader_list_root(std::vector<squashfs_entry_o> &o_entries, std::string &s_error) override;
 
     // List a directory by absolute path, for example "/usr/share".
-    bool list_directory(const std::string &s_path,
+    bool payload_reader_list_directory(const std::string &s_path,
                         std::vector<squashfs_entry_o> &o_entries,
                         std::string &s_error) override;
 
     // Return metadata for one path.
-    bool stat(const std::string &s_path, squashfs_stat_o &o_stat, std::string &s_error) override;
+    bool payload_reader_stat(const std::string &s_path, squashfs_stat_o &o_stat, std::string &s_error) override;
 
     // Read a regular file into memory.
-    bool read_file(const std::string &s_path, std::string &s_data, std::string &s_error) override;
+    bool payload_reader_read_file(const std::string &s_path, std::string &s_data, std::string &s_error) override;
 
     // List the root files whose name ends with the given extension, for example ".desktop".
-    bool list_root_files_with_extension(const std::string &s_extension,
+    bool payload_reader_list_root_files_with_extension(const std::string &s_extension,
                                         std::vector<squashfs_entry_o> &o_entries,
                                         std::string &s_error) override;
 

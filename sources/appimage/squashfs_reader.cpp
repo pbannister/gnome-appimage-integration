@@ -1004,13 +1004,13 @@ bool squashfs_superblock_read(const std::string &s_image_path,
 squashfs_reader_c::squashfs_reader_c() = default;
 
 squashfs_reader_c::~squashfs_reader_c() {
-    close();
+    payload_reader_close();
 }
 
-bool squashfs_reader_c::open(const std::string &s_image_path,
+bool squashfs_reader_c::payload_reader_open(const std::string &s_image_path,
                              std::uint64_t u_payload_offset,
                              std::string &s_error) {
-    close();
+    payload_reader_close();
     std::FILE *p_file = std::fopen(s_image_path.c_str(), "rb");
     if (nullptr == p_file) {
         s_error = "cannot open image: " + s_image_path;
@@ -1081,7 +1081,7 @@ bool squashfs_reader_c::open(const std::string &s_image_path,
     return true;
 }
 
-void squashfs_reader_c::close() {
+void squashfs_reader_c::payload_reader_close() {
     if (nullptr == p_state_) {
         return;
     }
@@ -1092,7 +1092,7 @@ void squashfs_reader_c::close() {
     p_state_ = nullptr;
 }
 
-const squashfs_superblock_o &squashfs_reader_c::superblock() const {
+const squashfs_superblock_o &squashfs_reader_c::squashfs_reader_superblock() const {
     static const squashfs_superblock_o o_empty;
     if (nullptr == p_state_) {
         return o_empty;
@@ -1100,7 +1100,7 @@ const squashfs_superblock_o &squashfs_reader_c::superblock() const {
     return p_state_->o_superblock;
 }
 
-bool squashfs_reader_c::list_root(std::vector<squashfs_entry_o> &o_entries,
+bool squashfs_reader_c::payload_reader_list_root(std::vector<squashfs_entry_o> &o_entries,
                                   std::string &s_error) {
     o_entries.clear();
     if (nullptr == p_state_) {
@@ -1114,7 +1114,7 @@ bool squashfs_reader_c::list_root(std::vector<squashfs_entry_o> &o_entries,
     return list_entries(*p_state_, o_inode, "/", o_entries, s_error);
 }
 
-bool squashfs_reader_c::list_directory(const std::string &s_path,
+bool squashfs_reader_c::payload_reader_list_directory(const std::string &s_path,
                                        std::vector<squashfs_entry_o> &o_entries,
                                        std::string &s_error) {
     o_entries.clear();
@@ -1134,7 +1134,7 @@ bool squashfs_reader_c::list_directory(const std::string &s_path,
     return list_entries(*p_state_, o_inode, s_normalized, o_entries, s_error);
 }
 
-bool squashfs_reader_c::stat(const std::string &s_path,
+bool squashfs_reader_c::payload_reader_stat(const std::string &s_path,
                              squashfs_stat_o &o_stat,
                              std::string &s_error) {
     o_stat = squashfs_stat_o{};
@@ -1160,7 +1160,7 @@ bool squashfs_reader_c::stat(const std::string &s_path,
     return true;
 }
 
-bool squashfs_reader_c::read_file(const std::string &s_path,
+bool squashfs_reader_c::payload_reader_read_file(const std::string &s_path,
                                   std::string &s_data,
                                   std::string &s_error) {
     s_data.clear();
@@ -1179,12 +1179,12 @@ bool squashfs_reader_c::read_file(const std::string &s_path,
     return read_file_data(*p_state_, o_inode, s_data, s_error);
 }
 
-bool squashfs_reader_c::list_root_files_with_extension(
+bool squashfs_reader_c::payload_reader_list_root_files_with_extension(
     const std::string &s_extension,
     std::vector<squashfs_entry_o> &o_entries,
     std::string &s_error) {
     std::vector<squashfs_entry_o> o_root_entries;
-    if (!list_root(o_root_entries, s_error)) {
+    if (!payload_reader_list_root(o_root_entries, s_error)) {
         return false;
     }
     o_entries.clear();

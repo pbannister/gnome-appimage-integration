@@ -57,7 +57,7 @@ int inspect_path(const std::string &s_path, const std::string &s_locale, bool b_
 
     desktop_entry_file_o o_file;
     std::vector<desktop_entry_diagnostic_o> o_parse_diagnostics;
-    if (!desktop_entry_reader_c::parse_file(s_path, o_file, o_parse_diagnostics)) {
+    if (!desktop_entry_reader_c::desktop_entry_reader_parse_file(s_path, o_file, o_parse_diagnostics)) {
         gnome_appimage::tools::print_diagnostics(o_parse_diagnostics, std::cerr);
         return EXIT_ERROR;
     }
@@ -83,7 +83,7 @@ int list_entries(const std::string &s_locale, bool b_json) {
     using gnome_appimage::desktop::desktop_entry_reader_c;
 
     const desktop_entry_locator_c o_locator;
-    const std::vector<desktop_entry_candidate_o> o_candidates = o_locator.list();
+    const std::vector<desktop_entry_candidate_o> o_candidates = o_locator.desktop_entry_locator_list();
     if (b_json) {
         std::cout << '[';
     }
@@ -91,10 +91,10 @@ int list_entries(const std::string &s_locale, bool b_json) {
     for (const desktop_entry_candidate_o &o_candidate : o_candidates) {
         desktop_entry_file_o o_file;
         std::vector<gnome_appimage::desktop::desktop_entry_diagnostic_o> o_diagnostics;
-        const bool b_parsed = desktop_entry_reader_c::parse_file(o_candidate.path, o_file,
+        const bool b_parsed = desktop_entry_reader_c::desktop_entry_reader_parse_file(o_candidate.path, o_file,
                                                                  o_diagnostics);
         const std::optional<std::string> s_name =
-            b_parsed ? o_file.value("Desktop Entry", "Name", s_locale) : std::nullopt;
+            b_parsed ? o_file.desktop_entry_file_value("Desktop Entry", "Name", s_locale) : std::nullopt;
         if (b_json) {
             if (!b_first) {
                 std::cout << ',';
@@ -119,7 +119,7 @@ int locate_entry(const std::string &s_id, bool b_json) {
     using gnome_appimage::desktop::desktop_entry_locator_c;
     const desktop_entry_locator_c o_locator;
     const std::optional<gnome_appimage::desktop::desktop_entry_candidate_o> o_candidate =
-        o_locator.locate(s_id);
+        o_locator.desktop_entry_locator_locate(s_id);
     if (!o_candidate.has_value()) {
         std::cerr << "error: no such desktop entry: " << s_id << '\n';
         return EXIT_ERROR;
@@ -140,7 +140,7 @@ int show_icon(const std::string &s_name, const std::string &s_theme, bool b_why)
     using gnome_appimage::desktop::icon_theme_locator_c;
 
     const icon_theme_locator_c o_locator;
-    const icon_lookup_o o_result = o_locator.lookup(s_name, s_theme);
+    const icon_lookup_o o_result = o_locator.icon_theme_locator_lookup(s_name, s_theme);
     if (!o_result.found) {
         std::cerr << "error: no icon named " << s_name << " was found\n";
     } else {
@@ -172,7 +172,7 @@ int show_mime(const std::string &s_type, bool b_why) {
     using gnome_appimage::desktop::mime_lookup_o;
 
     const mime_association_reader_c o_reader;
-    const mime_lookup_o o_result = o_reader.lookup(s_type);
+    const mime_lookup_o o_result = o_reader.mime_association_reader_lookup(s_type);
     std::cout << "mime: " << s_type << '\n';
     if (o_result.found) {
         std::cout << "default: " << o_result.default_application.desktop_id << '\n'
@@ -203,7 +203,7 @@ int explain_identifier(const std::string &s_id) {
     using gnome_appimage::desktop::desktop_entry_locator_c;
 
     const desktop_entry_locator_c o_locator;
-    const std::optional<desktop_entry_candidate_o> o_winner = o_locator.locate(s_id);
+    const std::optional<desktop_entry_candidate_o> o_winner = o_locator.desktop_entry_locator_locate(s_id);
     if (!o_winner.has_value()) {
         std::cerr << "error: no desktop entry has the identifier " << s_id << '\n';
         return EXIT_ERROR;
@@ -214,7 +214,8 @@ int explain_identifier(const std::string &s_id) {
               << "data-directory: " << o_winner->data_directory << '\n'
               << "relative-path: " << o_winner->relative_path << '\n';
     std::cout << "masked copies with the same identifier:\n";
-    for (const std::string &s_directory : o_locator.application_directories()) {
+    for (const std::string &s_directory :
+         o_locator.desktop_entry_locator_application_directories()) {
         const std::filesystem::path o_candidate =
             std::filesystem::path(s_directory) / o_winner->relative_path;
         std::error_code o_error;
@@ -325,8 +326,8 @@ int main(int i_argument_count, char **p_arguments) {
     }
     if (b_path || b_autostart_path) {
         const gnome_appimage::desktop::desktop_entry_locator_c o_locator;
-        print_directories(b_path ? o_locator.application_directories()
-                                 : o_locator.autostart_directories());
+        print_directories(b_path ? o_locator.desktop_entry_locator_application_directories()
+                                 : o_locator.desktop_entry_locator_autostart_directories());
         return EXIT_OK;
     }
     if (b_all) {

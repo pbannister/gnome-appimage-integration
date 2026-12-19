@@ -88,22 +88,22 @@ const std::string ESCAPES =
 void test_spec_example() {
     desktop_entry_file_o o_file;
     std::vector<desktop_entry_diagnostic_o> o_diagnostics;
-    CHECK(desktop_entry_reader_c::parse_text(SPEC_EXAMPLE, o_file, o_diagnostics));
+    CHECK(desktop_entry_reader_c::desktop_entry_reader_parse_text(SPEC_EXAMPLE, o_file, o_diagnostics));
     CHECK(!has_error(o_diagnostics));
     CHECK(3 == o_file.groups.size());
     CHECK("Desktop Entry" == o_file.groups[0].name);
     CHECK("Desktop Action Gallery" == o_file.groups[1].name);
     CHECK("Desktop Action Create" == o_file.groups[2].name);
-    CHECK("Application" == o_file.type());
-    CHECK("Foo Viewer" == o_file.value("Desktop Entry", "Name").value_or(""));
-    CHECK("fooview %F" == o_file.value("Desktop Entry", "Exec").value_or(""));
+    CHECK("Application" == o_file.desktop_entry_file_type());
+    CHECK("Foo Viewer" == o_file.desktop_entry_file_value("Desktop Entry", "Name").value_or(""));
+    CHECK("fooview %F" == o_file.desktop_entry_file_value("Desktop Entry", "Exec").value_or(""));
 
-    const std::vector<std::string> o_actions = o_file.list_value("Desktop Entry", "Actions");
+    const std::vector<std::string> o_actions = o_file.desktop_entry_file_list_value("Desktop Entry", "Actions");
     CHECK(2 == o_actions.size());
     CHECK("Gallery" == o_actions[0]);
     CHECK("Create" == o_actions[1]);
 
-    const std::vector<std::string> o_mime_types = o_file.list_value("Desktop Entry", "MimeType");
+    const std::vector<std::string> o_mime_types = o_file.desktop_entry_file_list_value("Desktop Entry", "MimeType");
     CHECK(1 == o_mime_types.size());
     CHECK("image/x-foo" == o_mime_types[0]);
 
@@ -113,13 +113,13 @@ void test_spec_example() {
 void test_localized_selection() {
     desktop_entry_file_o o_file;
     std::vector<desktop_entry_diagnostic_o> o_diagnostics;
-    CHECK(desktop_entry_reader_c::parse_text(LOCALIZED, o_file, o_diagnostics));
-    CHECK("Foo YU" == o_file.value("Desktop Entry", "Name", "sr_YU").value_or(""));
-    CHECK("Foo YU" == o_file.value("Desktop Entry", "Name", "sr_YU@Latn").value_or(""));
-    CHECK("Foo SR" == o_file.value("Desktop Entry", "Name", "sr_RS").value_or(""));
-    CHECK("Foo FR" == o_file.value("Desktop Entry", "Name", "fr").value_or(""));
-    CHECK("Foo Latn" == o_file.value("Desktop Entry", "Name", "sr@Latn").value_or(""));
-    CHECK("Foo" == o_file.value("Desktop Entry", "Name", "de").value_or(""));
+    CHECK(desktop_entry_reader_c::desktop_entry_reader_parse_text(LOCALIZED, o_file, o_diagnostics));
+    CHECK("Foo YU" == o_file.desktop_entry_file_value("Desktop Entry", "Name", "sr_YU").value_or(""));
+    CHECK("Foo YU" == o_file.desktop_entry_file_value("Desktop Entry", "Name", "sr_YU@Latn").value_or(""));
+    CHECK("Foo SR" == o_file.desktop_entry_file_value("Desktop Entry", "Name", "sr_RS").value_or(""));
+    CHECK("Foo FR" == o_file.desktop_entry_file_value("Desktop Entry", "Name", "fr").value_or(""));
+    CHECK("Foo Latn" == o_file.desktop_entry_file_value("Desktop Entry", "Name", "sr@Latn").value_or(""));
+    CHECK("Foo" == o_file.desktop_entry_file_value("Desktop Entry", "Name", "de").value_or(""));
 
     const std::vector<std::string> o_candidates = locale_match_candidates("sr_YU@Latn");
     CHECK(4 == o_candidates.size());
@@ -132,49 +132,49 @@ void test_localized_selection() {
 void test_escapes_and_lists() {
     desktop_entry_file_o o_file;
     std::vector<desktop_entry_diagnostic_o> o_diagnostics;
-    CHECK(desktop_entry_reader_c::parse_text(ESCAPES, o_file, o_diagnostics));
-    CHECK("Tab\tNew\nLine" == o_file.value("Desktop Entry", "Name").value_or(""));
+    CHECK(desktop_entry_reader_c::desktop_entry_reader_parse_text(ESCAPES, o_file, o_diagnostics));
+    CHECK("Tab\tNew\nLine" == o_file.desktop_entry_file_value("Desktop Entry", "Name").value_or(""));
 
-    const std::vector<std::string> o_keywords = o_file.list_value("Desktop Entry", "Keywords");
+    const std::vector<std::string> o_keywords = o_file.desktop_entry_file_list_value("Desktop Entry", "Keywords");
     CHECK(3 == o_keywords.size());
     CHECK("a;b" == o_keywords[0]);
     CHECK("c" == o_keywords[1]);
     CHECK("d" == o_keywords[2]);
 
-    const std::vector<std::string> o_empty = o_file.list_value("Desktop Entry", "X-Empty");
+    const std::vector<std::string> o_empty = o_file.desktop_entry_file_list_value("Desktop Entry", "X-Empty");
     CHECK(1 == o_empty.size());
     CHECK("" == o_empty[0]);
 
-    CHECK(o_file.bool_value("Desktop Entry", "NoDisplay").value_or(false));
+    CHECK(o_file.desktop_entry_file_bool_value("Desktop Entry", "NoDisplay").value_or(false));
 }
 
 void test_validation() {
     desktop_entry_file_o o_file;
     std::vector<desktop_entry_diagnostic_o> o_diagnostics;
 
-    CHECK(desktop_entry_reader_c::parse_text(
+    CHECK(desktop_entry_reader_c::desktop_entry_reader_parse_text(
         "[Desktop Entry]\nType=Application\nExec=foo\n", o_file, o_diagnostics));
     CHECK(has_error(desktop_entry_validate(o_file)));
 
-    CHECK(desktop_entry_reader_c::parse_text(
+    CHECK(desktop_entry_reader_c::desktop_entry_reader_parse_text(
         "[Desktop Entry]\nType=Application\nName=X\n", o_file, o_diagnostics));
     CHECK(has_error(desktop_entry_validate(o_file)));
 
-    CHECK(desktop_entry_reader_c::parse_text(
+    CHECK(desktop_entry_reader_c::desktop_entry_reader_parse_text(
         "[Desktop Entry]\nType=Application\nName=X\nDBusActivatable=true\n", o_file,
         o_diagnostics));
     CHECK(!has_error(desktop_entry_validate(o_file)));
 
-    CHECK(desktop_entry_reader_c::parse_text(
+    CHECK(desktop_entry_reader_c::desktop_entry_reader_parse_text(
         "[Desktop Entry]\nType=Link\nName=X\n", o_file, o_diagnostics));
     CHECK(has_error(desktop_entry_validate(o_file)));
 
-    CHECK(desktop_entry_reader_c::parse_text(
+    CHECK(desktop_entry_reader_c::desktop_entry_reader_parse_text(
         "[Desktop Entry]\nType=Application\nName=X\nExec=x\n\n[Desktop Action Orphan]\nName=O\n",
         o_file, o_diagnostics));
     CHECK(has_warning(desktop_entry_validate(o_file)));
 
-    CHECK(desktop_entry_reader_c::parse_text(
+    CHECK(desktop_entry_reader_c::desktop_entry_reader_parse_text(
         "[Desktop Entry]\nType=Application\nName=X\nName=Y\nExec=x\n", o_file, o_diagnostics));
     CHECK(has_warning(o_diagnostics));
 }
@@ -182,30 +182,30 @@ void test_validation() {
 void test_malformed_input() {
     desktop_entry_file_o o_file;
     std::vector<desktop_entry_diagnostic_o> o_diagnostics;
-    CHECK(!desktop_entry_reader_c::parse_text(
+    CHECK(!desktop_entry_reader_c::desktop_entry_reader_parse_text(
         "[Desktop Entry]\nType=Application\nthis line has no equals\n", o_file, o_diagnostics));
     CHECK(!o_diagnostics.empty());
     CHECK(3 == o_diagnostics[0].line_number);
 
-    CHECK(!desktop_entry_reader_c::parse_text("Name=X\n", o_file, o_diagnostics));
+    CHECK(!desktop_entry_reader_c::desktop_entry_reader_parse_text("Name=X\n", o_file, o_diagnostics));
 
-    CHECK(!desktop_entry_reader_c::parse_text(
+    CHECK(!desktop_entry_reader_c::desktop_entry_reader_parse_text(
         std::string("[Desktop Entry]\nName=\xff\xfe\n"), o_file, o_diagnostics));
 }
 
 void test_comments_and_bom() {
     desktop_entry_file_o o_file;
     std::vector<desktop_entry_diagnostic_o> o_diagnostics;
-    CHECK(desktop_entry_reader_c::parse_text(
+    CHECK(desktop_entry_reader_c::desktop_entry_reader_parse_text(
         "# a comment\n[Desktop Entry]\n\nType=Application\nName=X\nExec=x\n", o_file,
         o_diagnostics));
     CHECK(6 == o_file.lines.size());
     CHECK("# a comment" == o_file.lines[0]);
 
-    CHECK(desktop_entry_reader_c::parse_text(
+    CHECK(desktop_entry_reader_c::desktop_entry_reader_parse_text(
         std::string("\xef\xbb\xbf[Desktop Entry]\nType=Application\nName=X\nExec=x\n"), o_file,
         o_diagnostics));
-    CHECK(nullptr != o_file.desktop_entry_group());
+    CHECK(nullptr != o_file.desktop_entry_file_group());
 }
 
 void test_exec_field_codes() {
@@ -226,12 +226,12 @@ void test_sample_files(const std::string &s_repository_root) {
     std::vector<desktop_entry_diagnostic_o> o_diagnostics;
     const std::string s_path =
         s_repository_root + "/dataflow.in/desktop/spec-example.desktop";
-    if (!desktop_entry_reader_c::parse_file(s_path, o_file, o_diagnostics)) {
+    if (!desktop_entry_reader_c::desktop_entry_reader_parse_file(s_path, o_file, o_diagnostics)) {
         std::fprintf(stderr, "FAIL cannot read %s\n", s_path.c_str());
         g_count_failure++;
         return;
     }
-    CHECK("Foo Viewer" == o_file.value("Desktop Entry", "Name").value_or(""));
+    CHECK("Foo Viewer" == o_file.desktop_entry_file_value("Desktop Entry", "Name").value_or(""));
     CHECK(3 == o_file.groups.size());
 }
 

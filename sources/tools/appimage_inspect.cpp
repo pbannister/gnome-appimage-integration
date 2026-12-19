@@ -53,7 +53,7 @@ std::unique_ptr<payload_reader_c> open_payload_reader(const appimage_info_o &o_i
         s_error = "unsupported AppImage type";
         return nullptr;
     }
-    if (!p_reader->open(s_path, o_info.payload_offset, s_error)) {
+    if (!p_reader->payload_reader_open(s_path, o_info.payload_offset, s_error)) {
         return nullptr;
     }
     return p_reader;
@@ -329,7 +329,7 @@ int main(int i_argument_count, char **p_arguments) {
     }
 
     appimage_info_o o_info;
-    if (!appimage_reader_c::read(s_path, o_info)) {
+    if (!appimage_reader_c::appimage_reader_read(s_path, o_info)) {
         std::cerr << "error: " << o_info.error << '\n';
         return EXIT_ERROR;
     }
@@ -355,16 +355,16 @@ int main(int i_argument_count, char **p_arguments) {
         if (!p_reader) {
             s_payload_error = s_error;
         } else {
-            if (!p_reader->list_root(o_entries, s_error)) {
+            if (!p_reader->payload_reader_list_root(o_entries, s_error)) {
                 s_payload_error = s_error;
             }
             std::vector<squashfs_entry_o> o_desktop_entries;
-            if (p_reader->list_root_files_with_extension(".desktop", o_desktop_entries, s_error)
+            if (p_reader->payload_reader_list_root_files_with_extension(".desktop", o_desktop_entries, s_error)
                 && !o_desktop_entries.empty()) {
                 s_desktop_path = o_desktop_entries[0].path;
                 std::string s_content;
-                if (p_reader->read_file(o_desktop_entries[0].path, s_content, s_error)) {
-                    desktop_entry_reader_c::parse_text(s_content, o_desktop_file,
+                if (p_reader->payload_reader_read_file(o_desktop_entries[0].path, s_content, s_error)) {
+                    desktop_entry_reader_c::desktop_entry_reader_parse_text(s_content, o_desktop_file,
                                                        o_desktop_diagnostics);
                 } else {
                     s_payload_error = s_error;
