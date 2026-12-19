@@ -1472,6 +1472,9 @@ struct update_check_o {
     long long i_asset_size = 0;
     std::string zsync_name;
     long long i_zsync_size = 0;
+    // The .zsync URL a zsync client would fetch a delta against, when the
+    // transport names one; empty when no delta fetch is possible.
+    std::string zsync_url;
     bool b_update_available = false;
     // Where the offered file would come from, and where its published digest sits when
     // the release publishes one.
@@ -1715,6 +1718,7 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
         }
         o_result.zsync_name = p_zsync->name;
         o_result.i_zsync_size = p_zsync->i_size;
+        o_result.zsync_url = p_zsync->url;
         if (o_update.image_pattern.empty()) {
             o_result.problem = "the update information names no AppImage, only a zsync file";
             return;
@@ -1764,6 +1768,7 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
             o_result.asset_name == fs::path(s_appimage).filename().string() ? "same-file"
                                                                            : "other-file";
         o_result.download_url = o_update.image_pattern;
+        o_result.zsync_url = o_update.request_url;
         return;
     }
 
@@ -1949,6 +1954,21 @@ std::string first_hex_digest(const std::string &s_text) {
             continue;
         }
         s_current.clear();
+    }
+    return {};
+}
+
+// The zsync client to fetch a delta with, when one is installed.  zsync and zsync2
+// take `-i <seed> -o <output> <url.zsync>`, which fits the temporary-file flow:
+// the installed file seeds the delta and the verified result is the temporary
+// file.  appimageupdatetool rewrites the installed file in place and cannot fill
+// that temporary file, so it is not used.
+std::string find_zsync_client() {
+    if (command_exists("zsync")) {
+        return "zsync";
+    }
+    if (command_exists("zsync2")) {
+        return "zsync2";
     }
     return {};
 }
@@ -2147,6 +2167,7 @@ bool apply_update(const appimage_integrator_c &o_integrator,
         !b_same_path && fs::is_regular_file(s_destination, o_local_error);
 
     update_verification_o o_verification;
+    std::string s_fetch_note;
     if (b_local_copy) {
         if (!verify_download(s_destination, o_check.digest_url, o_verification, s_error)) {
             return false;
@@ -2160,9 +2181,33 @@ bool apply_update(const appimage_integrator_c &o_integrator,
             return false;
         }
     } else {
-        if (!download_file(o_check.download_url, s_part, s_error)) {
-            fs::remove(s_part, o_error);
-            return false;
+        bool b_fetched_delta = false;
+        const std::string s_zsync_client =
+            o_check.zsync_url.empty() ? std::string() : find_zsync_client();
+        if (!s_zsync_client.empty()) {
+            int i_status_zsync = 0;
+            const bool b_ran_zsync =
+                run_inherit({s_zsync_client, "-i", s_old, "-o", s_part, o_check.zsync_url},
+                            i_status_zsync);
+            if (b_ran_zsync && 0 == i_status_zsync && fs::is_regular_file(s_part, o_error)
+                && 0 < fs::file_size(s_part, o_error)) {
+                b_fetched_delta = true;
+                s_fetch_note = "fetched a delta with " + s_zsync_client + " from "
+                               + o_check.zsync_url;
+            } else {
+                fs::remove(s_part, o_error);
+                s_fetch_note = "the zsync client (" + s_zsync_client
+                               + ") could not fetch a delta; downloaded from "
+                               + o_check.download_url;
+            }
+        } else {
+            s_fetch_note = "downloaded from " + o_check.download_url;
+        }
+        if (!b_fetched_delta) {
+            if (!download_file(o_check.download_url, s_part, s_error)) {
+                fs::remove(s_part, o_error);
+                return false;
+            }
         }
         if (!verify_download(s_part, o_check.digest_url, o_verification, s_error)) {
             fs::remove(s_part, o_error);
@@ -2205,7 +2250,7 @@ bool apply_update(const appimage_integrator_c &o_integrator,
     }
 
     std::string s_note = b_local_copy ? "used the copy already at " + s_destination
-                                      : "downloaded from " + o_check.download_url;
+                                      : s_fetch_note;
     if (o_verification.b_digest_published) {
         s_note += ", digest matches the published " + o_verification.digest;
     } else if (!o_verification.signature.empty()

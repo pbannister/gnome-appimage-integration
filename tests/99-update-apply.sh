@@ -76,6 +76,10 @@ make_payload "$DIRECTORY_TEMP/second-new" 2.0.0 Second "Second App" second-new-a
 make_payload "$DIRECTORY_TEMP/local" 1.0.0 Local "Local App" local
 make_payload "$DIRECTORY_TEMP/local-new" 2.0.0 Local "Local App" local-new-and-longer
 make_payload "$DIRECTORY_TEMP/local-broken" 1.0.0 LocalBroken "Local Broken App" local-broken
+make_payload "$DIRECTORY_TEMP/delta" 1.0.0 Delta "Delta App" delta-old
+make_payload "$DIRECTORY_TEMP/delta-new" 2.0.0 Delta "Delta App" delta-new-and-longer
+make_payload "$DIRECTORY_TEMP/fallback" 1.0.0 Fallback "Fallback App" fallback-old
+make_payload "$DIRECTORY_TEMP/fallback-new" 2.0.0 Fallback "Fallback App" fallback-new-and-longer
 
 DIRECTORY_WWW="$DIRECTORY_TEMP/www"
 mkdir -p "$DIRECTORY_WWW"
@@ -158,6 +162,28 @@ zsync: 0.6.2
 Filename: LocalBroken-2.0.0-x86_64.AppImage
 ZSYNC
 printf 'this is not an AppImage either' > "$DIRECTORY_TEMP/LocalBroken-2.0.0-x86_64.AppImage"
+
+# A delta-capable transport: only the .zsync file is served, so the AppImage can
+# arrive only through the zsync client.
+build_appimage_with_upd "$DIRECTORY_TEMP/delta" "$DIRECTORY_TEMP/Delta.AppImage" \
+    "$BASE_URL/Delta-latest-x86_64.AppImage.zsync"
+build_appimage_with_upd "$DIRECTORY_TEMP/delta-new" "$DIRECTORY_TEMP/Delta-offered.AppImage" \
+    "$BASE_URL/Delta-latest-x86_64.AppImage.zsync"
+cat > "$DIRECTORY_WWW/Delta-latest-x86_64.AppImage.zsync" <<'ZSYNC'
+zsync: 0.6.2
+Filename: Delta-2.0.0-x86_64.AppImage
+ZSYNC
+
+# A transport whose zsync client fails must still update from the served AppImage.
+build_appimage_with_upd "$DIRECTORY_TEMP/fallback" "$DIRECTORY_TEMP/Fallback.AppImage" \
+    "$BASE_URL/Fallback-latest-x86_64.AppImage.zsync"
+build_appimage_with_upd "$DIRECTORY_TEMP/fallback-new" \
+    "$DIRECTORY_WWW/Fallback-latest-x86_64.AppImage" \
+    "$BASE_URL/Fallback-latest-x86_64.AppImage.zsync"
+cat > "$DIRECTORY_WWW/Fallback-latest-x86_64.AppImage.zsync" <<'ZSYNC'
+zsync: 0.6.2
+Filename: Fallback-2.0.0-x86_64.AppImage
+ZSYNC
 
 DIRECTORY_HOME="$DIRECTORY_TEMP/home"
 DIRECTORY_APPLICATIONS="$DIRECTORY_HOME/.local/share/applications"
@@ -349,6 +375,82 @@ if [ "$(hash_of "$FILE_SIG")" != "$HASH_SIG" ] \
     || [ -f "$DIRECTORY_HOME/Applications/Sig-2.0.0-x86_64.AppImage" ]; then
     fail_test "the refused download replaced the working file"
 fi
+
+echo "=== an installed zsync client fetches a delta ==="
+# The AppImage URL is not served: only the delta path can supply the file.
+DIRECTORY_STUB="$DIRECTORY_TEMP/stub"
+mkdir -p "$DIRECTORY_STUB"
+cat > "$DIRECTORY_STUB/zsync" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$*" >> "${ZSYNC_STUB_LOG:?}"
+if [ -n "${ZSYNC_STUB_FAIL:-}" ]; then
+    exit 1
+fi
+output=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -o) output=$2; shift ;;
+    esac
+    shift
+done
+[ -n "$output" ] || exit 2
+cp "${ZSYNC_STUB_SOURCE:?}" "$output"
+STUB
+chmod 755 "$DIRECTORY_STUB/zsync"
+
+run_with_zsync_stub() {
+    env -u DESKTOPINTEGRATION HOME="$DIRECTORY_HOME" \
+        PATH="$DIRECTORY_STUB:$PATH" \
+        ZSYNC_STUB_LOG="$DIRECTORY_TEMP/zsync-args.txt" \
+        XDG_DATA_HOME="$DIRECTORY_HOME/.local/share" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_HOME/.config" \
+        XDG_CONFIG_DIRS="$DIRECTORY_TEMP/etc" \
+        "$@"
+}
+
+FILE_DELTA="$DIRECTORY_HOME/Applications/Delta.AppImage"
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes \
+    "$DIRECTORY_TEMP/Delta.AppImage" > /dev/null 2>&1
+run_with_zsync_stub env ZSYNC_STUB_SOURCE="$DIRECTORY_TEMP/Delta-offered.AppImage" \
+    "$DIRECTORY_BUILD/appimage-integrate" update --force --yes "$FILE_DELTA" \
+    > "$DIRECTORY_TEMP/delta.txt" 2>&1
+FILE_DELTA_NEW="$DIRECTORY_HOME/Applications/Delta-2.0.0-x86_64.AppImage"
+if [ ! -f "$FILE_DELTA_NEW" ]; then
+    fail_test "the delta update did not install the offered file: $(cat "$DIRECTORY_TEMP/delta.txt")"
+fi
+if [ "$(version_of "$FILE_DELTA_NEW")" != "2.0.0" ]; then
+    fail_test "the delta-installed file is not the offered build"
+fi
+grep -q 'fetched a delta with zsync from' "$DIRECTORY_TEMP/delta.txt" \
+    || fail_test "the update did not report the delta fetch: $(cat "$DIRECTORY_TEMP/delta.txt")"
+EXPECTED_ARGS="-i $FILE_DELTA -o $FILE_DELTA_NEW.part $BASE_URL/Delta-latest-x86_64.AppImage.zsync"
+grep -qF -- "$EXPECTED_ARGS" "$DIRECTORY_TEMP/zsync-args.txt" \
+    || fail_test "the zsync client was not called as expected: $(cat "$DIRECTORY_TEMP/zsync-args.txt")"
+if [ ! -f "$FILE_DELTA.previous" ]; then
+    fail_test "the delta update did not keep the previous file"
+fi
+
+echo "=== a failing zsync client falls back to the full download ==="
+FILE_FALLBACK="$DIRECTORY_HOME/Applications/Fallback.AppImage"
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes \
+    "$DIRECTORY_TEMP/Fallback.AppImage" > /dev/null 2>&1
+rm -f "$DIRECTORY_TEMP/zsync-args.txt"
+run_with_zsync_stub env ZSYNC_STUB_FAIL=1 \
+    "$DIRECTORY_BUILD/appimage-integrate" update --force --yes "$FILE_FALLBACK" \
+    > "$DIRECTORY_TEMP/fallback.txt" 2>&1
+FILE_FALLBACK_NEW="$DIRECTORY_HOME/Applications/Fallback-2.0.0-x86_64.AppImage"
+if [ ! -f "$FILE_FALLBACK_NEW" ]; then
+    fail_test "the fallback download did not install the offered file: $(cat "$DIRECTORY_TEMP/fallback.txt")"
+fi
+if [ "$(version_of "$FILE_FALLBACK_NEW")" != "2.0.0" ]; then
+    fail_test "the fallback-installed file is not the offered build"
+fi
+grep -q 'the zsync client (zsync) could not fetch a delta; downloaded from' \
+    "$DIRECTORY_TEMP/fallback.txt" \
+    || fail_test "the update did not say it fell back to the full download: $(cat "$DIRECTORY_TEMP/fallback.txt")"
+grep -q -- '-i ' "$DIRECTORY_TEMP/zsync-args.txt" \
+    || fail_test "the fallback case did not try the zsync client first"
 
 echo "=== update --json reports the installed path ==="
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --json "$FILE_NEW" \
