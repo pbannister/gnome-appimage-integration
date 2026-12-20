@@ -4,6 +4,10 @@
 # The default prefix is $HOME/.local, so no root access is required.
 # The installed path is what the double-click handler and the launcher
 # actions reference, so it must be stable.
+# Deliberately does NOT run `appimage-integrate handler install`: this target is
+# for building and installing from source without rewriting a developer's MIME
+# defaults (unlike scripts/install.sh, which registers the handler for release
+# installs unless APPIMAGE_INTEGRATION_NO_HANDLER=1 is set).
 set -eu
 
 DIRECTORY_SCRIPT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)

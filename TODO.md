@@ -8,7 +8,7 @@
 * [x] harden the GitHub API cache: validate and bound length-prefixed header/body sizes on read, separate headers from body size cleanly, write cache entries atomically via temp file and rename, and guard cache freshness checks against overflow and future timestamps (2026-12-20).
 * [x] warn on plain HTTP `.zsync` `URL:` targets and match URL schemes case-insensitively in `appimage_update_information.cpp` and `update --check` (2026-12-20).
 * [x] show update-check warnings in the activator UI: read `warning` from `update --check --json` and display it in the Status tab without disabling Update (2026-12-20).
-* [ ] document the deliberate `make install` vs. `scripts/install.sh` handler difference in `README.md` and `scripts/program-install.sh`, and document the GitHub token lookup order (`GITHUB_TOKEN`, `GH_TOKEN`, `gh auth token`) in `README.md` (2026-12-20).
+* [x] document the deliberate `make install` vs. `scripts/install.sh` handler difference in `README.md` and `scripts/program-install.sh`, and document the GitHub token lookup order (`GITHUB_TOKEN`, `GH_TOKEN`, `gh auth token`) in `README.md` (2026-12-20).
 
 * [x] improve the activator UI: Escape during the conflict prompt goes Back instead of closing the window, and Ctrl+Q always takes the guarded close; a driven run can press Escape in either state (2026-12-20).
 * [x] improve the activator UI: show the run mode the launcher will carry — the firejail sandbox and extract-and-run — from the tool's report, so the owner sees what Integrate would write before clicking it (2026-12-20).
