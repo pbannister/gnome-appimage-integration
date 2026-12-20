@@ -283,9 +283,31 @@ cat > "$DIRECTORY_FAKE_CURL/curl" <<'FAKECURL'
 url=
 header=
 ALL_HEADERS=
+for arg in "$@"; do
+    case "$arg" in
+        *Authorization*) [ -n "${FAKE_CURL_LOG:-}" ] && printf 'argv-leak=%s\n' "$arg" >> "$FAKE_CURL_LOG" ;;
+    esac
+done
 while [ $# -gt 0 ]; do
     case "$1" in
         -H) header=$2; ALL_HEADERS="$ALL_HEADERS $header"; [ -n "${FAKE_CURL_LOG:-}" ] && printf '%s\n' "$header" >> "$FAKE_CURL_LOG"; shift ;;
+        -K)
+            config_file=$2
+            if [ -f "$config_file" ]; then
+                config_mode=$(stat -c '%a' "$config_file" 2>/dev/null || echo unknown)
+                [ -n "${FAKE_CURL_LOG:-}" ] && printf 'config-mode=%s\n' "$config_mode" >> "$FAKE_CURL_LOG"
+                while IFS= read -r config_line; do
+                    case "$config_line" in
+                        'header = "'*'"')
+                            header=${config_line#'header = "'}
+                            header=${header%'"'}
+                            ALL_HEADERS="$ALL_HEADERS $header"
+                            [ -n "${FAKE_CURL_LOG:-}" ] && printf '%s\n' "$header" >> "$FAKE_CURL_LOG"
+                            ;;
+                    esac
+                done < "$config_file"
+            fi
+            shift ;;
         -D|-r|-o|--max-time) shift ;;
         http://*|https://*) url=$1 ;;
     esac
@@ -407,6 +429,11 @@ grep -q 'page=2' "$FAKE_LOG" \
     || fail_test "the next release-list page was not requested: $(cat "$FAKE_LOG")"
 grep -q 'Authorization: Bearer secret-token' "$FAKE_LOG" \
     || fail_test "the GitHub token from the environment was not sent: $(cat "$FAKE_LOG")"
+grep -q '^config-mode=600$' "$FAKE_LOG" \
+    || fail_test "the curl config file was not mode 0600: $(cat "$FAKE_LOG")"
+if grep -q '^argv-leak=' "$FAKE_LOG"; then
+    fail_test "the GitHub token appeared in curl process arguments: $(cat "$FAKE_LOG")"
+fi
 if grep -q 'secret-token' "$DIRECTORY_TEMP/pages.txt"; then
     fail_test "the GitHub token was leaked in the report"
 fi

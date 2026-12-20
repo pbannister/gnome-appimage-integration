@@ -1899,6 +1899,75 @@ std::string next_link_from_headers(const std::string &s_headers) {
     return {};
 }
 
+// Hold a curl config file containing the GitHub Authorization header with mode
+// 0600 so the bearer token never appears in curl's process arguments.
+class curl_header_config_c {
+public:
+    explicit curl_header_config_c(const std::string &s_token) {
+        if (s_token.empty()) {
+            return;
+        }
+        const char *p_runtime = std::getenv("XDG_RUNTIME_DIR");
+        const std::string s_base =
+            (nullptr != p_runtime && '\0' != p_runtime[0]) ? p_runtime : "/tmp";
+        std::string s_template = s_base + "/gnome-appimage-curl-XXXXXX";
+        std::vector<char> o_buffer(s_template.begin(), s_template.end());
+        o_buffer.push_back('\0');
+        const int i_descriptor = mkstemp(o_buffer.data());
+        if (0 > i_descriptor) {
+            return;
+        }
+        fchmod(i_descriptor, S_IRUSR | S_IWUSR);
+        std::string s_escaped;
+        for (const char c_character : s_token) {
+            if ('\\' == c_character || '"' == c_character) {
+                s_escaped += '\\';
+            }
+            s_escaped += c_character;
+        }
+        const std::string s_line = "header = \"Authorization: Bearer " + s_escaped + "\"\n";
+        const char *p_data = s_line.data();
+        std::size_t u_remaining = s_line.size();
+        bool b_ok = true;
+        while (0 < u_remaining) {
+            const ssize_t i_written = write(i_descriptor, p_data, u_remaining);
+            if (0 > i_written) {
+                if (EINTR == errno) {
+                    continue;
+                }
+                b_ok = false;
+                break;
+            }
+            p_data += i_written;
+            u_remaining -= static_cast<std::size_t>(i_written);
+        }
+        if (0 != close(i_descriptor)) {
+            b_ok = false;
+        }
+        if (b_ok) {
+            s_path_ = o_buffer.data();
+        } else {
+            unlink(o_buffer.data());
+        }
+    }
+
+    ~curl_header_config_c() {
+        if (!s_path_.empty()) {
+            unlink(s_path_.c_str());
+        }
+    }
+
+    curl_header_config_c(const curl_header_config_c &) = delete;
+    curl_header_config_c &operator=(const curl_header_config_c &) = delete;
+
+    const std::string &curl_header_config_path() const {
+        return s_path_;
+    }
+
+private:
+    std::string s_path_;
+};
+
 // Fetch a URL with curl.  The Accept header selects the GitHub API media type; for a
 // plain zsync file only the first few kilobytes are asked for, which is all the header
 // of a .zsync file needs.  `-D -` puts the response headers ahead of the body, so the
@@ -1925,14 +1994,17 @@ bool http_get(const std::string &s_url, const std::string &s_accept, bool b_firs
         o_command.push_back("-H");
         o_command.push_back("If-None-Match: " + s_if_none_match);
     }
-    if (b_github_auth) {
-        const std::string s_token = github_token();
-        if (!s_token.empty()) {
-            o_command.push_back("-H");
-            o_command.push_back("Authorization: Bearer " + s_token);
-            if (nullptr != p_sent_token) {
-                *p_sent_token = true;
-            }
+    const std::string s_token = b_github_auth ? github_token() : std::string();
+    curl_header_config_c o_auth_config(s_token);
+    if (!s_token.empty()) {
+        if (o_auth_config.curl_header_config_path().empty()) {
+            s_error = "cannot write temporary curl authorization config";
+            return false;
+        }
+        o_command.push_back("-K");
+        o_command.push_back(o_auth_config.curl_header_config_path());
+        if (nullptr != p_sent_token) {
+            *p_sent_token = true;
         }
     }
     if (b_first_block) {
@@ -2906,12 +2978,15 @@ bool download_file(const std::string &s_url, const std::string &s_path, std::str
     std::vector<std::string> o_command = {
         "curl", "-sS", "-L", "-f", "--connect-timeout", "20", "--speed-limit", "1024",
         "--speed-time", "60", "-H", "User-Agent: " + tool_user_agent()};
-    if (is_github_url(s_url)) {
-        const std::string s_token = github_token();
-        if (!s_token.empty()) {
-            o_command.push_back("-H");
-            o_command.push_back("Authorization: Bearer " + s_token);
+    const std::string s_token = is_github_url(s_url) ? github_token() : std::string();
+    curl_header_config_c o_auth_config(s_token);
+    if (!s_token.empty()) {
+        if (o_auth_config.curl_header_config_path().empty()) {
+            s_error = "cannot write temporary curl authorization config";
+            return false;
         }
+        o_command.push_back("-K");
+        o_command.push_back(o_auth_config.curl_header_config_path());
     }
     o_command.push_back("-o");
     o_command.push_back(s_path);
