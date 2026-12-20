@@ -2,7 +2,7 @@
 
 ## Pending
 
-* [ ] improve the activator UI: Escape during the conflict prompt goes Back instead of closing the window, and Ctrl+Q always takes the guarded close; a driven run can press Escape in either state.
+* [x] improve the activator UI: Escape during the conflict prompt goes Back instead of closing the window, and Ctrl+Q always takes the guarded close; a driven run can press Escape in either state (2026-12-20).
 * [ ] improve the activator UI: show the run mode the launcher will carry — the firejail sandbox and extract-and-run — from the tool's report, so the owner sees what Integrate would write before clicking it.
 * [ ] improve the activator UI: Inspect no longer freezes the window — the explain report runs asynchronously like the update flow, the driven report says whether an Inspect is running, and a driven run waits for it.
 * [ ] warn when an update transport is plain HTTP: a zsync check over `http://` is reported as unencrypted in the check text and JSON and by `appimage-inspect --update-url`, and is never refused for it.

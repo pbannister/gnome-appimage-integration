@@ -745,7 +745,7 @@ std::string action_description(action_e e_action) {
         case action_e::cancel:
             return "Stop the running update check or download.";
         case action_e::press_escape:
-            return "Take the guarded close, as the Escape key does.";
+            return "Do what the Escape key does: leave the conflict prompt, or take the guarded close.";
         case action_e::report:
             return "Print the current window state (test hook).";
     }
@@ -814,6 +814,7 @@ public:
         g_signal_connect(p_key_controller, "key-pressed",
                          G_CALLBACK(activator_on_key_pressed), this);
         gtk_widget_add_controller(p_window_, p_key_controller);
+        g_signal_connect(p_window_, "destroy", G_CALLBACK(activator_on_destroy), this);
         activator_show_initial_buttons();
         activator_refresh_status();
         activator_refresh_discovered();
@@ -858,7 +859,7 @@ public:
                 activator_on_cancel();
                 return;
             case action_e::press_escape:
-                activator_on_close();
+                activator_press_escape();
                 return;
             case action_e::report:
                 // Test hook: print the live window state while work is in flight.
@@ -2154,19 +2155,38 @@ private:
         gtk_window_close(GTK_WINDOW(p_window_));
     }
 
-    // Escape and Ctrl+Q: the guarded close, the same path the Close button takes.
+    // Escape follows what the window is waiting for: during the conflict prompt it
+    // goes Back to the first view, and otherwise it takes the guarded close, the
+    // same path the Close button takes.  Ctrl+Q is always the close.
+    void activator_press_escape() {
+        if (b_prompt_active_) {
+            activator_on_back();
+            return;
+        }
+        activator_on_close();
+    }
+
+    // Escape and Ctrl+Q: the keyboard paths into the same decisions.
     static gboolean activator_on_key_pressed(GtkEventControllerKey *p_controller, guint i_keyval,
                                              guint i_keycode, GdkModifierType i_state,
                                              gpointer p_data) {
         static_cast<void>(p_controller);
         static_cast<void>(i_keycode);
         activator_c *p_activator = static_cast<activator_c *>(p_data);
-        if (GDK_KEY_Escape == i_keyval
-            || (GDK_KEY_q == i_keyval && 0 != (GDK_CONTROL_MASK & i_state))) {
+        if (GDK_KEY_Escape == i_keyval) {
+            p_activator->activator_press_escape();
+            return TRUE;
+        }
+        if (GDK_KEY_q == i_keyval && 0 != (GDK_CONTROL_MASK & i_state)) {
             p_activator->activator_on_close();
             return TRUE;
         }
         return FALSE;
+    }
+
+    static void activator_on_destroy(GtkWidget *p_widget, gpointer p_data) {
+        static_cast<void>(p_widget);
+        static_cast<activator_c *>(p_data)->b_window_destroyed_ = true;
     }
 
     std::string activator_start_appimage() {
@@ -2701,9 +2721,9 @@ public:
         }
     }
 
-    // Whether work is in flight, so a driven close action knows the close was guarded.
-    bool activator_update_is_running() const {
-        return b_update_running_;
+    // Whether the window is gone, so a driven run knows there is nothing to report.
+    bool activator_window_is_destroyed() const {
+        return b_window_destroyed_;
     }
 
     // Test hook: cancel once the download phase starts, rather than the check.
@@ -2853,6 +2873,9 @@ private:
     // yet; both decide what the Status and Actions tabs say.
     bool b_prompt_active_ = false;
     bool b_suggest_add_alongside_ = false;
+    // The window is gone: a driven run has nothing left to report, and the
+    // application is quitting by itself.
+    bool b_window_destroyed_ = false;
     bool b_actions_empty_ = true;
     std::string s_status_note_;
     // An update check or download runs asynchronously: the main loop keeps running,
@@ -2907,10 +2930,9 @@ void on_activate(GtkApplication *p_application, gpointer p_data) {
     // prefill with the value a person would have typed, and the next action uses it.
     for (const action_e e_action : p_context->o_actions) {
         p_context->p_activator->activator_perform(e_action);
-        if ((action_e::close == e_action || action_e::press_escape == e_action)
-            && !p_context->p_activator->activator_update_is_running()) {
-            // The window is gone or going: there is nothing left to report, and
-            // the application is quitting by itself.
+        if (p_context->p_activator->activator_window_is_destroyed()) {
+            // The window is gone: there is nothing left to report, and the
+            // application is quitting by itself.
             return;
         }
         if (!p_context->s_set_name.empty()) {

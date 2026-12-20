@@ -783,6 +783,13 @@ grep -q 'An update is still running. Cancel it before closing the window.' "$DIR
 run_driven --activate press-escape > "$DIRECTORY_TEMP/escape-idle.txt" 2>&1 \
     || fail_test "an idle window closed by Escape did not exit cleanly: $(cat "$DIRECTORY_TEMP/escape-idle.txt")"
 
+echo "=== Escape in the conflict prompt goes Back, not out ==="
+run_driven --activate integrate,press-escape,report > "$DIRECTORY_TEMP/escape-back.txt" 2>&1
+grep -q '^=== buttons: Integrate\* Run once Inspect Close ===$' "$DIRECTORY_TEMP/escape-back.txt" \
+    || fail_test "Escape in the prompt did not go Back to the first view: $(grep -m1 '=== buttons' "$DIRECTORY_TEMP/escape-back.txt")"
+grep -q '^=== name field: (hidden) ===$' "$DIRECTORY_TEMP/escape-back.txt" \
+    || fail_test "the Name field stayed visible after Escape went Back"
+
 # 2. The same version, a different file: integrate it.
 expect_row "same version, different file" " Integrate* Run once Inspect Close" same 1 back
 # 3. A newer version: integrate it.
