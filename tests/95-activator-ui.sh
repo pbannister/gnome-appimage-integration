@@ -220,8 +220,11 @@ emit_warnings() {
     printf ']'
 }
 if [ "$1" = "explain" ] && [ "$2" != "--json" ]; then
-    # The human report Inspect appends to the Discovered tab, carrying the two lines
-    # the window emphasises.
+    # The story of the human report Inspect appends to the Discovered tab.  A
+    # delay makes the report slow, which is what the async Inspect has to survive.
+    if [ -n "${STUB_INSPECT_DELAY:-}" ]; then
+        sleep "$STUB_INSPECT_DELAY"
+    fi
     printf 'AppImage: %s\ndetection: type-2\nsize: 1024 bytes\n\nthis run:     %s\ninstall preview unavailable: 1 existing launcher(s) already represent this application:\n' \
         "$2" "${STUB_MODE:-another launcher already represents this application}"
     exit 0
@@ -328,6 +331,7 @@ run_driven() {
         STUB_UPDATE_NOTES="${STUB_UPDATE_NOTES:-}" \
         STUB_SANDBOX_MODE="${STUB_SANDBOX_MODE:-}" \
         STUB_EXTRACT_AND_RUN="${STUB_EXTRACT_AND_RUN:-}" \
+        STUB_INSPECT_DELAY="${STUB_INSPECT_DELAY:-}" \
         STUB_WARNINGS="${STUB_WARNINGS:-}" \
         STUB_OPTOUT="${STUB_OPTOUT:-}" \
         STUB_OPTOUT_CONDITION="${STUB_OPTOUT_CONDITION:-}" \
@@ -806,6 +810,18 @@ sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/run-mode.tx
     || fail_test "the Status tab does not show the extract-and-run mode"
 grep -q '^=== run mode: direct mounted ===$' "$DIRECTORY_TEMP/driven.txt" \
     || fail_test "the default run mode is not reported as direct mounted"
+
+echo "=== Inspect runs while the window stays responsive ==="
+STUB_INSPECT_DELAY=1 run_driven --activate inspect,report \
+    > "$DIRECTORY_TEMP/inspect-async.txt" 2>&1
+grep -q '^=== inspect: running ===$' "$DIRECTORY_TEMP/inspect-async.txt" \
+    || fail_test "the driven run did not report the Inspect as running: $(grep '=== inspect' "$DIRECTORY_TEMP/inspect-async.txt")"
+grep -q '^=== inspect: idle ===$' "$DIRECTORY_TEMP/inspect-async.txt" \
+    || fail_test "the driven run did not wait for the Inspect to finish"
+grep -q '^=== showing: Discovered ===$' "$DIRECTORY_TEMP/inspect-async.txt" \
+    || fail_test "the finished Inspect did not show the Discovered tab"
+grep -q 'this run:' "$DIRECTORY_TEMP/inspect-async.txt" \
+    || fail_test "the finished Inspect did not append its report"
 
 # 2. The same version, a different file: integrate it.
 expect_row "same version, different file" " Integrate* Run once Inspect Close" same 1 back

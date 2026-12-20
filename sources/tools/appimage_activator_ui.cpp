@@ -990,6 +990,9 @@ public:
                              : s_progress_text)
                       : "(none)")
               << (b_progress_visible ? " shown" : " hidden") << " ===\n";
+        // Whether an Inspect report is on its way, so a test can read that the
+        // window stayed responsive while the tool worked.
+        o_out << "=== inspect: " << (b_inspect_running_ ? "running" : "idle") << " ===\n";
         // What assistive technology gets: a stable window title and explicit
         // accessible names/descriptions and associations for the controls.
         const char *s_window_title = gtk_window_get_title(GTK_WINDOW(p_window_));
@@ -2251,12 +2254,48 @@ private:
     }
 
     void activator_on_inspect() {
+        if (b_inspect_running_) {
+            // One Inspect at a time: a second click while the report is on its
+            // way would only append the same evidence twice.
+            return;
+        }
         const std::vector<std::string> o_arguments = {"explain", s_path_};
-        const std::string s_report = combined_output(run_tool(s_tool_, o_arguments));
-        activator_append_tab(tab_e::discovered,
-                   "\n" + activator_timestamp_now() + "  " + activator_command_line("appimage-integrate", o_arguments)
-                       + "\n\n" + s_report + "\n");
-        activator_show_tab(tab_e::discovered);
+        b_inspect_running_ = true;
+        std::string s_spawn_error;
+        if (!activator_spawn_tool_process(o_arguments, activator_on_inspect_finished,
+                                          p_inspect_process_, s_spawn_error)) {
+            b_inspect_running_ = false;
+            s_status_note_ = "The Inspect report could not be started: " + s_spawn_error;
+            activator_refresh_status();
+            activator_show_tab(tab_e::status);
+            return;
+        }
+    }
+
+    static void activator_on_inspect_finished(GObject *p_source, GAsyncResult *p_result,
+                                              gpointer p_data) {
+        activator_c *p_activator = static_cast<activator_c *>(p_data);
+        std::string s_out;
+        std::string s_err;
+        std::string s_finish_error;
+        p_activator->activator_finish_process(G_SUBPROCESS(p_source), p_result,
+                                              p_activator->p_inspect_process_, s_out, s_err,
+                                              s_finish_error);
+        p_activator->b_inspect_running_ = false;
+        process_result_o o_result;
+        o_result.out = s_out;
+        o_result.err = s_err;
+        if (!s_finish_error.empty()) {
+            o_result.err += (o_result.err.empty() ? "" : "\n") + s_finish_error;
+        }
+        const std::vector<std::string> o_arguments = {"explain", p_activator->s_path_};
+        const std::string s_report = combined_output(o_result);
+        p_activator->activator_append_tab(
+            tab_e::discovered,
+            "\n" + activator_timestamp_now() + "  "
+                + activator_command_line("appimage-integrate", o_arguments) + "\n\n" + s_report
+                + "\n");
+        p_activator->activator_show_tab(tab_e::discovered);
     }
 
     // One line of output has no carriage returns: curl's progress bar uses them.
@@ -2369,8 +2408,11 @@ private:
 
     // Start the tool in its own process group so a cancel can stop the whole
     // download, not just the tool process while a client still holds the pipes.
-    bool activator_spawn_update_process(const std::vector<std::string> &o_arguments,
-                                        GAsyncReadyCallback p_callback, std::string &s_error) {
+    // The process pointer goes to the caller's slot, so an update and an Inspect
+    // can be in flight at once without stepping on each other.
+    bool activator_spawn_tool_process(const std::vector<std::string> &o_arguments,
+                                      GAsyncReadyCallback p_callback, GSubprocess *&p_process_slot,
+                                      std::string &s_error) {
         std::vector<const gchar *> o_raw;
         o_raw.reserve(o_arguments.size() + 2);
         o_raw.push_back(s_tool_.c_str());
@@ -2397,15 +2439,15 @@ private:
         if (nullptr != p_error) {
             g_error_free(p_error);
         }
-        p_update_process_ = p_process;
+        p_process_slot = p_process;
         g_subprocess_communicate_utf8_async(p_process, nullptr, nullptr, p_callback, this);
         return true;
     }
 
-    // Finish one asynchronous tool process and release it.
+    // Finish one asynchronous tool process and release it, clearing its slot.
     void activator_finish_process(GSubprocess *p_process, GAsyncResult *p_result,
-                                  std::string &s_out, std::string &s_err,
-                                  std::string &s_finish_error) {
+                                  GSubprocess *&p_process_slot, std::string &s_out,
+                                  std::string &s_err, std::string &s_finish_error) {
         GError *p_error = nullptr;
         char *p_out_data = nullptr;
         char *p_err_data = nullptr;
@@ -2424,7 +2466,7 @@ private:
             g_error_free(p_error);
         }
         g_object_unref(p_process);
-        p_update_process_ = nullptr;
+        p_process_slot = nullptr;
     }
 
     void activator_finish_update_cancelled() {
@@ -2499,8 +2541,8 @@ private:
         activator_show_initial_buttons();
 
         std::string s_error;
-        if (!activator_spawn_update_process(o_update_arguments_, activator_on_update_finished,
-                                            s_error)) {
+        if (!activator_spawn_tool_process(o_update_arguments_, activator_on_update_finished,
+                                          p_update_process_, s_error)) {
             activator_log_action(activator_command_line("appimage-integrate", o_update_arguments_),
                                  "could not start: " + s_error);
             activator_finish_update_failure("The update could not be started: " + s_error);
@@ -2538,8 +2580,9 @@ private:
         activator_show_initial_buttons();
 
         std::string s_error;
-        if (!activator_spawn_update_process(o_update_check_arguments_,
-                                            activator_on_check_finished, s_error)) {
+        if (!activator_spawn_tool_process(o_update_check_arguments_,
+                                          activator_on_check_finished, p_update_process_,
+                                          s_error)) {
             activator_log_action(
                 activator_command_line("appimage-integrate", o_update_check_arguments_),
                 "could not start: " + s_error);
@@ -2577,7 +2620,8 @@ private:
         std::string s_out;
         std::string s_err;
         std::string s_finish_error;
-        activator_finish_process(p_process, p_result, s_out, s_err, s_finish_error);
+        activator_finish_process(p_process, p_result, p_update_process_, s_out, s_err,
+                                 s_finish_error);
         if (b_update_cancelled_) {
             activator_log_action(
                 activator_command_line("appimage-integrate", o_update_check_arguments_),
@@ -2653,7 +2697,8 @@ private:
         std::string s_out;
         std::string s_err;
         std::string s_finish_error;
-        activator_finish_process(p_process, p_result, s_out, s_err, s_finish_error);
+        activator_finish_process(p_process, p_result, p_update_process_, s_out, s_err,
+                                 s_finish_error);
         if (b_update_cancelled_) {
             activator_log_action(activator_command_line("appimage-integrate", o_update_arguments_),
                                  "cancelled by the user");
@@ -2732,9 +2777,10 @@ private:
     }
 
 public:
-    // Driven runs wait for an update, so the report they print is the finished state.
+    // Driven runs wait for an update or an Inspect report, so the report they
+    // print is the finished state.
     void activator_wait_for_update() {
-        while (b_update_running_) {
+        while (b_update_running_ || b_inspect_running_) {
             g_main_context_iteration(nullptr, TRUE);
         }
     }
@@ -2916,6 +2962,10 @@ private:
     GtkWidget *p_progress_bar_ = nullptr;
     guint u_progress_timer_ = 0;
     GSubprocess *p_update_process_ = nullptr;
+    // An Inspect report runs asynchronously like an update check, in its own
+    // process slot, so the window keeps answering while the tool works.
+    GSubprocess *p_inspect_process_ = nullptr;
+    bool b_inspect_running_ = false;
     std::vector<std::string> o_update_check_arguments_;
     std::vector<std::string> o_update_arguments_;
 };

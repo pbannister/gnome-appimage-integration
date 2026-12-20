@@ -283,6 +283,10 @@ The version shown is not compiled into the window: the panel runs `appimage-insp
 and shows what it says, because the window and the tool it drives are separate builds and the
 inspector's answer is the one a person can check by running the same command.
 
+Inspect runs asynchronously, like the update check and download: the window keeps answering
+while the report is generated, a second Inspect click while one is on its way is ignored, and
+the driven report says whether one is running.
+
 ## Window Placement
 
 A client cannot choose its own position under Wayland, and GNOME's `org.gnome.mutter center-new-windows` is off by default, so the handler opens where the compositor puts it.
