@@ -175,6 +175,10 @@ void test_plain_http_warning() {
     check(!s_warning.empty(), "a plain HTTP URL must carry a warning");
     check(s_warning.find("not encrypted") != std::string::npos,
           "the warning must say what plain HTTP costs");
+    check(!update_plain_http_warning("HTTP://example.org/App.zsync").empty(),
+          "an uppercase HTTP URL must carry a warning");
+    check(understand_update_information("zsync|HTTPS://example.org/App.zsync").usable,
+          "an uppercase HTTPS zsync URL must be usable");
     check(update_plain_http_warning("https://example.org/App.zsync").empty(),
           "an HTTPS URL must carry no warning");
     check(update_plain_http_warning("").empty(), "an empty URL must carry no warning");

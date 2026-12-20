@@ -348,6 +348,11 @@ case "$url" in
                 emit_json "HTTP/1.1 200 OK" 'ETag: W/"cache-1"' \
                     '{"tag_name":"v7.0.0","prerelease":false,"draft":false,"assets":[{"name":"Probe-7.0.0-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/Probe-7.0.0-x86_64.AppImage.zsync"},{"name":"Probe-7.0.0-x86_64.AppImage","size":123456,"browser_download_url":"https://example.invalid/Probe-7.0.0-x86_64.AppImage"}]}' ;;
         esac ;;
+    "https://example.invalid/downgrade.AppImage.zsync")
+        emit_json "HTTP/1.1 200 OK" '' \
+            'zsync: 0.6.2
+Filename: Probe-2.0.0-x86_64.AppImage
+URL: http://example.invalid/Probe-2.0.0-x86_64.AppImage' ;;
     *) printf 'fake curl: unexpected URL %s\n' "$url" >&2; exit 22 ;;
 esac
 FAKECURL
@@ -440,6 +445,15 @@ fi
 if grep -q 'plain HTTP' "$DIRECTORY_TEMP/pages.txt"; then
     fail_test "the GitHub check warned about plain HTTP for an https transport"
 fi
+
+echo "=== an HTTPS zsync redirecting its URL to plain HTTP warns ==="
+printf 'zsync|https://example.invalid/downgrade.AppImage.zsync' > "$DIRECTORY_TEMP/upd_info_downgrade"
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_downgrade" "$DIRECTORY_TEMP/Downgrade.AppImage"
+env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Downgrade.AppImage" \
+    > "$DIRECTORY_TEMP/downgrade.txt" 2>&1
+grep -q '^  warning: the transport is plain HTTP' "$DIRECTORY_TEMP/downgrade.txt" \
+    || fail_test "an HTTPS zsync with an http:// URL target did not warn: $(cat "$DIRECTORY_TEMP/downgrade.txt")"
 
 cat > "$DIRECTORY_TEMP/upd_info_rate" <<'VALUE'
 gh-releases-zsync|RateOwner|RateRepo|latest|Probe*x86_64*.AppImage.zsync

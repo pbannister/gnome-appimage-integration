@@ -2704,6 +2704,9 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
                                     : resolve_url_reference(o_update.request_url, s_target_url);
         o_result.zsync_url = o_update.request_url;
         o_result.warning = update_plain_http_warning(o_update.request_url);
+        if (o_result.warning.empty() && !o_result.download_url.empty()) {
+            o_result.warning = update_plain_http_warning(o_result.download_url);
+        }
 
         // Compare every identity field the control file actually supplied with the
         // installed file.

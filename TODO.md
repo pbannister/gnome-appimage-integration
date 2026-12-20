@@ -6,7 +6,7 @@
 * [x] remove shell quoting from `capture_command`: execute arguments directly with `fork`/`execvp` (stderr discarded) so paths, names, and notification text containing apostrophes never break or inject into `/bin/sh` (2026-12-20).
 * [x] keep GitHub bearer tokens out of curl's process arguments: pass `Authorization: Bearer` through a temporary `0600` config file (`-K`) in both `http_get` and `download_file`, and verify in `tests/97-update-check.sh` that the token does not appear in argv (2026-12-20).
 * [x] harden the GitHub API cache: validate and bound length-prefixed header/body sizes on read, separate headers from body size cleanly, write cache entries atomically via temp file and rename, and guard cache freshness checks against overflow and future timestamps (2026-12-20).
-* [ ] warn on plain HTTP `.zsync` `URL:` targets and match URL schemes case-insensitively in `appimage_update_information.cpp` and `update --check` (2026-12-20).
+* [x] warn on plain HTTP `.zsync` `URL:` targets and match URL schemes case-insensitively in `appimage_update_information.cpp` and `update --check` (2026-12-20).
 * [ ] show update-check warnings in the activator UI: read `warning` from `update --check --json` and display it in the Status tab without disabling Update (2026-12-20).
 * [ ] document the deliberate `make install` vs. `scripts/install.sh` handler difference in `README.md` and `scripts/program-install.sh`, and document the GitHub token lookup order (`GITHUB_TOKEN`, `GH_TOKEN`, `gh auth token`) in `README.md` (2026-12-20).
 

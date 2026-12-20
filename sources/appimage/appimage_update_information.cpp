@@ -1,5 +1,6 @@
 #include "appimage/appimage_update_information.h"
 
+#include <cctype>
 #include <cstddef>
 
 namespace gnome_appimage::appimage {
@@ -26,8 +27,22 @@ std::vector<std::string> split_fields(const std::string &s_text) {
     return o_fields;
 }
 
+bool starts_with_ignore_case(const std::string &s_text, const char *s_prefix) {
+    for (std::size_t i_index = 0; '\0' != s_prefix[i_index]; i_index++) {
+        if (i_index >= s_text.size()) {
+            return false;
+        }
+        if (std::tolower(static_cast<unsigned char>(s_text[i_index]))
+            != std::tolower(static_cast<unsigned char>(s_prefix[i_index]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool is_http_url(const std::string &s_url) {
-    return 0 == s_url.compare(0, 7, "http://") || 0 == s_url.compare(0, 8, "https://");
+    return starts_with_ignore_case(s_url, "http://")
+           || starts_with_ignore_case(s_url, "https://");
 }
 
 // The zsync file the transport names is the AppImage's own name plus ".zsync", so the
@@ -125,7 +140,7 @@ std::string update_transport_name(update_transport_e e_transport) {
 }
 
 std::string update_plain_http_warning(const std::string &s_url) {
-    if (0 == s_url.compare(0, 7, "http://")) {
+    if (starts_with_ignore_case(s_url, "http://")) {
         return "the transport is plain HTTP, so the check and the download are not encrypted";
     }
     return {};
