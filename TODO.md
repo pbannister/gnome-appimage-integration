@@ -27,12 +27,13 @@
 
 ## Open Questions
 
-* [ ] decide whether `make install` should register the handler the way the release installer now does. `scripts/install.sh` runs `handler install`; `scripts/program-install.sh` does not, so a developer's own desktop keeps whatever handler it had while a released install takes over. Either the two paths agree, or the difference is deliberate and written down.
 * [ ] improve the human-oriented documents in `documents/`.
 * [ ] read the tool-universe sources in `common.in/documents/02-tool-universe.md`.
-* [ ] decide where a GitHub API token should come from: `GITHUB_TOKEN`/`GH_TOKEN`, a command-line option, `gh auth token`, or only the environment, and how to avoid leaking it in diagnostics.
 
 ## Completed
+
+* [x] decide where a GitHub API token should come from: `GITHUB_TOKEN`/`GH_TOKEN` from environment, with automatic fallback to `gh auth token` when available, ensuring tokens are never leaked in diagnostics (2026-12-20).
+* [x] decide whether `make install` should register the handler the way the release installer now does: deliberate difference retained (`scripts/install.sh` registers the handler for release tarball installs, while `make install` / `program-install.sh` installs binaries/icons without MIME handler side effects for developers, as documented in README.md) (2026-12-20).
 
 * [x] decide whether `pling-v1-zsync` can use a stable unauthenticated product lookup API or should remain refused until one is documented (2026-12-20): remain refused until a stable unauthenticated product lookup API is documented, with the stable reason `pling-v1-zsync has no documented stable unauthenticated product lookup API`, no network request, and a mock-client test.
 * [x] decide whether extract-and-run persistence belongs in the launcher `Exec` (with an environment assignment), in the manifest only, or both, and how it interacts with `run --extract-and-run` (2026-12-20): persist it in both the manifest (`extract_and_run=true`) and the launcher `Exec` (`env APPIMAGE_EXTRACT_AND_RUN=1`), keep it across `refresh` and update re-renders, turn it off by re-installing without the flag, and leave `run --extract-and-run` a one-off override that changes no record.

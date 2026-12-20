@@ -1611,13 +1611,28 @@ bool http_status_ok(const http_response_o &o_response) {
     return 200 <= o_response.i_status && 300 > o_response.i_status;
 }
 
-// The token the person supplied for GitHub, from the environment only: it never
-// appears in a report, and an empty value is the same as not setting one.
+// The token the person supplied for GitHub, from the environment or `gh auth token`:
+// it never appears in a report, and an empty value is the same as not setting one.
 std::string github_token() {
     for (const char *s_name : {"GITHUB_TOKEN", "GH_TOKEN"}) {
         const char *s_value = std::getenv(s_name);
         if (nullptr != s_value && '\0' != s_value[0]) {
             return s_value;
+        }
+    }
+    FILE *p_pipe = popen("gh auth token 2>/dev/null", "r");
+    if (nullptr != p_pipe) {
+        char a_buffer[256];
+        std::string s_token;
+        while (fgets(a_buffer, sizeof(a_buffer), p_pipe) != nullptr) {
+            s_token += a_buffer;
+        }
+        pclose(p_pipe);
+        while (!s_token.empty() && (s_token.back() == '\n' || s_token.back() == '\r' || s_token.back() == ' ' || s_token.back() == '\t')) {
+            s_token.pop_back();
+        }
+        if (!s_token.empty()) {
+            return s_token;
         }
     }
     return {};
