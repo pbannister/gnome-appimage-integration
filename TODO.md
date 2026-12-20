@@ -2,6 +2,13 @@
 
 ## Pending
 
+* [ ] improve the activator UI: show the tool's `warnings` — the AppDir conformance findings and the other advisories `explain --json` carries — in the Status tab, and report them from the driven run so a test can assert them.
+* [ ] improve the activator UI: show what an update check decided — the installed and latest version side by side, and the release notes when the transport supplies them — instead of discarding `latest_version` and leaking the raw relation token into the status.
+* [ ] improve the activator UI: keyboard access and focus — Escape and Ctrl+Q take the guarded close path, keyboard focus follows the suggested action when the buttons are rebuilt, the Name field takes focus with the conflict prompt, and a driven run can press Escape.
+* [ ] fix update selection: for `latest-pre` and `latest-all`, skip a release that lacks the assets the update information names and take the next release that has them, instead of stopping at the first release that fits the prerelease condition and failing on its missing assets.
+* [ ] report GitHub release notes: read the release `body` in `update --check`, print a truncated copy in the text report, and carry the full text as `latest_release_notes` in `--json`.
+* [ ] normalize a leading `v`/`V` in `compare_versions` so `v2.4.2` and `2.4.2` compare equal without waiting for each caller to strip it, and update the test that asserts the old ordering.
+* [ ] report `.DirIcon` image conformance: a finding when it is not a PNG, and when it is one but not the 256x256 the AppDir specification suggests, reading the PNG header the integrator already parses.
 * [x] fix version extraction and comparison: read dotted versions from file names with leading `v`/`V` (for example OrcaSlicer `...V2.4.2_62a8fff...`), pick the highest AppStream release rather than the first, ignore SemVer build metadata, and order prereleases before the release they precede (2026-12-20).
 * [x] persist the installed application version, its source, and release provenance (update information and integration timestamp) in manifests, and report them from `list` and audit (2026-12-20).
 * [x] improve update checks: compare plain zsync identity fields (`Filename`, `Length`, `SHA-1`, `MTime`), extract a version from an offered file name when the transport names none, URL-encode GitHub repository/tag fields, paginate release lists, skip drafts, support a GitHub token from the environment, and report rate limits and API errors clearly (2026-12-20).
