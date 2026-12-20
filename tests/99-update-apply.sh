@@ -82,6 +82,10 @@ make_payload "$DIRECTORY_TEMP/fallback" 1.0.0 Fallback "Fallback App" fallback-o
 make_payload "$DIRECTORY_TEMP/fallback-new" 2.0.0 Fallback "Fallback App" fallback-new-and-longer
 make_payload "$DIRECTORY_TEMP/alias" 1.0.0 Alias "Alias App" alias-old
 make_payload "$DIRECTORY_TEMP/alias-new" 2.0.0 Alias "Alias App" alias-new-and-longer
+make_payload "$DIRECTORY_TEMP/digest" 1.0.0 Digest "Digest App" digest-old
+make_payload "$DIRECTORY_TEMP/digest-new" 2.0.0 Digest "Digest App" digest-new-and-longer
+make_payload "$DIRECTORY_TEMP/baddigest" 1.0.0 BadDigest "Bad Digest App" baddigest-old
+make_payload "$DIRECTORY_TEMP/baddigest-new" 2.0.0 BadDigest "Bad Digest App" baddigest-new-and-longer
 
 DIRECTORY_WWW="$DIRECTORY_TEMP/www"
 mkdir -p "$DIRECTORY_WWW"
@@ -199,6 +203,24 @@ zsync: 0.6.2
 Filename: Alias-2.0.0-x86_64.AppImage
 URL: Alias-2.0.0-x86_64.AppImage
 ZSYNC
+
+# GitHub-release updates whose asset metadata carries a published sha256 digest.
+write_github_upd() { # <owner-repo> <zsync-pattern> <output>
+    printf 'gh-releases-zsync|FakeOwner|%s|latest|%s' "$1" "$2" > "$DIRECTORY_TEMP/upd_value"
+    objcopy --add-section ".upd_info=$DIRECTORY_TEMP/upd_value" "$FILE_ELF" \
+        "$DIRECTORY_TEMP/elf-github"
+    build_synthetic_appimage "$DIRECTORY_TEMP/elf-github" "$3" "$4" gzip
+}
+write_github_upd FakeRepo 'Digest*x86_64*.AppImage.zsync' \
+    "$DIRECTORY_TEMP/digest" "$DIRECTORY_TEMP/Digest.AppImage"
+build_appimage_with_upd "$DIRECTORY_TEMP/digest-new" \
+    "$DIRECTORY_TEMP/Digest-offered.AppImage" \
+    "https://example.invalid/other.zsync"
+write_github_upd FakeRepo2 'BadDigest*x86_64*.AppImage.zsync' \
+    "$DIRECTORY_TEMP/baddigest" "$DIRECTORY_TEMP/BadDigest.AppImage"
+build_appimage_with_upd "$DIRECTORY_TEMP/baddigest-new" \
+    "$DIRECTORY_TEMP/BadDigest-offered.AppImage" \
+    "https://example.invalid/other.zsync"
 
 DIRECTORY_HOME="$DIRECTORY_TEMP/home"
 DIRECTORY_APPLICATIONS="$DIRECTORY_HOME/.local/share/applications"
@@ -485,6 +507,91 @@ if [ "$(version_of "$FILE_ALIAS_NEW")" != "2.0.0" ]; then
 fi
 grep -q "downloaded from $BASE_URL/Alias-2.0.0-x86_64.AppImage" "$DIRECTORY_TEMP/alias.txt" \
     || fail_test "the update did not resolve the URL header against the .zsync URL: $(cat "$DIRECTORY_TEMP/alias.txt")"
+
+echo "=== a GitHub release asset digest verifies the download ==="
+DIRECTORY_FAKE_CURL="$DIRECTORY_TEMP/fakecurl"
+mkdir -p "$DIRECTORY_FAKE_CURL"
+HASH_DIGEST_OFFERED=$(hash_of "$DIRECTORY_TEMP/Digest-offered.AppImage")
+SIZE_DIGEST=$(wc -c < "$DIRECTORY_TEMP/Digest-offered.AppImage" | tr -d ' ')
+SIZE_BAD=$(wc -c < "$DIRECTORY_TEMP/BadDigest-offered.AppImage" | tr -d ' ')
+cat > "$DIRECTORY_FAKE_CURL/release.json" <<JSON
+{"tag_name":"v2.0.0","prerelease":false,"assets":[
+ {"name":"Digest-2.0.0-x86_64.AppImage","size":$SIZE_DIGEST,"browser_download_url":"https://example.invalid/Digest-2.0.0-x86_64.AppImage","digest":"sha256:$HASH_DIGEST_OFFERED"},
+ {"name":"Digest-2.0.0-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/Digest-2.0.0-x86_64.AppImage.zsync"}
+]}
+JSON
+cat > "$DIRECTORY_FAKE_CURL/release-bad.json" <<JSON
+{"tag_name":"v2.0.0","prerelease":false,"assets":[
+ {"name":"BadDigest-2.0.0-x86_64.AppImage","size":$SIZE_BAD,"browser_download_url":"https://example.invalid/BadDigest-2.0.0-x86_64.AppImage","digest":"sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+ {"name":"BadDigest-2.0.0-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/BadDigest-2.0.0-x86_64.AppImage.zsync"}
+]}
+JSON
+cat > "$DIRECTORY_FAKE_CURL/curl" <<'FAKECURL'
+#!/bin/sh
+url=
+output=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -o) output=$2; shift ;;
+        http://*|https://*) url=$1 ;;
+    esac
+    shift
+done
+case "$url" in
+    */repos/FakeOwner/FakeRepo/releases/latest) cat "$FAKE_CURL_DATA/release.json" ;;
+    */repos/FakeOwner/FakeRepo2/releases/latest) cat "$FAKE_CURL_DATA/release-bad.json" ;;
+    https://example.invalid/Digest-2.0.0-x86_64.AppImage) cp "$FAKE_CURL_DATA/Digest-offered.AppImage" "$output" ;;
+    https://example.invalid/BadDigest-2.0.0-x86_64.AppImage) cp "$FAKE_CURL_DATA/BadDigest-offered.AppImage" "$output" ;;
+    *) echo "fake curl: unexpected URL $url" >&2; exit 22 ;;
+esac
+FAKECURL
+chmod 755 "$DIRECTORY_FAKE_CURL/curl"
+cp "$DIRECTORY_TEMP/Digest-offered.AppImage" "$DIRECTORY_FAKE_CURL/Digest-offered.AppImage"
+cp "$DIRECTORY_TEMP/BadDigest-offered.AppImage" "$DIRECTORY_FAKE_CURL/BadDigest-offered.AppImage"
+
+run_with_fake_curl() {
+    env -u DESKTOPINTEGRATION HOME="$DIRECTORY_HOME" \
+        PATH="$DIRECTORY_STUB:$DIRECTORY_FAKE_CURL:$PATH" \
+        ZSYNC_STUB_LOG="$DIRECTORY_TEMP/zsync-args.txt" \
+        FAKE_CURL_DATA="$DIRECTORY_FAKE_CURL" \
+        XDG_DATA_HOME="$DIRECTORY_HOME/.local/share" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_HOME/.config" \
+        XDG_CONFIG_DIRS="$DIRECTORY_TEMP/etc" \
+        "$@"
+}
+
+FILE_DIGEST="$DIRECTORY_HOME/Applications/Digest.AppImage"
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes \
+    "$DIRECTORY_TEMP/Digest.AppImage" > /dev/null 2>&1
+run_with_fake_curl env ZSYNC_STUB_FAIL=1 \
+    "$DIRECTORY_BUILD/appimage-integrate" update --force --yes "$FILE_DIGEST" \
+    > "$DIRECTORY_TEMP/digest.txt" 2>&1
+FILE_DIGEST_NEW="$DIRECTORY_HOME/Applications/Digest-2.0.0-x86_64.AppImage"
+if [ ! -f "$FILE_DIGEST_NEW" ]; then
+    fail_test "the GitHub digest update was not installed: $(cat "$DIRECTORY_TEMP/digest.txt")"
+fi
+grep -qF "digest matches the published $HASH_DIGEST_OFFERED" "$DIRECTORY_TEMP/digest.txt" \
+    || fail_test "the GitHub asset digest was not verified: $(cat "$DIRECTORY_TEMP/digest.txt")"
+if grep -q 'no published digest' "$DIRECTORY_TEMP/digest.txt"; then
+    fail_test "the update claimed nothing was published to verify against"
+fi
+
+echo "=== a GitHub release asset whose digest does not match is refused ==="
+FILE_BAD_DIGEST="$DIRECTORY_HOME/Applications/BadDigest.AppImage"
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes \
+    "$DIRECTORY_TEMP/BadDigest.AppImage" > /dev/null 2>&1
+HASH_BAD_BEFORE=$(hash_of "$FILE_BAD_DIGEST")
+if run_with_fake_curl env ZSYNC_STUB_FAIL=1 \
+        "$DIRECTORY_BUILD/appimage-integrate" update --force --yes "$FILE_BAD_DIGEST" \
+        > "$DIRECTORY_TEMP/baddigest.txt" 2>&1; then
+    fail_test "a download that does not match the release digest was accepted"
+fi
+grep -q 'not the published one' "$DIRECTORY_TEMP/baddigest.txt" \
+    || fail_test "the mismatch does not say the file is not the published one: $(cat "$DIRECTORY_TEMP/baddigest.txt")"
+if [ "$(hash_of "$FILE_BAD_DIGEST")" != "$HASH_BAD_BEFORE" ]; then
+    fail_test "the refused digest update replaced the working file"
+fi
 
 echo "=== update --json reports the installed path ==="
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --json "$FILE_NEW" \

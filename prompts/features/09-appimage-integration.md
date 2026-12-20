@@ -52,6 +52,7 @@ make every step printable, plannable, and reversible.
 - `APPIMAGE-INTEGRATION-R043` — The plan must report whether the AppImage can run here, and `run` must refuse a known-incompatible machine or byte order without executing the file, naming both machines.
 - `APPIMAGE-INTEGRATION-R044` — When an update downloads and a zsync client is installed (`zsync` or `zsync2`), it must fetch the file as a delta through that client into the temporary file using the installed file as the seed; when the client is absent or fails, it must fall back to the full download and say so, and the result is verified the same way.
 - `APPIMAGE-INTEGRATION-R045` — For the plain `zsync` transport, the download URL must be the `.zsync` control file's `URL:` header resolved against the `.zsync` URL, falling back to the `.zsync` URL without its `.zsync` suffix when the header is absent.
+- `APPIMAGE-INTEGRATION-R046` — For a GitHub release, the published digest must be the chosen asset's `digest` field when the API supplies one, or else the sha256 sidecar beside the asset named in any letter case.
 
 ## Behavior
 

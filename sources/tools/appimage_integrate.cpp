@@ -1451,6 +1451,8 @@ struct update_asset_o {
     std::string name;
     long long i_size = 0;
     std::string url;
+    // The asset's sha256 digest as the API reports it (the "digest" field), hex only.
+    std::string digest;
 };
 
 // One release of a GitHub repository.
@@ -1480,6 +1482,8 @@ struct update_check_o {
     // the release publishes one.
     std::string download_url;
     std::string digest_url;
+    // The published digest for the offered file, when the API supplies it directly.
+    std::string published_digest;
     // Empty when the check was made; otherwise why it could not be.
     std::string problem;
     // Set when this run replaced the file, for the report and the notification.
@@ -1605,6 +1609,26 @@ bool release_from_object(const gnome_appimage::json::value_c &o_object,
         const gnome_appimage::json::value_c *p_url = o_asset.value_member("browser_download_url");
         if (nullptr != p_url && p_url->value_is_string()) {
             o_found.url = p_url->value_as_string();
+        }
+        const gnome_appimage::json::value_c *p_digest = o_asset.value_member("digest");
+        if (nullptr != p_digest && p_digest->value_is_string()) {
+            std::string s_digest = p_digest->value_as_string();
+            if (0 == s_digest.compare(0, 7, "sha256:")) {
+                s_digest = s_digest.substr(7);
+            }
+            if (64 == s_digest.size()) {
+                bool b_hex = true;
+                for (char &c_digit : s_digest) {
+                    if (!std::isxdigit(static_cast<unsigned char>(c_digit))) {
+                        b_hex = false;
+                        break;
+                    }
+                    c_digit = static_cast<char>(std::tolower(static_cast<unsigned char>(c_digit)));
+                }
+                if (b_hex) {
+                    o_found.digest = s_digest;
+                }
+            }
         }
         o_release.o_assets.push_back(std::move(o_found));
     }
@@ -1756,11 +1780,19 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
         o_result.asset_name = p_image->name;
         o_result.i_asset_size = p_image->i_size;
         o_result.download_url = p_image->url;
-        // A release usually publishes the digest beside the file, named after it.
+        o_result.published_digest = p_image->digest;
+        // A release usually publishes a sha256 sidecar beside the file, named after it
+        // in either case.
         for (const update_asset_o &o_asset : o_release.o_assets) {
-            if (o_asset.name != p_image->name
-                && 0 == o_asset.name.find(p_image->name)
-                && std::string::npos != o_asset.name.find("SHA256")) {
+            if (o_asset.name == p_image->name
+                || 0 != o_asset.name.find(p_image->name)) {
+                continue;
+            }
+            std::string s_suffix = o_asset.name.substr(p_image->name.size());
+            for (char &c_digit : s_suffix) {
+                c_digit = static_cast<char>(std::tolower(static_cast<unsigned char>(c_digit)));
+            }
+            if (std::string::npos != s_suffix.find("sha256")) {
                 o_result.digest_url = o_asset.url;
                 break;
             }
@@ -1994,11 +2026,11 @@ std::string first_hex_digest(const std::string &s_text) {
 // file.  appimageupdatetool rewrites the installed file in place and cannot fill
 // that temporary file, so it is not used.
 std::string find_zsync_client() {
-    if (command_exists("zsync")) {
-        return "zsync";
-    }
     if (command_exists("zsync2")) {
         return "zsync2";
+    }
+    if (command_exists("zsync")) {
+        return "zsync";
     }
     return {};
 }
@@ -2063,6 +2095,7 @@ struct update_verification_o {
 // mismatch refuses the update, and a file with nothing to check is reported as
 // unverified rather than as verified.
 bool verify_download(const std::string &s_path, const std::string &s_digest_url,
+                     const std::string &s_published_digest,
                      update_verification_o &o_result, std::string &s_error) {
     using gnome_appimage::appimage::appimage_detection_e;
     using gnome_appimage::appimage::appimage_info_o;
@@ -2075,7 +2108,16 @@ bool verify_download(const std::string &s_path, const std::string &s_digest_url,
     if (!sha256_of_file(s_path, o_result.digest, s_error)) {
         return false;
     }
-    if (!s_digest_url.empty()) {
+    if (!s_published_digest.empty()) {
+        o_result.b_digest_published = true;
+        o_result.digest_against = s_published_digest;
+        if (s_published_digest != o_result.digest) {
+            o_result.problem = "the downloaded file is not the published one: expected "
+                               + s_published_digest + " but it is " + o_result.digest;
+            o_result.b_refused = true;
+            return true;
+        }
+    } else if (!s_digest_url.empty()) {
         std::string s_body;
         std::string s_fetch_error;
         if (http_get(s_digest_url, {}, false, s_body, s_fetch_error)) {
@@ -2199,7 +2241,8 @@ bool apply_update(const appimage_integrator_c &o_integrator,
     update_verification_o o_verification;
     std::string s_fetch_note;
     if (b_local_copy) {
-        if (!verify_download(s_destination, o_check.digest_url, o_verification, s_error)) {
+        if (!verify_download(s_destination, o_check.digest_url, o_check.published_digest,
+                             o_verification, s_error)) {
             return false;
         }
         if (o_verification.b_refused) {
@@ -2239,7 +2282,8 @@ bool apply_update(const appimage_integrator_c &o_integrator,
                 return false;
             }
         }
-        if (!verify_download(s_part, o_check.digest_url, o_verification, s_error)) {
+        if (!verify_download(s_part, o_check.digest_url, o_check.published_digest,
+                             o_verification, s_error)) {
             fs::remove(s_part, o_error);
             return false;
         }
