@@ -979,6 +979,16 @@ public:
         for (const std::string &s_sentence : o_optouts) {
             o_out << "  opt-out: " << s_sentence << "\n";
         }
+        // The tool's own advisories, so a test can read that the window shows them
+        // and what they say.  They are warnings, never gates.
+        const std::vector<std::string> o_tool_warnings = activator_tool_warnings();
+        o_out << "=== tool warnings: "
+              << (o_tool_warnings.empty() ? std::string("(none)")
+                                          : std::to_string(o_tool_warnings.size()))
+              << " ===\n";
+        for (const std::string &s_warning : o_tool_warnings) {
+            o_out << "  warning: " << s_warning << "\n";
+        }
         // The Name field, so a test can read what an action prefilled.
         o_out << "=== name field: "
               << (gtk_widget_get_visible(p_name_box_)
@@ -1086,6 +1096,18 @@ private:
 
     std::vector<value_c> activator_conflicts() const {
         return o_data_.value_array_or_empty("conflicts");
+    }
+
+    // The advisories the tool reported about this file: the AppDir conformance
+    // findings and the like.  They are warnings, so they never gate a button.
+    std::vector<std::string> activator_tool_warnings() const {
+        std::vector<std::string> o_warnings;
+        for (const value_c &o_warning : o_data_.value_array_or_empty("warnings")) {
+            if (o_warning.value_is_string()) {
+                o_warnings.push_back(o_warning.value_as_string());
+            }
+        }
+        return o_warnings;
     }
 
     bool activator_is_missing() const {
@@ -1786,6 +1808,15 @@ private:
         const std::string s_error = o_data_.value_string_or("error");
         if (!s_error.empty()) {
             o_text << "\n" << s_error << '\n';
+        }
+        // The tool's advisories about this file, in its own words: the conformance
+        // findings and the like.  They warn; they never gate a button.
+        const std::vector<std::string> o_tool_warnings = activator_tool_warnings();
+        if (!o_tool_warnings.empty()) {
+            o_text << "\nWarnings from the tool:\n";
+            for (const std::string &s_warning : o_tool_warnings) {
+                o_text << "  " << s_warning << '\n';
+            }
         }
         if (!o_conflicts.empty()) {
             if (b_prompt_active_) {

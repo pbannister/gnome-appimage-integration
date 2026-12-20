@@ -273,7 +273,7 @@ gone is reported by `audit`, and `install --sandbox none` turns it off again.
 
 ## The Window
 
-The Activator shows four panels: **Status** (what the file is and what the tool decided),
+The Activator shows four panels: **Status** (what the file is, what the tool decided, and any warnings the tool reported about it),
 **Discovered** (the evidence it decided from), **Actions** (what has been done), and **About**
 (the program's name, the project it belongs to, what `appimage-inspect --version` reports, and a
 link to the repository).  A driven run reports the tab list, so a test can assert a panel exists rather than

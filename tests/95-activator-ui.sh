@@ -201,6 +201,24 @@ cat > "$FILE_STUB" <<'STUB'
 # Stand-in for appimage-integrate: record the call, and answer explain --json.
 printf '%s|' "$@" >> "$STUB_RECORD"
 printf '\n' >> "$STUB_RECORD"
+emit_warnings() {
+    # STUB_WARNINGS holds pipe-separated advisory sentences; the default is none.
+    printf ',"warnings":['
+    if [ -n "${STUB_WARNINGS:-}" ]; then
+        FIRST_WARNING=1
+        OLD_IFS="$IFS"
+        IFS='|'
+        for WARNING in $STUB_WARNINGS; do
+            if [ "$FIRST_WARNING" != "1" ]; then
+                printf ','
+            fi
+            printf '"%s"' "$WARNING"
+            FIRST_WARNING=0
+        done
+        IFS="$OLD_IFS"
+    fi
+    printf ']'
+}
 if [ "$1" = "explain" ] && [ "$2" != "--json" ]; then
     # The human report Inspect appends to the Discovered tab, carrying the two lines
     # the window emphasises.
@@ -214,10 +232,11 @@ if [ "$1" = "update" ] && [ "$2" = "--check" ]; then
     if [ -n "${STUB_CHECK_DELAY:-}" ]; then
         sleep "$STUB_CHECK_DELAY"
     fi
-    printf '{"checks":[{"appimage":"%s","relation":"%s","update_available":%s,"download_url":"%s","latest_version":"%s","appimage_asset":"%s","problem":"%s"}]}\n' \
+    printf '{"checks":[{"appimage":"%s","relation":"%s","update_available":%s,"download_url":"%s","latest_version":"%s","installed_version":"%s","latest_release_notes":"%s","appimage_asset":"%s","problem":"%s"}]}\n' \
         "$STUB_TARGET" "${STUB_UPDATE_RELATION:-newer}" "${STUB_UPDATE_AVAILABLE:-true}" \
         "${STUB_UPDATE_URL:-https://example.invalid/Probe-2.0.0.AppImage}" \
-        "${STUB_UPDATE_LATEST:-2.0.0}" "${STUB_UPDATE_ASSET:-Probe-2.0.0.AppImage}" \
+        "${STUB_UPDATE_LATEST:-2.0.0}" "${STUB_UPDATE_INSTALLED_VERSION:-1.0.0}" \
+        "${STUB_UPDATE_NOTES:-}" "${STUB_UPDATE_ASSET:-Probe-2.0.0.AppImage}" \
         "${STUB_UPDATE_PROBLEM:-}"
     exit 0
 fi
@@ -268,8 +287,9 @@ if [ "$1" = "explain" ]; then
     else
         printf ',"desktop_integration_optout":[]'
     fi
-    printf ',"can_run":%s,"run_problem":"%s","warnings":[],"firejail_available":%s,"sandbox":"none"}\n' \
-        "${STUB_CAN_RUN:-true}" "${STUB_RUN_PROBLEM:-}" "${STUB_FIREJAIL:-false}"
+    printf ',"can_run":%s,"run_problem":"%s"' "${STUB_CAN_RUN:-true}" "${STUB_RUN_PROBLEM:-}"
+    emit_warnings
+    printf ',"firejail_available":%s,"sandbox":"none"}\n' "${STUB_FIREJAIL:-false}"
     exit 0
 fi
 exit 0
@@ -303,6 +323,9 @@ run_driven() {
         STUB_UPDATE_USABLE="${STUB_UPDATE_USABLE:-false}" \
         STUB_UPDATE_DESCRIPTION="${STUB_UPDATE_DESCRIPTION:-}" \
         STUB_UPDATE_PROBLEM="${STUB_UPDATE_PROBLEM:-}" \
+        STUB_UPDATE_INSTALLED_VERSION="${STUB_UPDATE_INSTALLED_VERSION:-}" \
+        STUB_UPDATE_NOTES="${STUB_UPDATE_NOTES:-}" \
+        STUB_WARNINGS="${STUB_WARNINGS:-}" \
         STUB_OPTOUT="${STUB_OPTOUT:-}" \
         STUB_OPTOUT_CONDITION="${STUB_OPTOUT_CONDITION:-}" \
         STUB_OPTOUT_CONSEQUENCE="${STUB_OPTOUT_CONSEQUENCE:-}" \
@@ -676,6 +699,25 @@ grep -q 'This AppImage cannot be updated: no usable update transport' \
     || fail_test "a failed update check was not reported: $(cat "$DIRECTORY_TEMP/update-check-failed.txt")"
 grep -q '^=== buttons:.* Retry ' "$DIRECTORY_TEMP/update-check-failed.txt" \
     || fail_test "a failed update check does not offer Retry: $(grep -m1 '=== buttons' "$DIRECTORY_TEMP/update-check-failed.txt")"
+
+echo "=== the window shows the tool's warnings, and the driven run reports them ==="
+grep -q '^=== tool warnings: (none) ===$' "$DIRECTORY_TEMP/driven.txt" \
+    || fail_test "a run with no warnings did not report none: $(grep '=== tool warnings' "$DIRECTORY_TEMP/driven.txt")"
+STUB_WARNINGS='AppDir conformance: /AppRun is missing|the launchable names a launcher this tool did not write' \
+    run_driven --activate inspect > "$DIRECTORY_TEMP/tool-warnings.txt" 2>&1
+grep -q '^=== tool warnings: 2 ===$' "$DIRECTORY_TEMP/tool-warnings.txt" \
+    || fail_test "the driven run did not report the tool warnings: $(grep '=== tool warnings' "$DIRECTORY_TEMP/tool-warnings.txt")"
+grep -q '^  warning: AppDir conformance: /AppRun is missing$' "$DIRECTORY_TEMP/tool-warnings.txt" \
+    || fail_test "the first tool warning was not reported"
+grep -q '^  warning: the launchable names a launcher this tool did not write$' \
+    "$DIRECTORY_TEMP/tool-warnings.txt" \
+    || fail_test "the second tool warning was not reported"
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/tool-warnings.txt" \
+    | grep -q 'Warnings from the tool:' \
+    || fail_test "the Status tab does not show the tool warnings"
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/tool-warnings.txt" \
+    | grep -q 'AppDir conformance: /AppRun is missing' \
+    || fail_test "the Status tab does not carry the conformance warning"
 
 # 2. The same version, a different file: integrate it.
 expect_row "same version, different file" " Integrate* Run once Inspect Close" same 1 back
