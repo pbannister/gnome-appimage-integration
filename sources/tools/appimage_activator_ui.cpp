@@ -1897,6 +1897,13 @@ private:
             s_latest_version = o_check.value_string_or("appimage_asset");
             return s_url;
         }
+        // The release names a version, but the installed file carries none to compare
+        // it with.  Taking the offered release is what --force is for; the owner asked
+        // for it by clicking Update.
+        if ("unknown" == o_check.value_string_or("relation") && !s_url.empty()) {
+            b_needs_force = true;
+            return s_url;
+        }
         s_note = "There is nothing to update: " + o_check.value_string_or("relation", "up to date");
         return {};
     }
@@ -1967,8 +1974,12 @@ private:
         b_update_running_ = true;
         b_update_finished_ = false;
         b_update_disabled_ = false;
+        std::string s_force_reason = " (the transport names no version)";
+        if ("unknown" == s_relation) {
+            s_force_reason = " (the installed version is unknown)";
+        }
         s_status_note_ = "Downloading " + s_latest_version
-                         + (b_needs_force ? " (the transport names no version)" : "")
+                         + (b_needs_force ? s_force_reason : "")
                          + ".\nThe window stays open; the download can take a while.";
         activator_refresh_status();
         activator_show_tab(tab_e::status);

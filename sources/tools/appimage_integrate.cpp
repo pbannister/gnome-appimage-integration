@@ -2419,6 +2419,7 @@ int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_no
     const std::vector<installed_appimage_o> o_records = o_integrator.appimage_integrator_list_installed();
     std::vector<std::size_t> o_todo;
     bool b_failed = false;
+    bool b_suggested_force = false;
     for (std::size_t i_index = 0; i_index < o_checks.size(); i_index++) {
         const update_check_o &o_check = o_checks[i_index];
         if (!o_check.problem.empty()) {
@@ -2441,6 +2442,7 @@ int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_no
                 std::cout << "skipped: " << o_check.appimage << " is "
                           << update_check_sentence(o_check) << '\n';
             } else {
+                b_suggested_force = true;
                 std::cout << "skipped: " << o_check.appimage << ": "
                           << update_check_sentence(o_check)
                           << "; pass --force to take what the transport offers\n";
@@ -2452,7 +2454,11 @@ int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_no
         if (b_json) {
             std::cout << "{\"updates\":[],\"written\":0}\n";
         } else if (0 < o_checks.size()) {
-            std::cout << "nothing to update\n";
+            if (b_suggested_force) {
+                std::cout << "nothing to update without --force\n";
+            } else {
+                std::cout << "nothing to update\n";
+            }
         }
         if (b_notify) {
             notify_update_checks(o_checks);

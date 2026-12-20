@@ -254,6 +254,8 @@ run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update "$FILE_MANAGED" \
     > "$DIRECTORY_TEMP/noforce.txt" 2>&1
 grep -q 'pass --force' "$DIRECTORY_TEMP/noforce.txt" \
     || fail_test "the update did not ask for --force when the transport names no version"
+grep -q 'nothing to update without --force' "$DIRECTORY_TEMP/noforce.txt" \
+    || fail_test "the update said nothing was offered although it asked for --force: $(cat "$DIRECTORY_TEMP/noforce.txt")"
 if [ "$(hash_of "$FILE_MANAGED")" != "$HASH_BEFORE" ]; then
     fail_test "the update replaced the file although it was not asked to"
 fi

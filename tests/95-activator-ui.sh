@@ -517,6 +517,25 @@ grep -q 'Probe-2.0.0-x86_64.AppImage' "$DIRECTORY_TEMP/update-run.txt" \
 grep -Fxq '=== disabled ===' "$DIRECTORY_TEMP/update-run.txt" \
     || fail_test "the Update button stayed disabled after an update"
 
+echo "=== an unknown installed version still offers the release, taken with --force ==="
+: > "$FILE_RECORD"
+STUB_UPDATE_USABLE=true \
+    STUB_UPDATE_INFORMATION="gh-releases-zsync|pbek|QOwnNotes|latest|QOwnNotes-x86_64.AppImage.zsync" \
+    STUB_UPDATE_RELATION="unknown" \
+    STUB_UPDATE_AVAILABLE=false \
+    STUB_UPDATE_LATEST="26.12.10" \
+    STUB_UPDATE_ASSET="QOwnNotes-x86_64.AppImage" \
+    STUB_UPDATE_URL="https://example.invalid/QOwnNotes-x86_64.AppImage" \
+    STUB_UPDATE_INSTALLED="$DIRECTORY_TEMP/QOwnNotes-x86_64.AppImage" \
+    run_driven --activate update > "$DIRECTORY_TEMP/update-unknown.txt" 2>&1
+grep -Fq 'update|--yes|--json|--force|' "$FILE_RECORD" \
+    || fail_test "the window did not offer the release when the installed version is unknown"
+grep -q 'Updated to' "$DIRECTORY_TEMP/update-unknown.txt" \
+    || fail_test "the window did not report the update for an unknown installed version: $(sed -n '/=== Status ===/,/=== Discovered ===/p' "$DIRECTORY_TEMP/update-unknown.txt" | head -6)"
+if grep -q 'nothing to update' "$DIRECTORY_TEMP/update-unknown.txt"; then
+    fail_test "the window said there was nothing to update for an unknown installed version"
+fi
+
 echo "=== a new version is taken without --force ==="
 : > "$FILE_RECORD"
 STUB_UPDATE_USABLE=true STUB_UPDATE_INFORMATION="zsync|https://example.invalid/x.zsync" \
