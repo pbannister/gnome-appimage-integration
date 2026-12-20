@@ -20,6 +20,12 @@ struct appdir_conformance_finding_o {
 // Render a finding as one sentence without a trailing newline.
 std::string appdir_conformance_finding_sentence(const appdir_conformance_finding_o &o_finding);
 
+// Read the pixel dimensions out of a PNG header: the eight-byte signature and
+// an IHDR chunk.  Returns false when the data is not a PNG or carries no
+// readable dimensions.  The integrator uses it to place an installed icon in
+// its hicolor size directory, and the conformance check to read /.DirIcon.
+bool read_png_size(const std::string &s_data, int &o_width, int &o_height);
+
 // Check the AppDir top-level items of an open payload reader.  Returns false
 // only when the payload root itself cannot be listed; missing or malformed
 // items are recorded in o_findings and still return true.

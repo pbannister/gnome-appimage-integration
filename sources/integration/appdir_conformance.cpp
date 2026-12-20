@@ -5,6 +5,8 @@
 #include "desktop/desktop_entry_reader.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <cstring>
 #include <sys/stat.h>
 
 namespace gnome_appimage::integration {
@@ -151,16 +153,53 @@ void check_diricon(appimage::payload_reader_c &o_reader,
                               + squashfs_node_type_name(p_diricon->type) + ")"});
         return;
     }
-    if (squashfs_node_type_e::symlink == p_diricon->type) {
-        std::string s_data;
-        std::string s_error;
-        if (!o_reader.payload_reader_read_file("/.DirIcon", s_data, s_error)) {
-            o_findings.push_back({"/.DirIcon", "cannot be read: " + s_error});
-        }
+    std::string s_data;
+    std::string s_error;
+    if (!o_reader.payload_reader_read_file("/.DirIcon", s_data, s_error)) {
+        o_findings.push_back({"/.DirIcon", "cannot be read: " + s_error});
+        return;
+    }
+    // The AppDir specification calls for a 256x256 PNG.  Both findings are
+    // advisory: a payload with another image is reported, not refused.
+    int i_width = 0;
+    int i_height = 0;
+    if (!read_png_size(s_data, i_width, i_height)) {
+        o_findings.push_back(
+            {"/.DirIcon", "is not a PNG (the AppDir specification calls for a 256x256 PNG)"});
+        return;
+    }
+    if (256 != i_width || 256 != i_height) {
+        o_findings.push_back({"/.DirIcon",
+                              "is " + std::to_string(i_width) + "x" + std::to_string(i_height)
+                                  + " (the AppDir specification suggests 256x256)"});
     }
 }
 
 }  // namespace
+
+bool read_png_size(const std::string &s_data, int &o_width, int &o_height) {
+    if (24 > s_data.size()) {
+        return false;
+    }
+    const unsigned char u_signature[8] = {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
+    for (std::size_t i_index = 0; i_index < 8; i_index++) {
+        if (static_cast<unsigned char>(s_data[i_index]) != u_signature[i_index]) {
+            return false;
+        }
+    }
+    if (0 != std::memcmp(s_data.data() + 12, "IHDR", 4)) {
+        return false;
+    }
+    const auto read_be32 = [&s_data](std::size_t i_offset) {
+        return (static_cast<std::uint32_t>(static_cast<unsigned char>(s_data[i_offset])) << 24)
+               | (static_cast<std::uint32_t>(static_cast<unsigned char>(s_data[i_offset + 1])) << 16)
+               | (static_cast<std::uint32_t>(static_cast<unsigned char>(s_data[i_offset + 2])) << 8)
+               | static_cast<std::uint32_t>(static_cast<unsigned char>(s_data[i_offset + 3]));
+    };
+    o_width = static_cast<int>(read_be32(16));
+    o_height = static_cast<int>(read_be32(20));
+    return 0 < o_width && 0 < o_height;
+}
 
 std::string appdir_conformance_finding_sentence(const appdir_conformance_finding_o &o_finding) {
     return o_finding.item + " " + o_finding.problem;

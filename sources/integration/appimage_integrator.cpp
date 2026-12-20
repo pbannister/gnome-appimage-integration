@@ -893,30 +893,6 @@ bool has_icon_extension(const std::string &s_name) {
            || std::string::npos != s_name.find(".svgz") || std::string::npos != s_name.find(".xpm");
 }
 
-bool read_png_size(const std::string &s_data, int &o_width, int &o_height) {
-    if (24 > s_data.size()) {
-        return false;
-    }
-    const unsigned char u_signature[8] = {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
-    for (std::size_t i_index = 0; i_index < 8; i_index++) {
-        if (static_cast<unsigned char>(s_data[i_index]) != u_signature[i_index]) {
-            return false;
-        }
-    }
-    if (0 != std::memcmp(s_data.data() + 12, "IHDR", 4)) {
-        return false;
-    }
-    const auto read_be32 = [&s_data](std::size_t i_offset) {
-        return (static_cast<std::uint32_t>(static_cast<unsigned char>(s_data[i_offset])) << 24)
-               | (static_cast<std::uint32_t>(static_cast<unsigned char>(s_data[i_offset + 1])) << 16)
-               | (static_cast<std::uint32_t>(static_cast<unsigned char>(s_data[i_offset + 2])) << 8)
-               | static_cast<std::uint32_t>(static_cast<unsigned char>(s_data[i_offset + 3]));
-    };
-    o_width = static_cast<int>(read_be32(16));
-    o_height = static_cast<int>(read_be32(20));
-    return 0 < o_width && 0 < o_height;
-}
-
 std::string manifest_get(const std::vector<std::pair<std::string, std::string>> &o_lines,
                          const std::string &s_key) {
     for (const std::pair<std::string, std::string> &o_line : o_lines) {

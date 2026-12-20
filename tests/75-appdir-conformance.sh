@@ -36,7 +36,10 @@ DIRECTORY_CLEAN="$DIRECTORY_TEMP/clean"
 mkdir -p "$DIRECTORY_CLEAN"
 printf '#!/bin/sh\n' > "$DIRECTORY_CLEAN/AppRun"
 chmod 0755 "$DIRECTORY_CLEAN/AppRun"
-printf 'diricon' > "$DIRECTORY_CLEAN/.DirIcon"
+# A minimal 256x256 PNG header: the signature, an IHDR chunk of the size the
+# AppDir specification suggests, and a CRC this reader does not check.
+printf '\211PNG\015\012\032\012\000\000\000\023IHDR\000\000\001\000\000\000\001\000\010\002\000\000\000\000\000\000\000' \
+    > "$DIRECTORY_CLEAN/.DirIcon"
 printf '[Desktop Entry]\nType=Application\nName=Clean App\nExec=AppRun %%U\nIcon=clean\nStartupWMClass=Clean\n' \
     > "$DIRECTORY_CLEAN/clean.desktop"
 build_synthetic_appimage "$FILE_ELF" "$DIRECTORY_CLEAN" "$DIRECTORY_TEMP/Clean.AppImage" gzip
@@ -169,5 +172,32 @@ else
     printf '%s\n' "$PLAN_TYPEONE" | grep -q '^warning: AppDir conformance: /AppRun is not executable$' \
         || fail_test "plan did not warn about the type 1 non-executable AppRun"
 fi
+
+echo "=== .DirIcon image findings are advisory ==="
+DIRECTORY_IMAGE="$DIRECTORY_TEMP/dirimage"
+mkdir -p "$DIRECTORY_IMAGE"
+printf '#!/bin/sh\n' > "$DIRECTORY_IMAGE/AppRun"
+chmod 0755 "$DIRECTORY_IMAGE/AppRun"
+printf '[Desktop Entry]\nType=Application\nName=Image App\nExec=AppRun %%U\nIcon=image\nStartupWMClass=Image\n' \
+    > "$DIRECTORY_IMAGE/image.desktop"
+# A 64x64 PNG header: a real PNG, but not the size the AppDir specification suggests.
+printf '\211PNG\015\012\032\012\000\000\000\023IHDR\000\000\000\100\000\000\000\100\010\002\000\000\000\000\000\000\000' \
+    > "$DIRECTORY_IMAGE/.DirIcon"
+build_synthetic_appimage "$FILE_ELF" "$DIRECTORY_IMAGE" "$DIRECTORY_TEMP/Image64.AppImage" gzip
+INSPECT_IMAGE=$("$DIRECTORY_BUILD/appimage-inspect" "$DIRECTORY_TEMP/Image64.AppImage" 2>&1)
+printf '%s\n' "$INSPECT_IMAGE" \
+    | grep -q '^conformance: /.DirIcon is 64x64 (the AppDir specification suggests 256x256)$' \
+    || fail_test "inspect did not report the .DirIcon size: $INSPECT_IMAGE"
+PLAN_IMAGE=$("$DIRECTORY_BUILD/appimage-integrate" plan "$DIRECTORY_TEMP/Image64.AppImage" 2>&1) \
+    || fail_test "plan refused the AppImage because of the .DirIcon size"
+printf '%s\n' "$PLAN_IMAGE" | grep -q '^warning: AppDir conformance: /.DirIcon is 64x64' \
+    || fail_test "plan did not warn about the .DirIcon size"
+# Text where a PNG belongs: the finding says what the specification calls for.
+printf 'not a png' > "$DIRECTORY_IMAGE/.DirIcon"
+build_synthetic_appimage "$FILE_ELF" "$DIRECTORY_IMAGE" "$DIRECTORY_TEMP/ImageText.AppImage" gzip
+INSPECT_IMAGE_TEXT=$("$DIRECTORY_BUILD/appimage-inspect" "$DIRECTORY_TEMP/ImageText.AppImage" 2>&1)
+printf '%s\n' "$INSPECT_IMAGE_TEXT" \
+    | grep -q '^conformance: /.DirIcon is not a PNG (the AppDir specification calls for a 256x256 PNG)$' \
+    || fail_test "inspect did not report the non-PNG .DirIcon: $INSPECT_IMAGE_TEXT"
 
 pass_test "appdir conformance findings"
