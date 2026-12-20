@@ -42,6 +42,29 @@ std::string image_pattern_of(const std::string &s_zsync_pattern) {
     return s_zsync_pattern.substr(0, s_zsync_pattern.size() - s_suffix.size());
 }
 
+// One path segment, percent-encoded so an unusual owner, repository or tag cannot
+// change the shape of the API URL.
+std::string encode_path_segment(const std::string &s_text) {
+    static const char *HEX = "0123456789ABCDEF";
+    std::string s_result;
+    for (const char c_character : s_text) {
+        const unsigned char u_character = static_cast<unsigned char>(c_character);
+        const bool b_unreserved =
+            ('A' <= u_character && 'Z' >= u_character)
+            || ('a' <= u_character && 'z' >= u_character)
+            || ('0' <= u_character && '9' >= u_character) || '-' == u_character
+            || '.' == u_character || '_' == u_character || '~' == u_character;
+        if (b_unreserved) {
+            s_result += static_cast<char>(u_character);
+        } else {
+            s_result += '%';
+            s_result += HEX[u_character >> 4];
+            s_result += HEX[u_character & 0x0f];
+        }
+    }
+    return s_result;
+}
+
 std::string release_description(const std::string &s_release) {
     if ("latest" == s_release) {
         return "the latest release";
@@ -61,19 +84,20 @@ void describe_github(update_information_o &o_information) {
     o_information.zsync_pattern = o_information.fields[3];
     o_information.image_pattern = image_pattern_of(o_information.zsync_pattern);
 
-    const std::string s_api = "https://api.github.com/repos/" + o_information.repository
-                              + "/releases/";
+    const std::string s_repository_url =
+        "https://api.github.com/repos/" + encode_path_segment(o_information.fields[0]) + "/"
+        + encode_path_segment(o_information.fields[1]);
+    const std::string s_api = s_repository_url + "/releases/";
     if ("latest" == o_information.release) {
         o_information.request_url = s_api + "latest";
     } else if ("latest-pre" == o_information.release
                || "latest-all" == o_information.release) {
         // GitHub marks prereleases on the list endpoint; there is no latest-prerelease
         // endpoint, so the caller reads the list and takes the first one that fits.
-        o_information.request_url = "https://api.github.com/repos/" + o_information.repository
-                                    + "/releases?per_page=20";
+        o_information.request_url = s_repository_url + "/releases?per_page=20";
         o_information.request_is_list = true;
     } else {
-        o_information.request_url = s_api + "tags/" + o_information.release;
+        o_information.request_url = s_api + "tags/" + encode_path_segment(o_information.release);
     }
     o_information.description = "GitHub releases in " + o_information.repository + ", "
                                 + release_description(o_information.release) + ", file "

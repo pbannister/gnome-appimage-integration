@@ -18,6 +18,8 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -43,6 +45,7 @@ using gnome_appimage::integration::integration_sandbox_e;
 using gnome_appimage::integration::integration_sandbox_from_name;
 using gnome_appimage::integration::integration_sandbox_is_available;
 using gnome_appimage::integration::integration_sandbox_name;
+using gnome_appimage::integration::integration_version_from_filename;
 using gnome_appimage::integration::integration_icon_o;
 using gnome_appimage::appimage::understand_update_information;
 using gnome_appimage::integration::appimage_mount_needs_o;
@@ -1467,6 +1470,7 @@ struct update_asset_o {
 struct update_release_o {
     std::string tag;
     bool b_prerelease = false;
+    bool b_draft = false;
     std::vector<update_asset_o> o_assets;
 };
 
@@ -1485,6 +1489,12 @@ struct update_check_o {
     // The .zsync URL a zsync client would fetch a delta against, when the
     // transport names one; empty when no delta fetch is possible.
     std::string zsync_url;
+    // The plain zsync header's other identity fields: SHA-1 as written, MTime as
+    // written, and whether the supplied fields identify the installed file.
+    std::string zsync_sha1;
+    std::string zsync_mtime;
+    std::string identity;  // "same", "different", or empty when not compared
+    std::vector<std::string> identity_differences;
     bool b_update_available = false;
     // Where the offered file would come from, and where its published digest sits when
     // the release publishes one.
@@ -1557,20 +1567,151 @@ std::string tool_user_agent() {
            + gnome_appimage::version::version_string();
 }
 
+// What one HTTP request returned.  Status 200 is the assumption for a transport
+// that does not show a status line (a stand-in curl in a test), so a real answer
+// with headers carries its own status.
+struct http_response_o {
+    long i_status = 200;
+    std::string s_headers;
+    std::string s_body;
+};
+
+bool http_status_ok(const http_response_o &o_response) {
+    return 200 <= o_response.i_status && 300 > o_response.i_status;
+}
+
+// The token the person supplied for GitHub, from the environment only: it never
+// appears in a report, and an empty value is the same as not setting one.
+std::string github_token() {
+    for (const char *s_name : {"GITHUB_TOKEN", "GH_TOKEN"}) {
+        const char *s_value = std::getenv(s_name);
+        if (nullptr != s_value && '\0' != s_value[0]) {
+            return s_value;
+        }
+    }
+    return {};
+}
+
+bool is_github_url(const std::string &s_url) {
+    const std::size_t i_scheme = s_url.find("://");
+    if (std::string::npos == i_scheme) {
+        return false;
+    }
+    const std::size_t i_host = i_scheme + 3;
+    const std::size_t i_end = s_url.find_first_of("/:?#", i_host);
+    std::string s_host = s_url.substr(i_host, std::string::npos == i_end
+                                                   ? std::string::npos
+                                                   : i_end - i_host);
+    for (char &c_character : s_host) {
+        c_character = static_cast<char>(std::tolower(static_cast<unsigned char>(c_character)));
+    }
+    return "api.github.com" == s_host || "github.com" == s_host
+           || (11 <= s_host.size()
+               && 0 == s_host.compare(s_host.size() - 11, 11, ".github.com"));
+}
+
+// A header value from the raw response header text, matched without caring about
+// case.  The last occurrence wins when a redirect leaves more than one block.
+std::string header_value(const std::string &s_headers, const std::string &s_name) {
+    std::istringstream o_lines(s_headers);
+    std::string s_line;
+    std::string s_lower_name =
+        s_name;
+    for (char &c_character : s_lower_name) {
+        c_character = static_cast<char>(std::tolower(static_cast<unsigned char>(c_character)));
+    }
+    std::string s_value;
+    while (std::getline(o_lines, s_line)) {
+        if (!s_line.empty() && '\r' == s_line.back()) {
+            s_line.pop_back();
+        }
+        const std::size_t i_colon = s_line.find(':');
+        if (std::string::npos == i_colon) {
+            continue;
+        }
+        std::string s_key = s_line.substr(0, i_colon);
+        for (char &c_character : s_key) {
+            c_character =
+                static_cast<char>(std::tolower(static_cast<unsigned char>(c_character)));
+        }
+        if (s_key == s_lower_name) {
+            s_value = trim_spaces(s_line.substr(i_colon + 1));
+        }
+    }
+    return s_value;
+}
+
+// The rel="next" URL from a GitHub Link header, or empty when this is the last
+// page.
+std::string next_link_from_headers(const std::string &s_headers) {
+    std::istringstream o_lines(s_headers);
+    std::string s_line;
+    while (std::getline(o_lines, s_line)) {
+        if (!s_line.empty() && '\r' == s_line.back()) {
+            s_line.pop_back();
+        }
+        const std::size_t i_colon = s_line.find(':');
+        if (std::string::npos == i_colon) {
+            continue;
+        }
+        std::string s_key = s_line.substr(0, i_colon);
+        for (char &c_character : s_key) {
+            c_character =
+                static_cast<char>(std::tolower(static_cast<unsigned char>(c_character)));
+        }
+        if ("link" != s_key) {
+            continue;
+        }
+        const std::string s_value = s_line.substr(i_colon + 1);
+        std::size_t i_search = 0;
+        while (std::string::npos != (i_search = s_value.find('<', i_search))) {
+            const std::size_t i_close = s_value.find('>', i_search);
+            if (std::string::npos == i_close) {
+                break;
+            }
+            const std::size_t i_comma = s_value.find(',', i_close);
+            const std::string s_parameters =
+                s_value.substr(i_close + 1, std::string::npos == i_comma
+                                                ? std::string::npos
+                                                : i_comma - i_close - 1);
+            std::string s_lower = s_parameters;
+            for (char &c_character : s_lower) {
+                c_character =
+                    static_cast<char>(std::tolower(static_cast<unsigned char>(c_character)));
+            }
+            if (std::string::npos != s_lower.find("rel=\"next\"")
+                || std::string::npos != s_lower.find("rel=next")) {
+                return s_value.substr(i_search + 1, i_close - i_search - 1);
+            }
+            i_search = i_close + 1;
+        }
+    }
+    return {};
+}
+
 // Fetch a URL with curl.  The Accept header selects the GitHub API media type; for a
 // plain zsync file only the first few kilobytes are asked for, which is all the header
-// of a .zsync file needs.
+// of a .zsync file needs.  `-D -` puts the response headers ahead of the body, so the
+// caller can see the status, rate-limit headers and pagination links.
 bool http_get(const std::string &s_url, const std::string &s_accept, bool b_first_block,
-              std::string &o_body, std::string &s_error) {
+              bool b_github_auth, http_response_o &o_response, std::string &s_error) {
     if (!command_exists("curl")) {
         s_error = "curl is not installed, so no update check can be made";
         return false;
     }
     std::vector<std::string> o_command = {"curl", "-sS", "-L", "--max-time", "25",
+                                          "-D", "-",
                                           "-H", "User-Agent: " + tool_user_agent()};
     if (!s_accept.empty()) {
         o_command.push_back("-H");
         o_command.push_back("Accept: " + s_accept);
+    }
+    if (b_github_auth) {
+        const std::string s_token = github_token();
+        if (!s_token.empty()) {
+            o_command.push_back("-H");
+            o_command.push_back("Authorization: Bearer " + s_token);
+        }
     }
     if (b_first_block) {
         o_command.push_back("-r");
@@ -1587,8 +1728,97 @@ bool http_get(const std::string &s_url, const std::string &s_accept, bool b_firs
         s_error = "the request failed: " + first_line(s_output);
         return false;
     }
-    o_body = s_output;
+    o_response = http_response_o{};
+    std::size_t i_position = 0;
+    bool b_saw_headers = false;
+    while (0 == s_output.compare(i_position, 5, "HTTP/")) {
+        const std::size_t i_crlf = s_output.find("\r\n\r\n", i_position);
+        const std::size_t i_lf = s_output.find("\n\n", i_position);
+        std::size_t i_end = std::string::npos;
+        std::size_t i_separator = 0;
+        if (std::string::npos != i_crlf && (std::string::npos == i_lf || i_crlf <= i_lf)) {
+            i_end = i_crlf;
+            i_separator = 4;
+        } else if (std::string::npos != i_lf) {
+            i_end = i_lf;
+            i_separator = 2;
+        }
+        if (std::string::npos == i_end) {
+            break;
+        }
+        const std::string s_block = s_output.substr(i_position, i_end - i_position);
+        long i_code = 0;
+        if (2 == std::sscanf(s_block.c_str(), "HTTP/%*s %ld", &i_code)
+            || 1 == std::sscanf(s_block.c_str(), "HTTP/%*s %ld", &i_code)) {
+            o_response.i_status = i_code;
+        }
+        o_response.s_headers = s_block + "\n";
+        b_saw_headers = true;
+        i_position = i_end + i_separator;
+    }
+    if (b_saw_headers) {
+        o_response.s_body = s_output.substr(i_position);
+    } else {
+        o_response.s_body = s_output;
+    }
     return true;
+}
+
+// One readable sentence from a GitHub API error body, when it has one.
+std::string api_message(const std::string &s_body) {
+    std::string s_json_error;
+    const gnome_appimage::json::value_c o_value =
+        gnome_appimage::json::value_c::value_parse(s_body, s_json_error);
+    if (!s_json_error.empty() || !o_value.value_is_object()) {
+        return {};
+    }
+    const gnome_appimage::json::value_c *p_message = o_value.value_member("message");
+    if (nullptr == p_message || !p_message->value_is_string()) {
+        return {};
+    }
+    return p_message->value_as_string();
+}
+
+// Call the GitHub API and turn its HTTP errors into a reason a person can act on.
+bool github_api_get(const std::string &s_url, http_response_o &o_response,
+                    std::string &s_error) {
+    if (!http_get(s_url, "application/vnd.github+json", false, true, o_response, s_error)) {
+        return false;
+    }
+    if (http_status_ok(o_response)) {
+        return true;
+    }
+    const std::string s_message = api_message(o_response.s_body);
+    const std::string s_remaining = header_value(o_response.s_headers, "x-ratelimit-remaining");
+    const std::string s_reset = header_value(o_response.s_headers, "x-ratelimit-reset");
+    std::string s_lower_message = s_message;
+    for (char &c_character : s_lower_message) {
+        c_character = static_cast<char>(std::tolower(static_cast<unsigned char>(c_character)));
+    }
+    const bool b_rate_limit =
+        (403 == o_response.i_status || 429 == o_response.i_status)
+        && ("0" == s_remaining || std::string::npos != s_lower_message.find("rate limit"));
+    if (b_rate_limit) {
+        s_error = "GitHub API rate limit exceeded";
+        if (!s_reset.empty()) {
+            const std::time_t o_reset = static_cast<std::time_t>(std::atoll(s_reset.c_str()));
+            std::tm o_utc{};
+            if (0 < o_reset && nullptr != gmtime_r(&o_reset, &o_utc)) {
+                char a_time[32] = {};
+                if (0 < std::strftime(a_time, sizeof(a_time), "%Y-%m-%dT%H:%M:%SZ", &o_utc)) {
+                    s_error += ", resetting at ";
+                    s_error += a_time;
+                }
+            }
+        }
+        s_error += "; set GITHUB_TOKEN or GH_TOKEN to authenticate";
+        return false;
+    }
+    s_error = "GitHub API answered HTTP " + std::to_string(o_response.i_status);
+    if (!s_message.empty()) {
+        s_error += ": " + s_message;
+    }
+    return false;
 }
 
 // Read the fields of one release object from the GitHub API.
@@ -1601,6 +1831,8 @@ bool release_from_object(const gnome_appimage::json::value_c &o_object,
     o_release.tag = p_tag->value_as_string();
     const gnome_appimage::json::value_c *p_prerelease = o_object.value_member("prerelease");
     o_release.b_prerelease = nullptr != p_prerelease && p_prerelease->value_as_boolean();
+    const gnome_appimage::json::value_c *p_draft = o_object.value_member("draft");
+    o_release.b_draft = nullptr != p_draft && p_draft->value_as_boolean();
     const gnome_appimage::json::value_c *p_assets = o_object.value_member("assets");
     if (nullptr == p_assets || !p_assets->value_is_array()) {
         return true;
@@ -1645,10 +1877,11 @@ bool release_from_object(const gnome_appimage::json::value_c &o_object,
     return true;
 }
 
-// Pick the release a transport asked for out of an API response.  `latest` answers with
-// one release; `latest-pre` and `latest-all` answer with the list, newest first.
-bool release_from_response(const std::string &s_body, bool b_is_list, bool b_want_prerelease,
-                           update_release_o &o_release, std::string &s_error) {
+// Read the releases out of one API answer.  A single-release request answers with
+// one object; a list request answers with an array, from which drafts are skipped.
+bool releases_from_response(const std::string &s_body, bool b_is_list,
+                            std::vector<update_release_o> &o_releases, bool &b_array_empty,
+                            std::string &s_error) {
     std::string s_json_error;
     const gnome_appimage::json::value_c o_value =
         gnome_appimage::json::value_c::value_parse(s_body, s_json_error);
@@ -1657,31 +1890,48 @@ bool release_from_response(const std::string &s_body, bool b_is_list, bool b_wan
         return false;
     }
     if (!b_is_list) {
-        if (!o_value.value_is_object() || !release_from_object(o_value, o_release)) {
-            const gnome_appimage::json::value_c *p_message = o_value.value_member("message");
-            s_error = nullptr != p_message && p_message->value_is_string()
-                          ? "the API answered: " + p_message->value_as_string()
-                          : "the answer describes no release";
+        if (!o_value.value_is_object()) {
+            s_error = "the answer describes no release";
             return false;
         }
+        update_release_o o_release;
+        if (!release_from_object(o_value, o_release)) {
+            const std::string s_message = api_message(s_body);
+            s_error = !s_message.empty() ? "the API answered: " + s_message
+                                         : "the answer describes no release";
+            return false;
+        }
+        if (o_release.b_draft) {
+            s_error = "the API answered with a draft release, which is not published";
+            return false;
+        }
+        o_releases.push_back(std::move(o_release));
         return true;
     }
-    if (!o_value.value_is_array() || o_value.value_items().empty()) {
+    if (!o_value.value_is_array()) {
         s_error = "the API answered with no releases";
         return false;
     }
+    b_array_empty = o_value.value_items().empty();
     for (const gnome_appimage::json::value_c &o_item : o_value.value_items()) {
         update_release_o o_candidate;
-        if (!release_from_object(o_item, o_candidate)) {
+        if (!release_from_object(o_item, o_candidate) || o_candidate.b_draft) {
             continue;
         }
-        // latest-all takes the newest of either kind, which the API lists first.
+        o_releases.push_back(std::move(o_candidate));
+    }
+    return true;
+}
+
+// Take the first release that fits from parsed entries, newest first.
+bool take_fitting_release(const std::vector<update_release_o> &o_releases,
+                          bool b_want_prerelease, update_release_o &o_release) {
+    for (const update_release_o &o_candidate : o_releases) {
         if (!b_want_prerelease || o_candidate.b_prerelease) {
-            o_release = std::move(o_candidate);
+            o_release = o_candidate;
             return true;
         }
     }
-    s_error = "the API answered with no release that fits";
     return false;
 }
 
@@ -1729,6 +1979,166 @@ std::string resolve_url_reference(const std::string &s_base, const std::string &
     return s_base.substr(0, i_last_slash + 1) + s_reference;
 }
 
+// SHA-1, for the identity field a plain zsync control file carries.  It is used
+// only for comparison with that header, not as a security check.
+class sha1_c {
+public:
+    void sha1_update(const std::uint8_t *p_data, std::size_t u_size) {
+        u_total_ += u_size;
+        while (0 < u_size) {
+            const std::size_t u_take = std::min(u_size, sizeof(o_buffer_) - u_used_);
+            std::memcpy(o_buffer_ + u_used_, p_data, u_take);
+            u_used_ += u_take;
+            p_data += u_take;
+            u_size -= u_take;
+            if (sizeof(o_buffer_) == u_used_) {
+                sha1_transform(o_buffer_);
+                u_used_ = 0;
+            }
+        }
+    }
+
+    std::string sha1_hex_digest() {
+        const std::uint64_t u_bits = u_total_ * 8;
+        const std::uint8_t u_one = 0x80;
+        sha1_update(&u_one, 1);
+        const std::uint8_t u_zero = 0;
+        while (56 != u_used_) {
+            sha1_update(&u_zero, 1);
+        }
+        std::uint8_t o_length[8];
+        for (int i_index = 0; i_index < 8; i_index++) {
+            o_length[7 - i_index] = static_cast<std::uint8_t>(u_bits >> (8 * i_index));
+        }
+        sha1_update(o_length, 8);
+        static const char *HEX = "0123456789abcdef";
+        std::string s_digest;
+        for (const std::uint32_t u_word : o_state_) {
+            for (int i_shift = 28; 0 <= i_shift; i_shift -= 4) {
+                s_digest += HEX[(u_word >> i_shift) & 0x0f];
+            }
+        }
+        return s_digest;
+    }
+
+private:
+    static std::uint32_t sha1_rotate_left(std::uint32_t u_value, unsigned int u_bits) {
+        return (u_value << u_bits) | (u_value >> (32U - u_bits));
+    }
+
+    void sha1_transform(const std::uint8_t *p_block) {
+        std::uint32_t o_words[80];
+        for (int i_index = 0; i_index < 16; i_index++) {
+            o_words[i_index] =
+                (static_cast<std::uint32_t>(p_block[i_index * 4]) << 24)
+                | (static_cast<std::uint32_t>(p_block[i_index * 4 + 1]) << 16)
+                | (static_cast<std::uint32_t>(p_block[i_index * 4 + 2]) << 8)
+                | static_cast<std::uint32_t>(p_block[i_index * 4 + 3]);
+        }
+        for (int i_index = 16; i_index < 80; i_index++) {
+            o_words[i_index] = sha1_rotate_left(o_words[i_index - 3] ^ o_words[i_index - 8]
+                                               ^ o_words[i_index - 14] ^ o_words[i_index - 16],
+                                           1);
+        }
+        std::uint32_t a = o_state_[0];
+        std::uint32_t b = o_state_[1];
+        std::uint32_t c = o_state_[2];
+        std::uint32_t d = o_state_[3];
+        std::uint32_t e = o_state_[4];
+        for (int i_index = 0; i_index < 80; i_index++) {
+            std::uint32_t f = 0;
+            std::uint32_t k = 0;
+            if (i_index < 20) {
+                f = (b & c) | ((~b) & d);
+                k = 0x5A827999U;
+            } else if (i_index < 40) {
+                f = b ^ c ^ d;
+                k = 0x6ED9EBA1U;
+            } else if (i_index < 60) {
+                f = (b & c) | (b & d) | (c & d);
+                k = 0x8F1BBCDCU;
+            } else {
+                f = b ^ c ^ d;
+                k = 0xCA62C1D6U;
+            }
+            const std::uint32_t u_temp =
+                sha1_rotate_left(a, 5) + f + e + k + o_words[i_index];
+            e = d;
+            d = c;
+            c = sha1_rotate_left(b, 30);
+            b = a;
+            a = u_temp;
+        }
+        o_state_[0] += a;
+        o_state_[1] += b;
+        o_state_[2] += c;
+        o_state_[3] += d;
+        o_state_[4] += e;
+    }
+
+    std::uint32_t o_state_[5] = {0x67452301U, 0xEFCDAB89U, 0x98BADCFEU, 0x10325476U,
+                                 0xC3D2E1F0U};
+    std::uint64_t u_total_ = 0;
+    std::uint8_t o_buffer_[64] = {};
+    std::size_t u_used_ = 0;
+};
+
+bool sha1_of_file(const std::string &s_path, std::string &s_digest, std::string &s_error) {
+    std::ifstream o_input(s_path, std::ios::binary);
+    if (!o_input) {
+        s_error = "cannot read " + s_path;
+        return false;
+    }
+    sha1_c o_hash;
+    std::vector<char> o_buffer(1 << 16);
+    while (o_input) {
+        o_input.read(o_buffer.data(), static_cast<std::streamsize>(o_buffer.size()));
+        const std::streamsize i_count = o_input.gcount();
+        if (0 < i_count) {
+            o_hash.sha1_update(reinterpret_cast<const std::uint8_t *>(o_buffer.data()),
+                          static_cast<std::size_t>(i_count));
+        }
+    }
+    s_digest = o_hash.sha1_hex_digest();
+    return true;
+}
+
+// The time a zsync control file's MTime names.  The format is an HTTP-style date,
+// either with a numeric zone or the word GMT.
+bool parse_zsync_mtime(const std::string &s_text, std::time_t &o_time) {
+    const char *FORMATS[] = {"%a, %d %b %Y %H:%M:%S %z", "%a, %d %b %Y %H:%M:%S GMT",
+                             "%a, %d %b %Y %H:%M:%S UTC", "%a, %d %b %Y %H:%M:%S",
+                             "%Y-%m-%dT%H:%M:%SZ"};
+    for (const char *s_format : FORMATS) {
+        std::tm o_tm{};
+        char *p_end = strptime(s_text.c_str(), s_format, &o_tm);
+        if (nullptr == p_end || '\0' != *p_end) {
+            continue;
+        }
+        o_tm.tm_isdst = 0;
+        std::time_t o_value = timegm(&o_tm);
+        if (std::string::npos != std::string(s_format).find("%z")) {
+            o_value -= o_tm.tm_gmtoff;
+        }
+        const std::time_t o_check = o_value;
+        o_time = o_check;
+        return true;
+    }
+    return false;
+}
+
+std::string join_sentences(const std::vector<std::string> &o_parts,
+                           const std::string &s_separator) {
+    std::string s_result;
+    for (const std::string &s_part : o_parts) {
+        if (!s_result.empty()) {
+            s_result += s_separator;
+        }
+        s_result += s_part;
+    }
+    return s_result;
+}
+
 // Ask the transport named by one update-information value what it has, and compare that
 // with the installed version.  Fills `o_result.problem` rather than failing.
 void check_update(const std::string &s_appimage, const std::string &s_information,
@@ -1753,19 +2163,58 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
         return;
     }
 
-    std::string s_body;
     std::string s_error;
     if (update_transport_e::github_releases == o_update.transport) {
-        if (!http_get(o_update.request_url, "application/vnd.github+json", false, s_body,
-                      s_error)) {
-            o_result.problem = s_error;
-            return;
-        }
         update_release_o o_release;
-        if (!release_from_response(s_body, o_update.request_is_list,
-                                   "latest-pre" == o_update.release, o_release, s_error)) {
-            o_result.problem = s_error;
-            return;
+        if (!o_update.request_is_list) {
+            http_response_o o_response;
+            if (!github_api_get(o_update.request_url, o_response, s_error)) {
+                o_result.problem = s_error;
+                return;
+            }
+            std::vector<update_release_o> o_releases;
+            bool b_array_empty = false;
+            if (!releases_from_response(o_response.s_body, false, o_releases, b_array_empty,
+                                        s_error)) {
+                o_result.problem = s_error;
+                return;
+            }
+            o_release = o_releases.front();
+        } else {
+            const bool b_want_prerelease = "latest-pre" == o_update.release;
+            std::string s_page_url = o_update.request_url;
+            bool b_found = false;
+            for (int i_page = 0; i_page < 10 && !b_found; i_page++) {
+                http_response_o o_response;
+                if (!github_api_get(s_page_url, o_response, s_error)) {
+                    o_result.problem = s_error;
+                    return;
+                }
+                std::vector<update_release_o> o_releases;
+                bool b_array_empty = false;
+                if (!releases_from_response(o_response.s_body, true, o_releases, b_array_empty,
+                                            s_error)) {
+                    o_result.problem = s_error;
+                    return;
+                }
+                if (b_array_empty && 0 == i_page) {
+                    o_result.problem = "the API answered with no releases";
+                    return;
+                }
+                if (take_fitting_release(o_releases, b_want_prerelease, o_release)) {
+                    b_found = true;
+                    break;
+                }
+                const std::string s_next = next_link_from_headers(o_response.s_headers);
+                if (s_next.empty()) {
+                    break;
+                }
+                s_page_url = s_next;
+            }
+            if (!b_found) {
+                o_result.problem = "the API answered with no release that fits";
+                return;
+            }
         }
         o_result.latest_version = release_version(o_release.tag);
         const update_asset_o *p_zsync = find_asset(o_release, o_update.zsync_pattern);
@@ -1808,22 +2257,38 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
             }
         }
     } else {
-        if (!http_get(o_update.request_url, {}, true, s_body, s_error)) {
+        http_response_o o_response;
+        if (!http_get(o_update.request_url, {}, true, false, o_response, s_error)) {
             o_result.problem = s_error;
+            return;
+        }
+        if (!http_status_ok(o_response)) {
+            o_result.problem = "the server answered HTTP "
+                               + std::to_string(o_response.i_status);
             return;
         }
         // A .zsync file starts with "key: value" header lines; Filename names the
         // AppImage this zsync file updates, and URL names where it lives when it is
-        // not beside the .zsync file.
-        std::istringstream o_lines(s_body);
+        // not beside the .zsync file.  Length, SHA-1 and MTime are the file's identity.
+        std::istringstream o_lines(o_response.s_body);
         std::string s_line;
         std::string s_target_url;
+        bool b_has_length = false;
         while (std::getline(o_lines, s_line)) {
             const std::string s_trimmed = trim_spaces(s_line);
             if (0 == s_trimmed.compare(0, 9, "Filename:")) {
                 o_result.asset_name = trim_spaces(s_trimmed.substr(9));
             } else if (0 == s_trimmed.compare(0, 7, "Length:")) {
                 o_result.i_asset_size = std::atoll(trim_spaces(s_trimmed.substr(7)).c_str());
+                b_has_length = true;
+            } else if (0 == s_trimmed.compare(0, 6, "SHA-1:")) {
+                o_result.zsync_sha1 = trim_spaces(s_trimmed.substr(6));
+                for (char &c_digit : o_result.zsync_sha1) {
+                    c_digit =
+                        static_cast<char>(std::tolower(static_cast<unsigned char>(c_digit)));
+                }
+            } else if (0 == s_trimmed.compare(0, 6, "MTime:")) {
+                o_result.zsync_mtime = trim_spaces(s_trimmed.substr(6));
             } else if (0 == s_trimmed.compare(0, 4, "URL:")) {
                 s_target_url = trim_spaces(s_trimmed.substr(4));
             }
@@ -1832,16 +2297,63 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
             o_result.problem = "the zsync file names no Filename, so nothing can be compared";
             return;
         }
-        // A zsync file carries no version, only the name of the file it updates, so the
-        // honest answer is whether that name is the one already installed.
-        o_result.relation =
-            o_result.asset_name == fs::path(s_appimage).filename().string() ? "same-file"
-                                                                           : "other-file";
         o_result.download_url = s_target_url.empty()
                                     ? o_update.image_pattern
                                     : resolve_url_reference(o_update.request_url, s_target_url);
         o_result.zsync_url = o_update.request_url;
-        return;
+
+        // Compare every identity field the control file actually supplied with the
+        // installed file.
+        struct stat o_installed_status = {};
+        const bool b_have_status = 0 == stat(s_appimage.c_str(), &o_installed_status);
+        const std::string s_installed_name = fs::path(s_appimage).filename().string();
+        o_result.identity = "same";
+        const auto add_difference = [&o_result](const std::string &s_difference) {
+            o_result.identity = "different";
+            o_result.identity_differences.push_back(s_difference);
+        };
+        if (o_result.asset_name != s_installed_name) {
+            add_difference("Filename differs: offered " + o_result.asset_name
+                           + ", installed " + s_installed_name);
+        }
+        if (b_has_length && b_have_status
+            && static_cast<long long>(o_installed_status.st_size) != o_result.i_asset_size) {
+            add_difference("Length differs: offered " + std::to_string(o_result.i_asset_size)
+                           + ", installed "
+                           + std::to_string(o_installed_status.st_size));
+        }
+        if (!o_result.zsync_sha1.empty()) {
+            std::string s_installed_sha1;
+            std::string s_sha1_error;
+            if (!sha1_of_file(s_appimage, s_installed_sha1, s_sha1_error)) {
+                add_difference("SHA-1 could not be computed: " + s_sha1_error);
+            } else if (s_installed_sha1 != o_result.zsync_sha1) {
+                add_difference("SHA-1 differs: offered " + o_result.zsync_sha1
+                               + ", installed " + s_installed_sha1);
+            }
+        }
+        if (!o_result.zsync_mtime.empty()) {
+            std::time_t o_offered_mtime = 0;
+            std::time_t o_installed_mtime = 0;
+            if (!parse_zsync_mtime(o_result.zsync_mtime, o_offered_mtime)) {
+                add_difference("MTime is not a date this tool can parse: "
+                               + o_result.zsync_mtime);
+            } else if (b_have_status) {
+                o_installed_mtime = o_installed_status.st_mtime;
+                if (o_installed_mtime != o_offered_mtime) {
+                    add_difference("MTime differs: offered " + o_result.zsync_mtime
+                                   + ", installed " + std::to_string(o_installed_mtime));
+                }
+            }
+        }
+        const std::string s_offered_version =
+            integration_version_from_filename(o_result.asset_name);
+        if (s_offered_version.empty()) {
+            o_result.relation =
+                "same" == o_result.identity ? "same-file" : "other-file";
+            return;
+        }
+        o_result.latest_version = s_offered_version;
     }
 
     if (o_result.installed_version.empty()) {
@@ -1878,7 +2390,11 @@ std::string update_check_sentence(const update_check_o &o_check) {
         return "up to date: the transport offers the file that is installed";
     }
     if ("other-file" == o_check.relation) {
-        return "a different file is offered: " + o_check.asset_name
+        std::string s_sentence = "a different file is offered: " + o_check.asset_name;
+        if (!o_check.identity_differences.empty()) {
+            s_sentence += " (" + join_sentences(o_check.identity_differences, "; ") + ")";
+        }
+        return s_sentence
                + " (the transport names no version, so this tool cannot tell whether it is "
                  "newer)";
     }
@@ -1915,6 +2431,16 @@ void print_update_check_text(const update_check_o &o_check) {
             std::cout << "  (" << o_check.i_zsync_size << " bytes)";
         }
         std::cout << '\n';
+    }
+    if (!o_check.zsync_sha1.empty()) {
+        std::cout << "  zsync-sha1: " << o_check.zsync_sha1 << '\n';
+    }
+    if (!o_check.zsync_mtime.empty()) {
+        std::cout << "  zsync-mtime: " << o_check.zsync_mtime << '\n';
+    }
+    if (!o_check.identity_differences.empty()) {
+        std::cout << "  identity: "
+                  << join_sentences(o_check.identity_differences, "; ") << '\n';
     }
 }
 
@@ -2052,12 +2578,22 @@ bool download_file(const std::string &s_url, const std::string &s_path, std::str
         s_error = "curl is not installed, so nothing can be downloaded";
         return false;
     }
+    std::vector<std::string> o_command = {
+        "curl", "-sS", "-L", "-f", "--connect-timeout", "20", "--speed-limit", "1024",
+        "--speed-time", "60", "-H", "User-Agent: " + tool_user_agent()};
+    if (is_github_url(s_url)) {
+        const std::string s_token = github_token();
+        if (!s_token.empty()) {
+            o_command.push_back("-H");
+            o_command.push_back("Authorization: Bearer " + s_token);
+        }
+    }
+    o_command.push_back("-o");
+    o_command.push_back(s_path);
+    o_command.push_back("--progress-bar");
+    o_command.push_back(s_url);
     int i_status = 0;
-    const bool b_ran = run_inherit({"curl", "-sS", "-L", "-f", "--connect-timeout", "20",
-                                    "--speed-limit", "1024", "--speed-time", "60",
-                                    "-H", "User-Agent: " + tool_user_agent(),
-                                    "-o", s_path, "--progress-bar", s_url},
-                                   i_status);
+    const bool b_ran = run_inherit(o_command, i_status);
     if (!b_ran) {
         s_error = "cannot run curl";
         return false;
@@ -2130,7 +2666,11 @@ bool verify_download(const std::string &s_path, const std::string &s_digest_url,
     } else if (!s_digest_url.empty()) {
         std::string s_body;
         std::string s_fetch_error;
-        if (http_get(s_digest_url, {}, false, s_body, s_fetch_error)) {
+        http_response_o o_digest_response;
+        const bool b_fetched = http_get(s_digest_url, {}, false, is_github_url(s_digest_url),
+                                        o_digest_response, s_fetch_error);
+        if (b_fetched && http_status_ok(o_digest_response)) {
+            s_body = o_digest_response.s_body;
             const std::string s_published = first_hex_digest(s_body);
             if (s_published.empty()) {
                 o_result.problem = "the published digest file holds no digest";
@@ -2148,6 +2688,9 @@ bool verify_download(const std::string &s_path, const std::string &s_digest_url,
         } else {
             // The release named a digest but it could not be fetched: that is not a
             // mismatch, but it is not a verification either.
+            if (s_fetch_error.empty()) {
+                s_fetch_error = "HTTP " + std::to_string(o_digest_response.i_status);
+            }
             o_result.problem = "the published digest could not be fetched: " + s_fetch_error;
         }
     }
@@ -2513,7 +3056,12 @@ int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_no
                           << "\",\"appimage_asset_size\":" << o_check.i_asset_size
                           << ",\"zsync_asset\":\"" << json_escape(o_check.zsync_name)
                           << "\",\"zsync_asset_size\":" << o_check.i_zsync_size
-                          << ",\"download_url\":\"" << json_escape(o_check.download_url)
+                          << ",\"zsync_filename\":\"" << json_escape(o_check.asset_name)
+                          << "\",\"zsync_length\":" << o_check.i_asset_size
+                          << ",\"zsync_sha1\":\"" << json_escape(o_check.zsync_sha1)
+                          << "\",\"zsync_mtime\":\"" << json_escape(o_check.zsync_mtime)
+                          << "\",\"zsync_identity\":\"" << json_escape(o_check.identity)
+                          << "\",\"download_url\":\"" << json_escape(o_check.download_url)
                           << "\",\"problem\":\"" << json_escape(o_check.problem) << "\"}";
             }
             std::cout << "]}\n";

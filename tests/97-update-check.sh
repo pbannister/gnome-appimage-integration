@@ -157,14 +157,15 @@ Filename: Probe-2.0.0-x86_64.AppImage
 MTime: Fri, 01 Jan 2027 00:00:00 +0000
 Blocksize: 2048
 Length: 123456
+SHA-1: 0000000000000000000000000000000000000000
 ZSYNC
 cat > "$DIRECTORY_WWW/Other-latest-x86_64.AppImage.zsync" <<'ZSYNC'
 zsync: 0.6.2
 Filename: Probe.AppImage
-Length: 111
 ZSYNC
 # The AppImage's own name is ProbeUpdate.AppImage, so the first server names a different
-# file and the second names the file that is installed.
+# file and the second names the file that is installed.  The second file's identity
+# fields are rewritten below once the installed copy exists.
 python3 -m http.server 8080 --bind 127.0.0.1 --directory "$DIRECTORY_WWW" \
     > "$DIRECTORY_TEMP/server.log" 2>&1 &
 PID_SERVER=$!
@@ -172,21 +173,71 @@ sleep 1
 
 "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/ProbeUpdate.AppImage" \
     > "$DIRECTORY_TEMP/check.txt" 2>&1 || true
-grep -q 'a different file is offered: Probe-2.0.0-x86_64.AppImage' "$DIRECTORY_TEMP/check.txt" \
-    || fail_test "the check did not report the offered file: $(cat "$DIRECTORY_TEMP/check.txt")"
-grep -q 'the transport names no version' "$DIRECTORY_TEMP/check.txt" \
-    || fail_test "the check claimed more than the transport says"
+grep -q 'an update is available: 2.0.0' "$DIRECTORY_TEMP/check.txt" \
+    || fail_test "the check did not read the version out of the offered name: $(cat "$DIRECTORY_TEMP/check.txt")"
+grep -q 'Filename differs: offered Probe-2.0.0-x86_64.AppImage' "$DIRECTORY_TEMP/check.txt" \
+    || fail_test "the check did not compare the offered file name: $(cat "$DIRECTORY_TEMP/check.txt")"
+grep -q 'Length differs: offered 123456' "$DIRECTORY_TEMP/check.txt" \
+    || fail_test "the check did not compare Length: $(cat "$DIRECTORY_TEMP/check.txt")"
+grep -q 'SHA-1 differs: offered 0000000000000000000000000000000000000000' \
+    "$DIRECTORY_TEMP/check.txt" \
+    || fail_test "the check did not compare SHA-1: $(cat "$DIRECTORY_TEMP/check.txt")"
+grep -q 'MTime differs: offered Fri, 01 Jan 2027 00:00:00 +0000' \
+    "$DIRECTORY_TEMP/check.txt" \
+    || fail_test "the check did not compare MTime: $(cat "$DIRECTORY_TEMP/check.txt")"
 
-# The zsync file names Probe.AppImage, and so does this copy, so the check must say the
-# transport offers the file that is installed.
+# The zsync file names Probe.AppImage and gives the installed copy's own identity, so
+# the check must say the transport offers the file that is installed.
 mkdir -p "$DIRECTORY_TEMP/same"
+touch -d '2026-01-02 03:04:05 UTC' "$DIRECTORY_TEMP/same/Probe.AppImage" 2>/dev/null || true
 printf 'zsync|http://127.0.0.1:8080/Other-latest-x86_64.AppImage.zsync' \
     > "$DIRECTORY_TEMP/upd_info_same"
 build_with_upd_info "$DIRECTORY_TEMP/upd_info_same" "$DIRECTORY_TEMP/same/Probe.AppImage"
+touch -d '2026-01-02 03:04:05 UTC' "$DIRECTORY_TEMP/same/Probe.AppImage"
+cat > "$DIRECTORY_WWW/Other-latest-x86_64.AppImage.zsync" <<ZSYNC
+zsync: 0.6.2
+Filename: Probe.AppImage
+Length: $(stat -c %s "$DIRECTORY_TEMP/same/Probe.AppImage")
+SHA-1: $(sha1sum "$DIRECTORY_TEMP/same/Probe.AppImage" | cut -d' ' -f1)
+MTime: Fri, 02 Jan 2026 03:04:05 +0000
+ZSYNC
 "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/same/Probe.AppImage" \
     > "$DIRECTORY_TEMP/same.txt" 2>&1
 grep -q 'up to date: the transport offers the file that is installed' "$DIRECTORY_TEMP/same.txt" \
-    || fail_test "the check did not recognise the installed file name"
+    || fail_test "the check did not recognise the installed file identity: $(cat "$DIRECTORY_TEMP/same.txt")"
+
+# Each identity field on its own is enough to tell the offered file apart when the name
+# carries no version.
+check_identity_mismatch() { # <short name> <offered name> <expected detail> <header lines>
+    directory="$DIRECTORY_TEMP/$1"
+    mkdir -p "$directory"
+    printf 'zsync|http://127.0.0.1:8080/%s-latest-x86_64.AppImage.zsync' "$1" \
+        > "$DIRECTORY_TEMP/upd_info_$1"
+    build_with_upd_info "$DIRECTORY_TEMP/upd_info_$1" "$directory/Probe.AppImage"
+    touch -d '2026-01-02 03:04:05 UTC' "$directory/Probe.AppImage"
+    cat > "$DIRECTORY_WWW/$1-latest-x86_64.AppImage.zsync" <<ZSYNC
+zsync: 0.6.2
+Filename: $2
+$4
+ZSYNC
+    "$DIRECTORY_BUILD/appimage-integrate" update --check "$directory/Probe.AppImage" \
+        > "$DIRECTORY_TEMP/$1.txt" 2>&1 || true
+    grep -qF -- "a different file is offered: $2" "$DIRECTORY_TEMP/$1.txt" \
+        || fail_test "$1 did not report an offered different file: $(cat "$DIRECTORY_TEMP/$1.txt")"
+    grep -qF -- "$3" "$DIRECTORY_TEMP/$1.txt" \
+        || fail_test "$1 did not report $3: $(cat "$DIRECTORY_TEMP/$1.txt")"
+    grep -q 'the transport names no version' "$DIRECTORY_TEMP/$1.txt" \
+        || fail_test "$1 claimed a version the transport does not name"
+}
+check_identity_mismatch Length Probe.AppImage 'Length differs: offered 111' 'Length: 111'
+check_identity_mismatch Sha1 Probe.AppImage \
+    'SHA-1 differs: offered 0000000000000000000000000000000000000000' \
+    'SHA-1: 0000000000000000000000000000000000000000'
+check_identity_mismatch Mtime Probe.AppImage \
+    'MTime differs: offered Fri, 01 Jan 2027 00:00:00 +0000' \
+    'MTime: Fri, 01 Jan 2027 00:00:00 +0000'
+check_identity_mismatch Filename ProbeCopy.AppImage \
+    'Filename differs: offered ProbeCopy.AppImage' ''
 
 echo "=== update --check --json reports the fields ==="
 "$DIRECTORY_BUILD/appimage-integrate" update --check --json \
@@ -201,9 +252,116 @@ check = data["checks"][0]
 assert check["appimage_asset"] == "Probe-2.0.0-x86_64.AppImage", check
 assert check["appimage_asset_size"] == 123456, check
 assert check["installed_version"] == "1.0.0", check
+assert check["latest_version"] == "2.0.0", check
+assert check["update_available"] is True, check
+assert check["zsync_sha1"] == "0000000000000000000000000000000000000000", check
+assert check["zsync_mtime"] == "Fri, 01 Jan 2027 00:00:00 +0000", check
 assert check["problem"] == "", check
 print("update check json ok")
 PYTHON
+
+echo "=== GitHub API encoding, pagination, drafts, tokens, and errors ==="
+cat > "$DIRECTORY_TEMP/upd_info_encoded" <<'VALUE'
+gh-releases-zsync|Some Owner|Some Repo|v1.0+tag|Probe*x86_64*.AppImage.zsync
+VALUE
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_encoded" "$DIRECTORY_TEMP/Encoded.AppImage"
+"$DIRECTORY_BUILD/appimage-inspect" --update-url "$DIRECTORY_TEMP/Encoded.AppImage" \
+    > "$DIRECTORY_TEMP/encoded.txt" 2>&1
+grep -q '^update-request-url: https://api.github.com/repos/Some%20Owner/Some%20Repo/releases/tags/v1.0%2Btag$' \
+    "$DIRECTORY_TEMP/encoded.txt" \
+    || fail_test "GitHub owner, repository or tag was not URL-encoded: $(cat "$DIRECTORY_TEMP/encoded.txt")"
+
+DIRECTORY_FAKE_CURL="$DIRECTORY_TEMP/fakecurl"
+mkdir -p "$DIRECTORY_FAKE_CURL"
+cat > "$DIRECTORY_FAKE_CURL/curl" <<'FAKECURL'
+#!/bin/sh
+url=
+header=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -H) header=$2; [ -n "${FAKE_CURL_LOG:-}" ] && printf '%s\n' "$header" >> "$FAKE_CURL_LOG"; shift ;;
+        -D|-r|-o|--max-time) shift ;;
+        http://*|https://*) url=$1 ;;
+    esac
+    shift
+done
+[ -n "${FAKE_CURL_LOG:-}" ] && printf 'url=%s\n' "$url" >> "$FAKE_CURL_LOG"
+emit_json() { # <status line> <extra headers> <body>
+    printf '%b\r\n%b\r\n\r\n%s' "$1" "$2" "$3"
+}
+case "$url" in
+    "https://api.github.com/repos/Owner/Repo/releases?per_page=20")
+        emit_json "HTTP/1.1 200 OK" \
+            'Link: <https://api.github.com/repos/Owner/Repo/releases?per_page=20&page=2>; rel="next"' \
+            '[{"tag_name":"v9.9.9","prerelease":true,"draft":true,"assets":[{"name":"Probe-9.9.9-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/9.zsync"},{"name":"Probe-9.9.9-x86_64.AppImage","size":100,"browser_download_url":"https://example.invalid/9.AppImage"}]},{"tag_name":"v1.0.0","prerelease":false,"draft":false,"assets":[]}]' ;;
+    "https://api.github.com/repos/Owner/Repo/releases?per_page=20&page=2")
+        emit_json "HTTP/1.1 200 OK" '' \
+            '[{"tag_name":"v2.0.0","prerelease":true,"draft":false,"assets":[{"name":"Probe-2.0.0-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/Probe-2.0.0-x86_64.AppImage.zsync"},{"name":"Probe-2.0.0-x86_64.AppImage","size":123456,"browser_download_url":"https://example.invalid/Probe-2.0.0-x86_64.AppImage"}]}]' ;;
+    "https://api.github.com/repos/RateOwner/RateRepo/releases/latest")
+        emit_json "HTTP/1.1 403 Forbidden" \
+            'X-RateLimit-Remaining: 0\r\nX-RateLimit-Reset: 1800000000' \
+            '{"message":"API rate limit exceeded for 127.0.0.1."}' ;;
+    "https://api.github.com/repos/NotFoundOwner/NotFoundRepo/releases/latest")
+        emit_json "HTTP/1.1 404 Not Found" '' '{"message":"Not Found"}' ;;
+    *) printf 'fake curl: unexpected URL %s\n' "$url" >&2; exit 22 ;;
+esac
+FAKECURL
+chmod 755 "$DIRECTORY_FAKE_CURL/curl"
+FAKE_LOG="$DIRECTORY_TEMP/fake-curl.log"
+: > "$FAKE_LOG"
+cat > "$DIRECTORY_TEMP/upd_info_pages" <<'VALUE'
+gh-releases-zsync|Owner|Repo|latest-pre|Probe*x86_64*.AppImage.zsync
+VALUE
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_pages" "$DIRECTORY_TEMP/Pages.AppImage"
+env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+    FAKE_CURL_LOG="$FAKE_LOG" GITHUB_TOKEN=secret-token \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Pages.AppImage" \
+    > "$DIRECTORY_TEMP/pages.txt" 2>&1
+grep -q 'an update is available: 2.0.0' "$DIRECTORY_TEMP/pages.txt" \
+    || fail_test "a later release-list page was not read: $(cat "$DIRECTORY_TEMP/pages.txt")"
+if grep -q '9.9.9' "$DIRECTORY_TEMP/pages.txt"; then
+    fail_test "a draft release was offered: $(cat "$DIRECTORY_TEMP/pages.txt")"
+fi
+grep -q 'page=2' "$FAKE_LOG" \
+    || fail_test "the next release-list page was not requested: $(cat "$FAKE_LOG")"
+grep -q 'Authorization: Bearer secret-token' "$FAKE_LOG" \
+    || fail_test "the GitHub token from the environment was not sent: $(cat "$FAKE_LOG")"
+if grep -q 'secret-token' "$DIRECTORY_TEMP/pages.txt"; then
+    fail_test "the GitHub token was leaked in the report"
+fi
+
+cat > "$DIRECTORY_TEMP/upd_info_rate" <<'VALUE'
+gh-releases-zsync|RateOwner|RateRepo|latest|Probe*x86_64*.AppImage.zsync
+VALUE
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_rate" "$DIRECTORY_TEMP/Rate.AppImage"
+if env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+        FAKE_CURL_LOG="$FAKE_LOG" GITHUB_TOKEN=secret-token \
+        "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Rate.AppImage" \
+        > "$DIRECTORY_TEMP/rate.txt" 2>&1; then
+    fail_test "a rate-limited GitHub API check succeeded"
+fi
+grep -q 'GitHub API rate limit exceeded' "$DIRECTORY_TEMP/rate.txt" \
+    || fail_test "the rate limit was not named: $(cat "$DIRECTORY_TEMP/rate.txt")"
+grep -q 'resetting at ' "$DIRECTORY_TEMP/rate.txt" \
+    || fail_test "the rate-limit reset time was not reported: $(cat "$DIRECTORY_TEMP/rate.txt")"
+grep -q 'GITHUB_TOKEN' "$DIRECTORY_TEMP/rate.txt" \
+    || fail_test "the rate-limit message did not suggest a token: $(cat "$DIRECTORY_TEMP/rate.txt")"
+if grep -q 'secret-token' "$DIRECTORY_TEMP/rate.txt"; then
+    fail_test "the GitHub token was leaked in a rate-limit report"
+fi
+
+cat > "$DIRECTORY_TEMP/upd_info_404" <<'VALUE'
+gh-releases-zsync|NotFoundOwner|NotFoundRepo|latest|Probe*x86_64*.AppImage.zsync
+VALUE
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_404" "$DIRECTORY_TEMP/NotFound.AppImage"
+if env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+        FAKE_CURL_LOG="$FAKE_LOG" \
+        "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/NotFound.AppImage" \
+        > "$DIRECTORY_TEMP/notfound.txt" 2>&1; then
+    fail_test "a GitHub API 404 succeeded"
+fi
+grep -q 'GitHub API answered HTTP 404: Not Found' "$DIRECTORY_TEMP/notfound.txt" \
+    || fail_test "the GitHub API error was not reported clearly: $(cat "$DIRECTORY_TEMP/notfound.txt")"
 
 echo "=== the launcher gets an Update item, because the file carries update information ==="
 DIRECTORY_XDG="$DIRECTORY_TEMP/xdg"

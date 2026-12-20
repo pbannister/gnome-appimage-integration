@@ -109,7 +109,7 @@ build_appimage_with_upd "$DIRECTORY_TEMP/new" "$DIRECTORY_WWW/Probe-latest-x86_6
     "$BASE_URL/Probe-latest-x86_64.AppImage.zsync"
 cat > "$DIRECTORY_WWW/Probe-latest-x86_64.AppImage.zsync" <<'ZSYNC'
 zsync: 0.6.2
-Filename: Probe-2.0.0-x86_64.AppImage
+Filename: Probe-latest-x86_64.AppImage
 Length: 4096
 ZSYNC
 
@@ -250,7 +250,7 @@ PID_SERVER=$!
 sleep 1
 
 FILE_MANAGED="$DIRECTORY_HOME/Applications/Probe.AppImage"
-FILE_NEW="$DIRECTORY_HOME/Applications/Probe-2.0.0-x86_64.AppImage"
+FILE_NEW="$DIRECTORY_HOME/Applications/Probe-latest-x86_64.AppImage"
 
 echo "=== two launchers for one file, and the transport's Update action ==="
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes \
@@ -287,7 +287,7 @@ run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --force --dry-run "$
     > "$DIRECTORY_TEMP/dry.txt" 2>&1
 grep -q 'dry run: nothing was written' "$DIRECTORY_TEMP/dry.txt" \
     || fail_test "the dry run did not say it wrote nothing"
-grep -q 'will be placed beside it as: Probe-2.0.0-x86_64.AppImage' "$DIRECTORY_TEMP/dry.txt" \
+grep -q 'will be placed beside it as: Probe-latest-x86_64.AppImage' "$DIRECTORY_TEMP/dry.txt" \
     || fail_test "the dry run did not name the file it would download"
 if [ -f "$FILE_NEW" ]; then
     fail_test "the dry run downloaded the file"

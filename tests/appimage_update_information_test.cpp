@@ -61,6 +61,12 @@ void test_github_release_values() {
               == o_tag.request_url,
           "a specific tag must resolve to the tag endpoint");
     check(!o_tag.request_is_list, "a specific tag is not a list request");
+
+    const update_information_o o_encoded = understand_update_information(
+        "gh-releases-zsync|Some Owner|Repo+Name|v1.0+build/1|App*zsync");
+    check("https://api.github.com/repos/Some%20Owner/Repo%2BName/releases/tags/v1.0%2Bbuild%2F1"
+              == o_encoded.request_url,
+          "owner, repository and tag must be percent-encoded path segments");
 }
 
 void test_zsync() {

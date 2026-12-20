@@ -135,6 +135,10 @@ enum class integration_sandbox_e {
     firejail,
 };
 
+// Find a dotted version in a file name, for example
+// FreeCAD_1.1.3-Linux-x86_64.AppImage -> 1.1.3.  A leading v or V is not part of it.
+std::string integration_version_from_filename(const std::string &s_filename);
+
 // The name as it is written in a record and asked for on the command line.
 std::string integration_sandbox_name(integration_sandbox_e e_sandbox);
 

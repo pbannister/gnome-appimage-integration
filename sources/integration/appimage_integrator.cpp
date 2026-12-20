@@ -997,6 +997,10 @@ std::vector<std::string> appimage_mount_reasons(
     return o_reasons;
 }
 
+std::string integration_version_from_filename(const std::string &s_filename) {
+    return version_from_filename(s_filename);
+}
+
 std::string integration_sandbox_name(integration_sandbox_e e_sandbox) {
     switch (e_sandbox) {
         case integration_sandbox_e::firejail:
