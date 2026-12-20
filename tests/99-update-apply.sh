@@ -80,6 +80,8 @@ make_payload "$DIRECTORY_TEMP/delta" 1.0.0 Delta "Delta App" delta-old
 make_payload "$DIRECTORY_TEMP/delta-new" 2.0.0 Delta "Delta App" delta-new-and-longer
 make_payload "$DIRECTORY_TEMP/fallback" 1.0.0 Fallback "Fallback App" fallback-old
 make_payload "$DIRECTORY_TEMP/fallback-new" 2.0.0 Fallback "Fallback App" fallback-new-and-longer
+make_payload "$DIRECTORY_TEMP/alias" 1.0.0 Alias "Alias App" alias-old
+make_payload "$DIRECTORY_TEMP/alias-new" 2.0.0 Alias "Alias App" alias-new-and-longer
 
 DIRECTORY_WWW="$DIRECTORY_TEMP/www"
 mkdir -p "$DIRECTORY_WWW"
@@ -183,6 +185,19 @@ build_appimage_with_upd "$DIRECTORY_TEMP/fallback-new" \
 cat > "$DIRECTORY_WWW/Fallback-latest-x86_64.AppImage.zsync" <<'ZSYNC'
 zsync: 0.6.2
 Filename: Fallback-2.0.0-x86_64.AppImage
+ZSYNC
+
+# An alias .zsync: the URL header names the versioned file, and the .zsync URL's
+# own name is not served at all.
+build_appimage_with_upd "$DIRECTORY_TEMP/alias" "$DIRECTORY_TEMP/Alias.AppImage" \
+    "$BASE_URL/Alias-latest-x86_64.AppImage.zsync"
+build_appimage_with_upd "$DIRECTORY_TEMP/alias-new" \
+    "$DIRECTORY_WWW/Alias-2.0.0-x86_64.AppImage" \
+    "$BASE_URL/Alias-latest-x86_64.AppImage.zsync"
+cat > "$DIRECTORY_WWW/Alias-latest-x86_64.AppImage.zsync" <<'ZSYNC'
+zsync: 0.6.2
+Filename: Alias-2.0.0-x86_64.AppImage
+URL: Alias-2.0.0-x86_64.AppImage
 ZSYNC
 
 DIRECTORY_HOME="$DIRECTORY_TEMP/home"
@@ -451,6 +466,23 @@ grep -q 'the zsync client (zsync) could not fetch a delta; downloaded from' \
     || fail_test "the update did not say it fell back to the full download: $(cat "$DIRECTORY_TEMP/fallback.txt")"
 grep -q -- '-i ' "$DIRECTORY_TEMP/zsync-args.txt" \
     || fail_test "the fallback case did not try the zsync client first"
+
+echo "=== the .zsync URL header names the file to download ==="
+FILE_ALIAS="$DIRECTORY_HOME/Applications/Alias.AppImage"
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes \
+    "$DIRECTORY_TEMP/Alias.AppImage" > /dev/null 2>&1
+run_with_zsync_stub env ZSYNC_STUB_FAIL=1 \
+    "$DIRECTORY_BUILD/appimage-integrate" update --force --yes "$FILE_ALIAS" \
+    > "$DIRECTORY_TEMP/alias.txt" 2>&1
+FILE_ALIAS_NEW="$DIRECTORY_HOME/Applications/Alias-2.0.0-x86_64.AppImage"
+if [ ! -f "$FILE_ALIAS_NEW" ]; then
+    fail_test "the update did not fetch the file named by the .zsync URL header: $(cat "$DIRECTORY_TEMP/alias.txt")"
+fi
+if [ "$(version_of "$FILE_ALIAS_NEW")" != "2.0.0" ]; then
+    fail_test "the file named by the .zsync URL header is not the offered build"
+fi
+grep -q "downloaded from $BASE_URL/Alias-2.0.0-x86_64.AppImage" "$DIRECTORY_TEMP/alias.txt" \
+    || fail_test "the update did not resolve the URL header against the .zsync URL: $(cat "$DIRECTORY_TEMP/alias.txt")"
 
 echo "=== update --json reports the installed path ==="
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --json "$FILE_NEW" \

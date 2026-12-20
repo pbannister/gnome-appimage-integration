@@ -1671,6 +1671,30 @@ std::string release_version(const std::string &s_tag) {
     return s_tag;
 }
 
+// Resolve a URL reference from a .zsync header (the URL: line) against the
+// .zsync file's own URL: the reference may be absolute, host-relative, or
+// relative to the .zsync file's directory.  An alias .zsync often names a
+// different, versioned file than the .zsync URL's basename.
+std::string resolve_url_reference(const std::string &s_base, const std::string &s_reference) {
+    if (std::string::npos != s_reference.find("://")) {
+        return s_reference;
+    }
+    const std::size_t i_scheme = s_base.find("://");
+    const std::size_t i_host_start = std::string::npos == i_scheme ? 0 : i_scheme + 3;
+    const std::size_t i_path = s_base.find('/', i_host_start);
+    const std::string s_origin =
+        std::string::npos == i_path ? s_base : s_base.substr(0, i_path);
+    if (!s_reference.empty() && '/' == s_reference[0]) {
+        return s_origin + s_reference;
+    }
+    const std::size_t i_last_slash = s_base.rfind('/');
+    if (std::string::npos == i_last_slash
+        || (std::string::npos != i_scheme && i_last_slash < i_scheme + 3)) {
+        return s_origin + "/" + s_reference;
+    }
+    return s_base.substr(0, i_last_slash + 1) + s_reference;
+}
+
 // Ask the transport named by one update-information value what it has, and compare that
 // with the installed version.  Fills `o_result.problem` rather than failing.
 void check_update(const std::string &s_appimage, const std::string &s_information,
@@ -1747,15 +1771,19 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
             return;
         }
         // A .zsync file starts with "key: value" header lines; Filename names the
-        // AppImage this zsync file updates.
+        // AppImage this zsync file updates, and URL names where it lives when it is
+        // not beside the .zsync file.
         std::istringstream o_lines(s_body);
         std::string s_line;
+        std::string s_target_url;
         while (std::getline(o_lines, s_line)) {
             const std::string s_trimmed = trim_spaces(s_line);
             if (0 == s_trimmed.compare(0, 9, "Filename:")) {
                 o_result.asset_name = trim_spaces(s_trimmed.substr(9));
             } else if (0 == s_trimmed.compare(0, 7, "Length:")) {
                 o_result.i_asset_size = std::atoll(trim_spaces(s_trimmed.substr(7)).c_str());
+            } else if (0 == s_trimmed.compare(0, 4, "URL:")) {
+                s_target_url = trim_spaces(s_trimmed.substr(4));
             }
         }
         if (o_result.asset_name.empty()) {
@@ -1767,7 +1795,9 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
         o_result.relation =
             o_result.asset_name == fs::path(s_appimage).filename().string() ? "same-file"
                                                                            : "other-file";
-        o_result.download_url = o_update.image_pattern;
+        o_result.download_url = s_target_url.empty()
+                                    ? o_update.image_pattern
+                                    : resolve_url_reference(o_update.request_url, s_target_url);
         o_result.zsync_url = o_update.request_url;
         return;
     }
@@ -1981,7 +2011,7 @@ bool download_file(const std::string &s_url, const std::string &s_path, std::str
         return false;
     }
     int i_status = 0;
-    const bool b_ran = run_inherit({"curl", "-sS", "-L", "--connect-timeout", "20",
+    const bool b_ran = run_inherit({"curl", "-sS", "-L", "-f", "--connect-timeout", "20",
                                     "--speed-limit", "1024", "--speed-time", "60",
                                     "-H", "User-Agent: " + tool_user_agent(),
                                     "-o", s_path, "--progress-bar", s_url},
