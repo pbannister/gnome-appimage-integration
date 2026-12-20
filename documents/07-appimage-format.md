@@ -110,7 +110,7 @@ two and takes the first entry that fits, newest first.
 
 `pling-v1-zsync` names a Pling product and a file-name pattern rather than a zsync file: Pling
 does not host the `.zsync`, so the transport needs Pling's own API. This project recognises it
-and says that it cannot be checked, rather than pretending it can.
+and refuses it with the stable reason `pling-v1-zsync has no documented stable unauthenticated product lookup API`, without making a network request, rather than pretending it can check it.
 
 The value is a claim by the file about where its successors live. Reading it is free; following
 it means asking a third party for a download, so this project keeps the two apart: it resolves the

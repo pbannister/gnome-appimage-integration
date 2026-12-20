@@ -54,6 +54,12 @@ struct update_information_o {
     std::string image_pattern;
 };
 
+// The stable reason reported for a well-formed pling-v1-zsync value: the
+// transport is recognised, but no stable unauthenticated product lookup API is
+// documented, so no request is made.
+inline constexpr const char *PLING_V1_REFUSAL_REASON =
+    "pling-v1-zsync has no documented stable unauthenticated product lookup API";
+
 // Understand one update-information value.  Never reads anything but the string.
 update_information_o understand_update_information(const std::string &s_text);
 

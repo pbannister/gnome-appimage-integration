@@ -185,9 +185,14 @@ update_information_o understand_update_information(const std::string &s_text) {
             return o_information;
         }
         o_information.image_pattern = o_information.fields[1];
-        o_information.problem = "this tool cannot check pling-v1-zsync yet";
+        if (o_information.fields[0].empty() || o_information.fields[1].empty()) {
+            o_information.problem =
+                "pling-v1-zsync has an empty field, so it names no product or file pattern";
+            return o_information;
+        }
         o_information.description = "Pling product " + o_information.fields[0] + ", file "
                                     + o_information.image_pattern;
+        o_information.problem = PLING_V1_REFUSAL_REASON;
         return o_information;
     }
 

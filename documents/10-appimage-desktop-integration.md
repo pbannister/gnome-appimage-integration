@@ -284,7 +284,8 @@ the installed version; `audit` reports a value that cannot work, and `audit --ch
 AppImages have an update waiting. Two of the specification's transports are dead or impractical
 (`bintray-zsync`, and `pling-v1-zsync`, which Pling does not serve as a zsync file), and
 `appimagetool`'s `--guess` option has been embedded as if it were a transport; all three are named
-rather than treated as a network error.
+rather than treated as a network error. `pling-v1-zsync` is refused with the stable reason
+`pling-v1-zsync has no documented stable unauthenticated product lookup API`, and no request is made.
 
 `appimage-integrate update` downloads the file the transport offers **under its own name**, beside
 the one it replaces, and only after verifying the download: the release's published `<asset>-SHA256.txt` is compared when the release

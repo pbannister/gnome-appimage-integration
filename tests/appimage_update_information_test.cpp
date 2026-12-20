@@ -7,6 +7,7 @@
 #include <iostream>
 #include <string>
 
+using gnome_appimage::appimage::PLING_V1_REFUSAL_REASON;
 using gnome_appimage::appimage::understand_update_information;
 using gnome_appimage::appimage::update_information_o;
 using gnome_appimage::appimage::update_pattern_matches;
@@ -112,9 +113,17 @@ void test_unusable_values() {
     const update_information_o o_pling =
         understand_update_information("pling-v1-zsync|1623134|*-stable-x86_64.AppImage");
     check(update_transport_e::pling_v1 == o_pling.transport, "pling must be recognised");
-    check(!o_pling.usable, "pling must not be usable yet");
+    check(!o_pling.usable, "pling must stay refused");
     check("*-stable-x86_64.AppImage" == o_pling.image_pattern,
           "pling must keep the file pattern");
+    check(PLING_V1_REFUSAL_REASON == o_pling.problem,
+          "pling must report the stable refusal reason");
+    check("" == o_pling.request_url, "pling must name no request URL");
+    const update_information_o o_pling_empty =
+        understand_update_information("pling-v1-zsync||file.AppImage");
+    check(!o_pling_empty.usable, "an empty pling product id must be refused");
+    check(o_pling_empty.problem.find("empty field") != std::string::npos,
+          "an empty pling field must be called out");
 
     const update_information_o o_short = understand_update_information("zsync");
     check(!o_short.usable, "a transport with no fields must not be usable");

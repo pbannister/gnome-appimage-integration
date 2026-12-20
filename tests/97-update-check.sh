@@ -307,6 +307,64 @@ case "$url" in
 esac
 FAKECURL
 chmod 755 "$DIRECTORY_FAKE_CURL/curl"
+
+echo "=== pling-v1-zsync is refused with its stable reason, without a request ==="
+PLING_REASON='pling-v1-zsync has no documented stable unauthenticated product lookup API'
+printf 'pling-v1-zsync|1623134|Probe-*-x86_64.AppImage' > "$DIRECTORY_TEMP/upd_info_pling"
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_pling" "$DIRECTORY_TEMP/Pling.AppImage"
+"$DIRECTORY_BUILD/appimage-inspect" --update-url "$DIRECTORY_TEMP/Pling.AppImage" \
+    > "$DIRECTORY_TEMP/pling-inspect.txt" 2>&1
+grep -q '^update-transport: pling-v1-zsync$' "$DIRECTORY_TEMP/pling-inspect.txt" \
+    || fail_test "inspect did not name the pling transport"
+grep -qF 'update-description: Pling product 1623134, file Probe-*-x86_64.AppImage' \
+    "$DIRECTORY_TEMP/pling-inspect.txt" \
+    || fail_test "inspect did not describe the pling fields"
+grep -qF 'update-image-pattern: Probe-*-x86_64.AppImage' "$DIRECTORY_TEMP/pling-inspect.txt" \
+    || fail_test "inspect did not keep the pling file pattern"
+grep -q '^update-usable: no$' "$DIRECTORY_TEMP/pling-inspect.txt" \
+    || fail_test "pling was called usable"
+grep -qF "update-problem: $PLING_REASON" "$DIRECTORY_TEMP/pling-inspect.txt" \
+    || fail_test "inspect did not report the stable pling refusal reason: $(cat "$DIRECTORY_TEMP/pling-inspect.txt")"
+
+PLING_LOG="$DIRECTORY_TEMP/pling-curl.log"
+rm -f "$PLING_LOG"
+if env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+        FAKE_CURL_LOG="$PLING_LOG" \
+        "$DIRECTORY_BUILD/appimage-integrate" update --check \
+        "$DIRECTORY_TEMP/Pling.AppImage" > "$DIRECTORY_TEMP/pling-check.txt" 2>&1; then
+    fail_test "checking a pling-v1-zsync value succeeded"
+fi
+grep -qF "$PLING_REASON" "$DIRECTORY_TEMP/pling-check.txt" \
+    || fail_test "update --check did not report the stable pling refusal reason: $(cat "$DIRECTORY_TEMP/pling-check.txt")"
+if [ -e "$PLING_LOG" ]; then
+    fail_test "pling-v1-zsync invoked the HTTP client: $(cat "$PLING_LOG")"
+fi
+env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+    FAKE_CURL_LOG="$PLING_LOG" \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check --json \
+    "$DIRECTORY_TEMP/Pling.AppImage" > "$DIRECTORY_TEMP/pling-check.json" 2>&1 || true
+grep -qF "$PLING_REASON" "$DIRECTORY_TEMP/pling-check.json" \
+    || fail_test "update --check --json dropped the stable pling refusal reason"
+if [ -e "$PLING_LOG" ]; then
+    fail_test "pling-v1-zsync --json invoked the HTTP client"
+fi
+PLING_SUM_BEFORE=$(sha256sum "$DIRECTORY_TEMP/Pling.AppImage" | cut -d' ' -f1)
+if env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+        FAKE_CURL_LOG="$PLING_LOG" \
+        "$DIRECTORY_BUILD/appimage-integrate" update --yes \
+        "$DIRECTORY_TEMP/Pling.AppImage" > "$DIRECTORY_TEMP/pling-update.txt" 2>&1; then
+    fail_test "updating from a pling-v1-zsync value succeeded"
+fi
+grep -qF "$PLING_REASON" "$DIRECTORY_TEMP/pling-update.txt" \
+    || fail_test "update did not report the stable pling refusal reason"
+if [ -e "$PLING_LOG" ]; then
+    fail_test "pling-v1-zsync update invoked the HTTP client"
+fi
+PLING_SUM_AFTER=$(sha256sum "$DIRECTORY_TEMP/Pling.AppImage" | cut -d' ' -f1)
+if [ "$PLING_SUM_BEFORE" != "$PLING_SUM_AFTER" ]; then
+    fail_test "a refused pling update changed the AppImage"
+fi
+
 FAKE_LOG="$DIRECTORY_TEMP/fake-curl.log"
 : > "$FAKE_LOG"
 cat > "$DIRECTORY_TEMP/upd_info_pages" <<'VALUE'
