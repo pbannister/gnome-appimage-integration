@@ -151,6 +151,29 @@ are 64-bit ELF, whose section header fields sit at different offsets from the 32
 a 64-bit file with the 32-bit offsets yields zero for both, so the section looks absent. That was
 a real defect here until a signature test exposed it.
 
+## Payload Filesystem: ISO 9660 and zisofs
+
+The type 1 payload is an ISO 9660 filesystem with Rock Ridge names.
+Files marked with the zisofs signature are stored as a header, a block pointer table, and independently zlib-compressed blocks, which the ISO 9660 directory record counts as one file extent.
+
+| Offset | Width | Field |
+| ------ | ----- | ----- |
+| 0 | 8 | zisofs signature `37 e4 53 96 c9 db d6 07` |
+| 8 | 4 | uncompressed length, little-endian |
+| 12 | 1 | header size in 4-byte words, at least 4 |
+| 13 | 1 | log2 of the block size: 15, 16, or 17 |
+| 14 | 2 | reserved |
+
+- The pointer table starts at `header_size * 4` and holds `block_count + 1` little-endian 32-bit offsets relative to the start of the extent.
+- `block_count` is `ceil(uncompressed_length / 2^block_size_log2)`, or zero for an empty file.
+- The first pointer is at least the end of the pointer table; each later pointer is greater than the one before it and no larger than the extent length; the last pointer equals the extent length.
+- Each block between consecutive pointers is a complete zlib stream that expands to the block size, except the last, which expands to the remaining bytes.
+- An incompressible block can be slightly larger than its uncompressed size, so the pointer offset, not the block size, bounds a compressed block.
+- An empty file has no blocks and is a 20-byte extent: a 16-byte header and one pointer with value 20.
+
+The zisofs flag bit in an ISO 9660 directory record is not used for detection here; the header signature identifies a compressed file.
+The declared uncompressed length is bounded by the reader's `MAX_FILE_SIZE` (64 MiB) before any output buffer is allocated, so a compressed extent cannot expand without bound.
+
 ## Payload Filesystem: SquashFS
 
 The type 2 payload is a SquashFS image. Its superblock begins at `payload_offset`.
@@ -234,6 +257,8 @@ The AppImage reader in this project parses the container natively and does not d
 - Read uncompressed, gzip, lzma, lzo, lz4, xz, and zstd metadata and data blocks, including files stored in fragments.
 - lzo, lz4, and zstd are optional: the reader decompresses each when its decoder library is present at build time, and reports the compression as unsupported otherwise.
 - For a type 1 image, read the ISO 9660 primary volume descriptor, traverse directories with Rock Ridge names (`NM`) and symlinks (`SL`), and read the embedded `*.desktop` file and `.DirIcon` the same way.
+- For a type 1 image, decompress zisofs files block by block after validating the header and pointer table, and report the uncompressed length in directory entries and stat results.
+- Refuse a zisofs file whose declared uncompressed length exceeds `MAX_FILE_SIZE` before allocating its output buffer, and report malformed headers, bad pointers, trailing extent data, and corrupt blocks as errors.
 - For a type 1 image, read update information from the ISO 9660 primary volume descriptor's Application Use field (512 bytes at offset 33651 from the payload).
 
 File name conventions are recommendations, not requirements; the reader must not depend on the `.AppImage` extension.
@@ -243,5 +268,6 @@ File name conventions are recommendations, not requirements; the reader must not
 - Spec facts: verified 2026-09-21 against the AppImage Specification working draft and the libappimage sources.
 - Payload offset algorithm: verified 2026-09-21 against `ElfFile.cpp` and `runtime.c`.
 - SquashFS structures: verified 2026-09-21 against `squashfs_fs.h` from squashfs-tools 4.6.1.
-- Tooling on this host: `mksquashfs` and `unsquashfs` version 4.6.1 (2023-03-25).
+- zisofs layout: verified 2026-12-20 against extents produced by `mkzftree` 1.0.7 and `genisoimage -z` 1.1.11 on this host.
+- Tooling on this host: `mksquashfs` and `unsquashfs` version 4.6.1 (2023-03-25); `mkzftree` 1.0.7; `genisoimage` 1.1.11.
 </content>

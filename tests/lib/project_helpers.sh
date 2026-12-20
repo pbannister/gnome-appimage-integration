@@ -104,9 +104,15 @@ build_type1_appimage() {
     file_elf=$1
     directory_payload=$2
     file_output=$3
+    compression_mode=${4:-uncompressed}
     file_iso="$file_output.iso"
-    genisoimage -R -o "$file_iso" "$directory_payload" >/dev/null 2>&1 \
-        || mkisofs -R -o "$file_iso" "$directory_payload" >/dev/null 2>&1
+    if [ "$compression_mode" = "zisofs" ]; then
+        genisoimage -z -R -o "$file_iso" "$directory_payload" >/dev/null 2>&1 \
+            || mkisofs -z -R -o "$file_iso" "$directory_payload" >/dev/null 2>&1
+    else
+        genisoimage -R -o "$file_iso" "$directory_payload" >/dev/null 2>&1 \
+            || mkisofs -R -o "$file_iso" "$directory_payload" >/dev/null 2>&1
+    fi
     cp "$file_elf" "$file_output"
     cat "$file_iso" >> "$file_output"
     printf '\101\111\001' | dd of="$file_output" bs=1 seek=8 conv=notrunc 2>/dev/null

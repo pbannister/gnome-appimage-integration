@@ -36,6 +36,8 @@ The format requirements implemented here are recorded in `documents/07-appimage-
 - `APPIMAGE-READER-R024` — The reader must never execute, mount, or modify the input file.
 - `APPIMAGE-READER-R025` — The reader must be linkable as a library and must not depend on an external AppImage library.
 - `APPIMAGE-READER-R026` — The reader must compare the ELF machine, class, and byte order with the host and report whether the image can run here, naming both machines when it cannot.
+- `APPIMAGE-READER-R027` — For a type 1 image, the reader must recognize zisofs-compressed files by their header signature, decompress their zlib-compressed blocks to the declared contents, and report the uncompressed size in entries and stat results.
+- `APPIMAGE-READER-R028` — The reader must refuse a zisofs file whose declared uncompressed size exceeds `MAX_FILE_SIZE` before allocating its output buffer, and must report malformed headers, invalid block pointers, trailing data, or corrupt blocks as errors rather than returning partial data.
 
 ## Behavior
 
@@ -45,6 +47,8 @@ The format requirements implemented here are recorded in `documents/07-appimage-
 - Given a truncated file, inspection returns an error and never reads beyond the end of the file.
 - Listing the payload never writes to the input file.
 - A malformed SquashFS superblock produces an error, not a crash.
+- A zisofs-compressed desktop entry or icon in a type 1 payload is listed with its uncompressed size and reads as its original bytes.
+- A malformed or oversized zisofs file produces an error, not a crash or an oversized allocation.
 
 ## Dependencies
 
@@ -54,3 +58,4 @@ None. This feature depends on no other feature.
 
 - None.
 - The payload listing depends on the SquashFS structures documented in `documents/07-appimage-format.md`.
+- A type 1 payload depends on the ISO 9660, Rock Ridge, and zisofs structures documented in `documents/07-appimage-format.md`.

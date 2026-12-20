@@ -2,7 +2,7 @@
 
 - `01-site-build.md` — Site Build: generates `site.out/` from `site.in/`.
 - `02-project-pages.md` — Project Pages: the standard published page set (status, dashboard, condensed todo/prompts/documents).
-- `03-appimage-reader.md` — AppImage Reader: reads the AppImage container and its SquashFS payload.
+- `03-appimage-reader.md` — AppImage Reader: reads the AppImage container and its SquashFS or ISO 9660 payload.
 - `04-desktop-entry-reader.md` — Desktop Entry Reader: parses `*.desktop` files.
 - `05-desktop-entry-locator.md` — Desktop Entry Locator: finds `*.desktop` files through the GNOME and XDG search path.
 - `06-command-line-tools.md` — Command-Line Tools: `appimage-inspect` and `desktop-inspect`.

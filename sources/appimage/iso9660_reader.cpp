@@ -5,7 +5,10 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
+
+#include <zlib.h>
 
 namespace gnome_appimage::appimage {
 
@@ -26,6 +29,12 @@ constexpr std::uint64_t SYSTEM_AREA_SECTORS = 16;
 constexpr std::uint8_t PVD_TYPE = 1;
 constexpr std::uint8_t DIRECTORY_FLAG = 0x02;
 constexpr int MAX_SYMLINK_DEPTH = 8;
+// zisofs: transparent zlib compression of individual ISO 9660 files.
+constexpr std::uint8_t ZISOFS_MAGIC[8] = {0x37, 0xe4, 0x53, 0x96, 0xc9, 0xdb, 0xd6, 0x07};
+constexpr std::size_t ZISOFS_HEADER_SIZE = 16;
+constexpr std::uint8_t ZISOFS_MIN_HEADER_WORDS = 4;
+constexpr std::uint8_t ZISOFS_MIN_BLOCK_LOG2 = 15;
+constexpr std::uint8_t ZISOFS_MAX_BLOCK_LOG2 = 17;
 
 std::uint32_t read_u32_le(const std::uint8_t *p_data) {
     return static_cast<std::uint32_t>(p_data[0]) | (static_cast<std::uint32_t>(p_data[1]) << 8)
@@ -249,6 +258,166 @@ bool read_extent(const iso9660_reader_state_o &o_state, const iso_dir_record_o &
     return b_ok;
 }
 
+struct zisofs_header_o {
+    std::uint32_t uncompressed_size = 0;
+    std::uint8_t header_size_words = 0;
+    std::uint8_t block_size_log2 = 0;
+};
+
+bool has_zisofs_magic(const char *p_data, std::size_t i_size) {
+    return i_size >= sizeof(ZISOFS_MAGIC)
+           && 0 == std::memcmp(p_data, ZISOFS_MAGIC, sizeof(ZISOFS_MAGIC));
+}
+
+bool zisofs_header_parse(const char *p_data, std::size_t i_size,
+                         zisofs_header_o &o_header, std::string &s_error) {
+    o_header = zisofs_header_o{};
+    if (i_size < ZISOFS_HEADER_SIZE) {
+        s_error = "truncated zisofs header";
+        return false;
+    }
+    const auto *p_bytes = reinterpret_cast<const std::uint8_t *>(p_data);
+    o_header.uncompressed_size = read_u32_le(p_bytes + 8);
+    o_header.header_size_words = p_bytes[12];
+    o_header.block_size_log2 = p_bytes[13];
+    if (o_header.header_size_words < ZISOFS_MIN_HEADER_WORDS) {
+        s_error = "invalid zisofs header size";
+        return false;
+    }
+    if (o_header.block_size_log2 < ZISOFS_MIN_BLOCK_LOG2
+        || o_header.block_size_log2 > ZISOFS_MAX_BLOCK_LOG2) {
+        s_error = "invalid zisofs block size";
+        return false;
+    }
+    // The declared expansion is bounded before any output buffer is allocated.
+    if (o_header.uncompressed_size > iso9660_reader_c::MAX_FILE_SIZE) {
+        s_error = "zisofs file too large";
+        return false;
+    }
+    return true;
+}
+
+// Read at most i_length bytes from the beginning of a file record.
+bool read_prefix(const iso9660_reader_state_o &o_state, const iso_dir_record_o &o_record,
+                 std::size_t i_length, std::string &o_data, std::string &s_error) {
+    const std::size_t i_size =
+        i_length < o_record.data_length ? i_length : o_record.data_length;
+    o_data.resize(i_size);
+    if (0 == i_size) {
+        return true;
+    }
+    FILE *p_file = std::fopen(o_state.image_path.c_str(), "rb");
+    if (nullptr == p_file) {
+        s_error = "cannot open image";
+        o_data.clear();
+        return false;
+    }
+    const std::uint64_t u_offset =
+        o_state.payload_offset + static_cast<std::uint64_t>(o_record.extent) * SECTOR_SIZE;
+    const bool b_ok = read_at(p_file, u_offset, &o_data[0], i_size, s_error);
+    std::fclose(p_file);
+    if (!b_ok) {
+        o_data.clear();
+    }
+    return b_ok;
+}
+
+// The size a regular file reports to callers: a zisofs file's uncompressed size,
+// otherwise its ISO 9660 data length.
+bool file_size_resolve(const iso9660_reader_state_o &o_state, const iso_dir_record_o &o_record,
+                       std::uint64_t &u_size, std::string &s_error) {
+    u_size = o_record.data_length;
+    if (o_record.is_directory || o_record.is_symlink) {
+        if (o_record.is_symlink) {
+            u_size = 0;
+        }
+        return true;
+    }
+    std::string s_prefix;
+    if (!read_prefix(o_state, o_record, ZISOFS_HEADER_SIZE, s_prefix, s_error)) {
+        return false;
+    }
+    if (!has_zisofs_magic(s_prefix.data(), s_prefix.size())) {
+        return true;
+    }
+    zisofs_header_o o_header;
+    if (!zisofs_header_parse(s_prefix.data(), s_prefix.size(), o_header, s_error)) {
+        return false;
+    }
+    u_size = o_header.uncompressed_size;
+    return true;
+}
+
+// Decompress a zisofs file from its extent bytes into its original content.
+bool zisofs_expand(const std::string &s_extent, std::string &o_data, std::string &s_error) {
+    zisofs_header_o o_header;
+    if (!zisofs_header_parse(s_extent.data(), s_extent.size(), o_header, s_error)) {
+        return false;
+    }
+    const std::uint64_t u_block_size = 1ULL << o_header.block_size_log2;
+    const std::uint64_t u_block_count =
+        o_header.uncompressed_size == 0
+            ? 0
+            : (static_cast<std::uint64_t>(o_header.uncompressed_size) + u_block_size - 1)
+                  / u_block_size;
+    const std::uint64_t u_table_offset =
+        static_cast<std::uint64_t>(o_header.header_size_words) * 4;
+    const std::uint64_t u_table_size = (u_block_count + 1) * 4;
+    const std::uint64_t u_extent_size = s_extent.size();
+    if (u_table_offset > u_extent_size || u_table_size > u_extent_size - u_table_offset) {
+        s_error = "truncated zisofs pointer table";
+        return false;
+    }
+    const auto *p_extent = reinterpret_cast<const std::uint8_t *>(s_extent.data());
+    const auto read_pointer = [&](std::uint64_t u_index) {
+        return static_cast<std::uint64_t>(
+            read_u32_le(p_extent + u_table_offset + u_index * 4));
+    };
+    std::uint64_t u_previous = read_pointer(0);
+    if (u_previous < u_table_offset + u_table_size || u_previous > u_extent_size) {
+        s_error = "invalid zisofs block pointer";
+        return false;
+    }
+    for (std::uint64_t u_block = 0; u_block < u_block_count; u_block++) {
+        const std::uint64_t u_next = read_pointer(u_block + 1);
+        if (u_next <= u_previous || u_next > u_extent_size) {
+            s_error = "invalid zisofs block pointer";
+            return false;
+        }
+        u_previous = u_next;
+    }
+    if (u_previous != u_extent_size) {
+        s_error = "trailing bytes after zisofs blocks";
+        return false;
+    }
+    // The header already bounded the expansion to MAX_FILE_SIZE, so allocation is safe.
+    std::string s_data;
+    s_data.reserve(o_header.uncompressed_size);
+    std::uint64_t u_remaining = o_header.uncompressed_size;
+    u_previous = read_pointer(0);
+    for (std::uint64_t u_block = 0; u_block < u_block_count; u_block++) {
+        const std::uint64_t u_next = read_pointer(u_block + 1);
+        const std::uint64_t u_compressed_size = u_next - u_previous;
+        const std::size_t i_expected = static_cast<std::size_t>(
+            u_remaining < u_block_size ? u_remaining : u_block_size);
+        const std::size_t i_start = s_data.size();
+        s_data.resize(i_start + i_expected);
+        uLongf u_output_size = static_cast<uLongf>(i_expected);
+        const int i_result = uncompress(
+            reinterpret_cast<Bytef *>(&s_data[i_start]), &u_output_size,
+            reinterpret_cast<const Bytef *>(p_extent + u_previous),
+            static_cast<uLong>(u_compressed_size));
+        if (Z_OK != i_result || static_cast<std::size_t>(u_output_size) != i_expected) {
+            s_error = "corrupt zisofs block";
+            return false;
+        }
+        u_previous = u_next;
+        u_remaining -= i_expected;
+    }
+    o_data = std::move(s_data);
+    return true;
+}
+
 // List the children of a directory record.
 bool list_children(const iso9660_reader_state_o &o_state, const iso_dir_record_o &o_directory,
                    std::vector<iso_dir_record_o> &o_children, std::string &s_error) {
@@ -324,11 +493,17 @@ bool resolve_path(const iso9660_reader_state_o &o_state, const std::string &s_pa
     return true;
 }
 
-void to_entry(const iso_dir_record_o &o_record, const std::string &s_path, squashfs_entry_o &o_entry) {
+void to_entry(const iso9660_reader_state_o &o_state, const iso_dir_record_o &o_record,
+              const std::string &s_path, squashfs_entry_o &o_entry) {
     o_entry.path = s_path;
     o_entry.name = o_record.name;
     o_entry.type = node_type_of(o_record);
-    o_entry.size = o_record.is_symlink ? 0 : o_record.data_length;
+    std::uint64_t u_size = o_record.data_length;
+    std::string s_error;
+    if (!file_size_resolve(o_state, o_record, u_size, s_error)) {
+        u_size = o_record.is_symlink ? 0 : o_record.data_length;
+    }
+    o_entry.size = u_size;
 }
 
 }  // namespace
@@ -345,7 +520,7 @@ bool iso9660_reader_c::payload_reader_list_root(std::vector<squashfs_entry_o> &o
     o_entries.clear();
     for (const iso_dir_record_o &o_child : o_children) {
         squashfs_entry_o o_entry;
-        to_entry(o_child, "/" + o_child.name, o_entry);
+        to_entry(*p_state_, o_child, "/" + o_child.name, o_entry);
         o_entries.push_back(std::move(o_entry));
     }
     return true;
@@ -373,7 +548,7 @@ bool iso9660_reader_c::payload_reader_list_directory(const std::string &s_path,
     o_entries.clear();
     for (const iso_dir_record_o &o_child : o_children) {
         squashfs_entry_o o_entry;
-        to_entry(o_child, join_path(s_path, o_child.name), o_entry);
+        to_entry(*p_state_, o_child, join_path(s_path, o_child.name), o_entry);
         o_entries.push_back(std::move(o_entry));
     }
     return true;
@@ -390,8 +565,7 @@ bool iso9660_reader_c::payload_reader_stat(const std::string &s_path, squashfs_s
         return false;
     }
     o_stat.type = node_type_of(o_record);
-    o_stat.size = o_record.is_symlink ? 0 : o_record.data_length;
-    return true;
+    return file_size_resolve(*p_state_, o_record, o_stat.size, s_error);
 }
 
 bool iso9660_reader_c::payload_reader_read_file(const std::string &s_path, std::string &s_data,
@@ -408,7 +582,15 @@ bool iso9660_reader_c::payload_reader_read_file(const std::string &s_path, std::
         s_error = "is a directory: " + s_path;
         return false;
     }
-    return read_extent(*p_state_, o_record, s_data, s_error);
+    std::string s_extent;
+    if (!read_extent(*p_state_, o_record, s_extent, s_error)) {
+        return false;
+    }
+    if (has_zisofs_magic(s_extent.data(), s_extent.size())) {
+        return zisofs_expand(s_extent, s_data, s_error);
+    }
+    s_data = std::move(s_extent);
+    return true;
 }
 
 bool iso9660_reader_c::payload_reader_list_root_files_with_extension(const std::string &s_extension,

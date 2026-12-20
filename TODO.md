@@ -8,7 +8,7 @@
 * [x] make update replacement transactional and add `update --rollback`: restore the previous file, launcher, and record when a later step fails, and let an installed update be rolled back to the preceding file (2026-12-20).
 * [x] make the activator's update flow responsive: check asynchronously, show progress, allow cancelling a running check or download, guard window close while work is in flight, and offer Retry after a failure (2026-12-20).
 * [x] polish activator accessibility and identity: accessible names and descriptions for controls, labels associated with fields, and stable window identity and information text (2026-12-20).
-* [ ] support `zisofs` compressed extents in the ISO 9660 payload reader for type 1 AppImages.
+* [x] support `zisofs` compressed extents in the ISO 9660 payload reader for type 1 AppImages (2026-12-20).
 * [ ] report AppDir conformance findings during plan/inspect/audit, listing missing or malformed AppImage/AppDir top-level items without refusing a readable AppImage.
 * [ ] persist the `--extract-and-run` launcher mode for `install` and re-render it in `refresh`, the manifest, and the launcher `Exec`.
 * [ ] resolve `pling-v1-zsync`: either implement the transport's product lookup, or document the refusal with its stable reason and cover it with a mock test.
@@ -20,11 +20,12 @@
 * [ ] read the tool-universe sources in `common.in/documents/02-tool-universe.md`.
 * [ ] decide where a GitHub API token should come from: `GITHUB_TOKEN`/`GH_TOKEN`, a command-line option, `gh auth token`, or only the environment, and how to avoid leaking it in diagnostics.
 * [ ] decide whether AppDir conformance findings should stay warnings or block installation by default, and whether `plan` or only `audit` reports them.
-* [ ] decide how deep `zisofs` decompression may grow a payload file relative to `MAX_FILE_SIZE`, and whether oversized expansion is refused before allocation.
 * [ ] decide whether extract-and-run persistence belongs in the launcher `Exec` (with an environment assignment), in the manifest only, or both, and how it interacts with `run --extract-and-run`.
 * [ ] decide whether `pling-v1-zsync` can use a stable unauthenticated product lookup API or should remain refused until one is documented.
 
 ## Completed
+
+* [x] decide how deep `zisofs` decompression may grow a payload file relative to `MAX_FILE_SIZE`, and whether oversized expansion is refused before allocation (2026-12-20): bound the declared uncompressed size to `MAX_FILE_SIZE` (64 MiB), refuse a larger declaration before allocating the output buffer, and validate the pointer table before expansion.
 
 * [x] decide whether update rollback keeps one `.previous` generation or several named generations, and whether `--no-backup` disables rollback (2026-12-20): keep one `<name>.previous` generation per updated file, remove the superseded copy on the next update, and let `--no-backup` remove the previous file and disable rollback.
 * [x] make the `install` target depend on `build` (2026-12-19): `scripts/program-install.sh` copies whatever is in `dataflow.out/build/`, so `make install` after a source change installs the previous binary and reports the previous version unless `make build` ran first.

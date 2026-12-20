@@ -149,7 +149,7 @@ The C++ build uses CMake with the highest warning level and treats warnings as e
 
 ## Source Layout
 
-- `sources/appimage/` contains the AppImage container reader and the SquashFS payload reader.
+- `sources/appimage/` contains the AppImage container reader and the SquashFS and ISO 9660 payload readers.
 - `sources/desktop/` contains the desktop entry reader, the desktop entry locator, the icon theme locator, and the MIME association reader.
 - `sources/integration/` contains the plan, install, uninstall, and audit engine.
 - `sources/tools/` contains the command-line front ends and `appimage_activator_ui.cpp`, the GTK4 activator program.
@@ -193,7 +193,7 @@ The LLM should begin by reading these files in this order (the numeric prefix ma
 
 The project reads two file formats, locates one of them on disk, and integrates AppImages into the desktop.
 
-1. Read an AppImage container: image type, ELF facts, payload offset and size, embedded update information and signature, and the payload — SquashFS for a type 2 image, ISO 9660 for a type 1 image.
+1. Read an AppImage container: image type, ELF facts, payload offset and size, embedded update information and signature, and the payload — SquashFS for a type 2 image, ISO 9660 with optional zisofs compression for a type 1 image.
 2. Read a desktop entry file: groups, keys, values, localized values, lists, escapes, actions, and `Exec` field codes.
 3. Locate desktop entry files using the GNOME (GIO) search path built from `$XDG_DATA_HOME` and `$XDG_DATA_DIRS`.
 4. Resolve icon names through the freedesktop icon theme, and MIME defaults through `mimeapps.list` and `mimeinfo.cache`, so every loaded fact has a named source.
@@ -207,7 +207,7 @@ The project does not modify an AppImage; it moves or copies it, and it never req
 
 The format research that the readers implement is recorded in `documents/`.
 
-- `documents/07-appimage-format.md` — the AppImage specification, the payload offset algorithm, and the SquashFS superblock.
+- `documents/07-appimage-format.md` — the AppImage specification, the payload offset algorithm, the SquashFS superblock, and zisofs extents.
 - `documents/08-desktop-entry-format.md` — the Desktop Entry Specification version 1.5.
 - `documents/09-desktop-file-search-paths.md` — where GNOME looks for `*.desktop` files, with the observed host values.
 - `documents/10-appimage-desktop-integration.md` — best practice for using and integrating an AppImage, and what integration writes.
