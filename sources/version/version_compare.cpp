@@ -52,6 +52,16 @@ bool is_digit_token(const std::string &s_token) {
     return !s_token.empty();
 }
 
+// A leading v or V in front of a digit is how people tag and name versions, and
+// it is not part of the version: v2.4.2 and 2.4.2 are the same version.
+std::string strip_version_prefix(const std::string &s_version) {
+    if (2 <= s_version.size() && ('v' == s_version[0] || 'V' == s_version[0])
+        && 0 != std::isdigit(static_cast<unsigned char>(s_version[1]))) {
+        return s_version.substr(1);
+    }
+    return s_version;
+}
+
 // Compare two digit runs as numbers, without converting them.
 int compare_digit_tokens(const std::string &s_left, const std::string &s_right) {
     std::size_t i_left = s_left.find_first_not_of('0');
@@ -197,8 +207,11 @@ int compare_semver(const semver_o &o_left, const semver_o &o_right) {
 
 int compare_versions(const std::string &s_left_raw, const std::string &s_right_raw) {
     // Build metadata is ignored by SemVer, and an extra '+' run is not a version.
-    const std::string s_left = s_left_raw.substr(0, s_left_raw.find('+'));
-    const std::string s_right = s_right_raw.substr(0, s_right_raw.find('+'));
+    // The leading v or V is stripped here, so no caller has to do it.
+    const std::string s_left =
+        strip_version_prefix(s_left_raw.substr(0, s_left_raw.find('+')));
+    const std::string s_right =
+        strip_version_prefix(s_right_raw.substr(0, s_right_raw.find('+')));
     semver_o o_left;
     semver_o o_right;
     if (parse_semver(s_left, o_left) && parse_semver(s_right, o_right)) {

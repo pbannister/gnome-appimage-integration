@@ -14,6 +14,9 @@ namespace gnome_appimage::version {
 // 1.0 < 1.0.1 and 1.0rc1 < 1.0.  Versions that are not comparable (empty, or no shared
 // shape) still get a stable answer rather than an exception.
 //
+// A leading v or V in front of a digit is stripped first, so v2.4.2 and 2.4.2 are
+// the same version and no caller has to strip the prefix itself.
+//
 // Returns a negative number when the left version is older, zero when the two are the
 // same version, and a positive number when the left version is newer.
 int compare_versions(const std::string &s_left, const std::string &s_right);

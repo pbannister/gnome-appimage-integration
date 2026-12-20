@@ -34,9 +34,13 @@ void test_numeric_runs() {
     check_order("5.13.0", "26.3.0");
     check_order("2.4.2", "2.5.0");
     check(0 == compare_versions("1.1.3", "1.1.3"), "the same version must compare equal");
-    // A leading letter is a letter run against a number, so "v1.1.3" sorts before
-    // "1.1.3"; the comparison is stable, which is what callers need.
-    check_order("v1.1.3", "1.1.3");
+    // A leading v or V in front of a digit is not part of the version, so the
+    // comparison strips it instead of waiting for each caller to do it.
+    check(0 == compare_versions("v1.1.3", "1.1.3"), "a leading v must not change the version");
+    check(0 == compare_versions("V2.4.2", "2.4.2"), "a leading V must not change the version");
+    check_order("v1.1.3", "1.1.4");
+    check_order("v1.1.3", "1.1.10");
+    check(0 == compare_versions("v1.1.3+build9", "1.1.3"), "the prefix applies with build metadata");
     check(0 == compare_versions("1.1.3", "1.1.3.0"), "a trailing zero must not change it");
 }
 
