@@ -2,6 +2,14 @@
 
 ## Pending
 
+* [ ] harden `gh auth token` fallback: run `gh` directly without a shell, ignore stdout on non-zero exit, reject tokens with whitespace or control characters, tailor the rate-limit message to whether a token was sent, and test with a fake `gh` (2026-12-20).
+* [ ] remove shell quoting from `capture_command`: execute arguments directly with `fork`/`execvp` (stderr discarded) so paths, names, and notification text containing apostrophes never break or inject into `/bin/sh` (2026-12-20).
+* [ ] keep GitHub bearer tokens out of curl's process arguments: pass `Authorization: Bearer` through a temporary `0600` config file (`-K`) in both `http_get` and `download_file`, and verify in `tests/97-update-check.sh` that the token does not appear in argv (2026-12-20).
+* [ ] harden the GitHub API cache: validate and bound length-prefixed header/body sizes on read, separate headers from body size cleanly, write cache entries atomically via temp file and rename, and guard cache freshness checks against overflow and future timestamps (2026-12-20).
+* [ ] warn on plain HTTP `.zsync` `URL:` targets and match URL schemes case-insensitively in `appimage_update_information.cpp` and `update --check` (2026-12-20).
+* [ ] show update-check warnings in the activator UI: read `warning` from `update --check --json` and display it in the Status tab without disabling Update (2026-12-20).
+* [ ] document the deliberate `make install` vs. `scripts/install.sh` handler difference in `README.md` and `scripts/program-install.sh`, and document the GitHub token lookup order (`GITHUB_TOKEN`, `GH_TOKEN`, `gh auth token`) in `README.md` (2026-12-20).
+
 * [x] improve the activator UI: Escape during the conflict prompt goes Back instead of closing the window, and Ctrl+Q always takes the guarded close; a driven run can press Escape in either state (2026-12-20).
 * [x] improve the activator UI: show the run mode the launcher will carry — the firejail sandbox and extract-and-run — from the tool's report, so the owner sees what Integrate would write before clicking it (2026-12-20).
 * [x] improve the activator UI: Inspect no longer freezes the window — the explain report runs asynchronously like the update flow, the driven report says whether an Inspect is running, and a driven run waits for it (2026-12-20).
