@@ -1655,31 +1655,43 @@ bool http_status_ok(const http_response_o &o_response) {
     return 200 <= o_response.i_status && 300 > o_response.i_status;
 }
 
+// Return true when a bearer token contains no whitespace or control characters,
+// so it can safely appear in an HTTP Authorization header.
+bool github_token_valid(const std::string &s_token) {
+    if (s_token.empty()) {
+        return false;
+    }
+    for (const char c_character : s_token) {
+        const unsigned char u_character = static_cast<unsigned char>(c_character);
+        if (0x21 > u_character || 0x7e < u_character) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // The token the person supplied for GitHub, from the environment or `gh auth token`:
-// it never appears in a report, and an empty value is the same as not setting one.
+// it never appears in a report, and an empty or invalid value is treated as unset.
 std::string github_token() {
     for (const char *s_name : {"GITHUB_TOKEN", "GH_TOKEN"}) {
         const char *s_value = std::getenv(s_name);
         if (nullptr != s_value && '\0' != s_value[0]) {
-            return s_value;
+            const std::string s_token(s_value);
+            return github_token_valid(s_token) ? s_token : std::string();
         }
     }
-    FILE *p_pipe = popen("gh auth token 2>/dev/null", "r");
-    if (nullptr != p_pipe) {
-        char a_buffer[256];
-        std::string s_token;
-        while (fgets(a_buffer, sizeof(a_buffer), p_pipe) != nullptr) {
-            s_token += a_buffer;
-        }
-        pclose(p_pipe);
-        while (!s_token.empty() && (s_token.back() == '\n' || s_token.back() == '\r' || s_token.back() == ' ' || s_token.back() == '\t')) {
-            s_token.pop_back();
-        }
-        if (!s_token.empty()) {
-            return s_token;
-        }
+    if (!command_exists("gh")) {
+        return {};
     }
-    return {};
+    std::string s_token;
+    int i_status = -1;
+    if (!capture_command_stdout({"gh", "auth", "token"}, s_token, i_status) || 0 != i_status) {
+        return {};
+    }
+    while (!s_token.empty() && ('\n' == s_token.back() || '\r' == s_token.back())) {
+        s_token.pop_back();
+    }
+    return github_token_valid(s_token) ? s_token : std::string();
 }
 
 // One cached GitHub API answer: when it was stored, the ETag it carries, and
@@ -1893,7 +1905,11 @@ std::string next_link_from_headers(const std::string &s_headers) {
 // caller can see the status, rate-limit headers and pagination links.
 bool http_get(const std::string &s_url, const std::string &s_accept, bool b_first_block,
               bool b_github_auth, http_response_o &o_response, std::string &s_error,
-              const std::string &s_if_none_match = std::string()) {
+              const std::string &s_if_none_match = std::string(),
+              bool *p_sent_token = nullptr) {
+    if (nullptr != p_sent_token) {
+        *p_sent_token = false;
+    }
     if (!command_exists("curl")) {
         s_error = "curl is not installed, so no update check can be made";
         return false;
@@ -1914,6 +1930,9 @@ bool http_get(const std::string &s_url, const std::string &s_accept, bool b_firs
         if (!s_token.empty()) {
             o_command.push_back("-H");
             o_command.push_back("Authorization: Bearer " + s_token);
+            if (nullptr != p_sent_token) {
+                *p_sent_token = true;
+            }
         }
     }
     if (b_first_block) {
@@ -2000,8 +2019,9 @@ bool github_api_get(const std::string &s_url, http_response_o &o_response,
         o_response.b_from_cache = true;
         return true;
     }
+    bool b_sent_token = false;
     if (!http_get(s_url, "application/vnd.github+json", false, true, o_response, s_error,
-                  b_have_cache ? o_cached.s_etag : std::string())) {
+                  b_have_cache ? o_cached.s_etag : std::string(), &b_sent_token)) {
         return false;
     }
     if (304 == o_response.i_status && b_have_cache) {
@@ -2045,7 +2065,12 @@ bool github_api_get(const std::string &s_url, http_response_o &o_response,
                 }
             }
         }
-        s_error += "; set GITHUB_TOKEN or GH_TOKEN to authenticate";
+        if (!b_sent_token) {
+            s_error += "; set GITHUB_TOKEN or GH_TOKEN, or run gh auth login, to authenticate";
+        } else {
+            s_error += "; the configured GITHUB_TOKEN/GH_TOKEN or gh auth token is also "
+                       "rate-limited";
+        }
         return false;
     }
     s_error = "GitHub API answered HTTP " + std::to_string(o_response.i_status);

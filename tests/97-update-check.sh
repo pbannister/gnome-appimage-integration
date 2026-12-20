@@ -430,9 +430,76 @@ grep -q 'resetting at ' "$DIRECTORY_TEMP/rate.txt" \
     || fail_test "the rate-limit reset time was not reported: $(cat "$DIRECTORY_TEMP/rate.txt")"
 grep -q 'GITHUB_TOKEN' "$DIRECTORY_TEMP/rate.txt" \
     || fail_test "the rate-limit message did not suggest a token: $(cat "$DIRECTORY_TEMP/rate.txt")"
+grep -q 'also rate-limited' "$DIRECTORY_TEMP/rate.txt" \
+    || fail_test "the rate-limit message did not note the supplied token: $(cat "$DIRECTORY_TEMP/rate.txt")"
 if grep -q 'secret-token' "$DIRECTORY_TEMP/rate.txt"; then
     fail_test "the GitHub token was leaked in a rate-limit report"
 fi
+
+echo "=== gh auth token fallback validates exit status and characters ==="
+DIRECTORY_FAKE_GH="$DIRECTORY_TEMP/fakegh"
+mkdir -p "$DIRECTORY_FAKE_GH"
+cat > "$DIRECTORY_FAKE_GH/gh" <<'FAKEGH'
+#!/bin/sh
+if [ "$1" = "auth" ] && [ "$2" = "token" ]; then
+    if [ -n "${FAKE_GH_OUTPUT:-}" ]; then
+        printf '%b' "$FAKE_GH_OUTPUT"
+    fi
+    exit "${FAKE_GH_EXIT:-0}"
+fi
+exit 1
+FAKEGH
+chmod 755 "$DIRECTORY_FAKE_GH/gh"
+GH_LOG="$DIRECTORY_TEMP/fake-gh-curl.log"
+: > "$GH_LOG"
+env -u DESKTOPINTEGRATION -u GITHUB_TOKEN -u GH_TOKEN \
+    PATH="$DIRECTORY_FAKE_CURL:$DIRECTORY_FAKE_GH:$PATH" \
+    FAKE_CURL_LOG="$GH_LOG" FAKE_GH_OUTPUT='gh-cli-token\n' FAKE_GH_EXIT=0 \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Pages.AppImage" \
+    > "$DIRECTORY_TEMP/gh-ok.txt" 2>&1
+grep -q 'Authorization: Bearer gh-cli-token' "$GH_LOG" \
+    || fail_test "gh auth token fallback did not authenticate: $(cat "$GH_LOG")"
+if grep -q 'gh-cli-token' "$DIRECTORY_TEMP/gh-ok.txt"; then
+    fail_test "gh auth token leaked into the report"
+fi
+: > "$GH_LOG"
+env -u DESKTOPINTEGRATION -u GH_TOKEN GITHUB_TOKEN=env-wins \
+    PATH="$DIRECTORY_FAKE_CURL:$DIRECTORY_FAKE_GH:$PATH" \
+    FAKE_CURL_LOG="$GH_LOG" FAKE_GH_OUTPUT='gh-cli-token\n' FAKE_GH_EXIT=0 \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Pages.AppImage" \
+    > "$DIRECTORY_TEMP/gh-env.txt" 2>&1
+grep -q 'Authorization: Bearer env-wins' "$GH_LOG" \
+    || fail_test "GITHUB_TOKEN did not take precedence over gh auth token: $(cat "$GH_LOG")"
+if grep -q 'gh-cli-token' "$GH_LOG"; then
+    fail_test "gh auth token was sent instead of GITHUB_TOKEN"
+fi
+: > "$GH_LOG"
+env -u DESKTOPINTEGRATION -u GITHUB_TOKEN -u GH_TOKEN \
+    PATH="$DIRECTORY_FAKE_CURL:$DIRECTORY_FAKE_GH:$PATH" \
+    FAKE_CURL_LOG="$GH_LOG" FAKE_GH_OUTPUT='not-logged-in\n' FAKE_GH_EXIT=1 \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Pages.AppImage" \
+    > "$DIRECTORY_TEMP/gh-fail.txt" 2>&1
+if grep -q 'Authorization:' "$GH_LOG"; then
+    fail_test "non-zero gh auth token output was sent as a token: $(cat "$GH_LOG")"
+fi
+: > "$GH_LOG"
+env -u DESKTOPINTEGRATION -u GITHUB_TOKEN -u GH_TOKEN \
+    PATH="$DIRECTORY_FAKE_CURL:$DIRECTORY_FAKE_GH:$PATH" \
+    FAKE_CURL_LOG="$GH_LOG" FAKE_GH_OUTPUT='bad token with spaces\n' FAKE_GH_EXIT=0 \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Pages.AppImage" \
+    > "$DIRECTORY_TEMP/gh-bad.txt" 2>&1
+if grep -q 'Authorization:' "$GH_LOG"; then
+    fail_test "malformed gh auth token output was sent as a header: $(cat "$GH_LOG")"
+fi
+if env -u DESKTOPINTEGRATION -u GITHUB_TOKEN -u GH_TOKEN \
+        PATH="$DIRECTORY_FAKE_CURL:$DIRECTORY_FAKE_GH:$PATH" \
+        FAKE_CURL_LOG="$GH_LOG" FAKE_GH_EXIT=1 \
+        "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Rate.AppImage" \
+        > "$DIRECTORY_TEMP/rate-no-token.txt" 2>&1; then
+    fail_test "an unauthenticated rate-limited check succeeded"
+fi
+grep -q 'gh auth login' "$DIRECTORY_TEMP/rate-no-token.txt" \
+    || fail_test "unauthenticated rate-limit message did not mention gh auth login: $(cat "$DIRECTORY_TEMP/rate-no-token.txt")"
 
 cat > "$DIRECTORY_TEMP/upd_info_404" <<'VALUE'
 gh-releases-zsync|NotFoundOwner|NotFoundRepo|latest|Probe*x86_64*.AppImage.zsync
