@@ -6,7 +6,7 @@
 * [x] persist the installed application version, its source, and release provenance (update information and integration timestamp) in manifests, and report them from `list` and audit (2026-12-20).
 * [x] improve update checks: compare plain zsync identity fields (`Filename`, `Length`, `SHA-1`, `MTime`), extract a version from an offered file name when the transport names none, URL-encode GitHub repository/tag fields, paginate release lists, skip drafts, support a GitHub token from the environment, and report rate limits and API errors clearly (2026-12-20).
 * [x] make update replacement transactional and add `update --rollback`: restore the previous file, launcher, and record when a later step fails, and let an installed update be rolled back to the preceding file (2026-12-20).
-* [ ] make the activator's update flow responsive: check asynchronously, show progress, allow cancelling a running check or download, guard window close while work is in flight, and offer Retry after a failure.
+* [x] make the activator's update flow responsive: check asynchronously, show progress, allow cancelling a running check or download, guard window close while work is in flight, and offer Retry after a failure (2026-12-20).
 * [ ] polish activator accessibility and identity: accessible names and descriptions for controls, labels associated with fields, and stable window identity and information text.
 * [ ] support `zisofs` compressed extents in the ISO 9660 payload reader for type 1 AppImages.
 * [ ] report AppDir conformance findings during plan/inspect/audit, listing missing or malformed AppImage/AppDir top-level items without refusing a readable AppImage.

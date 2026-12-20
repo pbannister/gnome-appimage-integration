@@ -10,9 +10,10 @@
 //	the platform allows it.  All real work is delegated to the appimage-integrate
 //	command line, so this program only presents information and choices.
 //
-//	Two options exist only so the test can drive the window without a person:
-//	--activate runs an action as if its button had been clicked, and --set-name
-//	types into the Name field.  Neither is used by the desktop entry.
+//	Options exist only so the test can drive the window without a person:
+//	--activate runs actions as if their buttons had been clicked, --set-name
+//	types into the Name field, and --cancel-download cancels once a download
+//	starts.  None is used by the desktop entry.
 //
 #include <gtk/gtk.h>
 
@@ -21,6 +22,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cctype>
@@ -254,6 +256,14 @@ std::string combined_output(const process_result_o &o_result) {
         s_combined += "--- error output ---\n" + s_err;
     }
     return s_combined.empty() ? "(no output)" : s_combined;
+}
+
+// Give the child its own session so cancelling an update can stop the whole
+// process group it spawned (the tool and any download client it runs), rather
+// than leaving a child holding the pipes open.
+void child_setup_new_session(gpointer p_data) {
+    static_cast<void>(p_data);
+    setsid();
 }
 
 std::string human_size(double d_byte_count) {
@@ -623,6 +633,8 @@ enum class action_e {
     add_alongside,
     replace_existing,
     run_now,
+    cancel,
+    report,
 };
 
 std::optional<action_e> action_from_name(const std::string &s_name) {
@@ -652,6 +664,12 @@ std::optional<action_e> action_from_name(const std::string &s_name) {
     }
     if ("run-now" == s_name) {
         return action_e::run_now;
+    }
+    if ("cancel" == s_name) {
+        return action_e::cancel;
+    }
+    if ("report" == s_name) {
+        return action_e::report;
     }
     return std::nullopt;
 }
@@ -709,6 +727,14 @@ public:
                 return;
             case action_e::run_now:
                 activator_on_run_now();
+                return;
+            case action_e::cancel:
+                activator_on_cancel();
+                return;
+            case action_e::report:
+                // Test hook: print the live window state while work is in flight.
+                activator_print_tabs(std::cout);
+                std::cout.flush();
                 return;
         }
     }
@@ -816,6 +842,21 @@ public:
                   << (gtk_widget_has_css_class(p_child, "suggested-action") ? "*" : "");
         }
         o_out << " ===\n";
+        // The progress shown while a check or download is in flight, and whether
+        // it is actually visible rather than merely known.
+        const bool b_progress_visible =
+            nullptr != p_progress_bar_ && gtk_widget_get_visible(p_progress_bar_);
+        const char *s_progress_text =
+            nullptr == p_progress_bar_
+                ? nullptr
+                : gtk_progress_bar_get_text(GTK_PROGRESS_BAR(p_progress_bar_));
+        o_out << "=== progress: "
+              << (b_progress_visible
+                      ? (nullptr == s_progress_text || '\0' == s_progress_text[0]
+                             ? "(running)"
+                             : s_progress_text)
+                      : "(none)")
+              << (b_progress_visible ? " shown" : " hidden") << " ===\n";
         // The specification's reasons for not integrating here, so a test can read both
         // that the block is up and what it says.  It is a warning, never a gate, so the
         // buttons above it are unchanged by it.
@@ -1100,6 +1141,11 @@ private:
         gtk_box_append(GTK_BOX(p_action_row), p_button_box_);
         gtk_box_append(GTK_BOX(p_box), p_action_row);
 
+        p_progress_bar_ = gtk_progress_bar_new();
+        gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(p_progress_bar_), TRUE);
+        gtk_widget_set_visible(p_progress_bar_, FALSE);
+        gtk_box_append(GTK_BOX(p_box), p_progress_bar_);
+
         // Three tabs of plain text: what the current state is, what was discovered
         // to deduce it, and what has been done to the system.  Status is the page
         // shown when the window opens.
@@ -1321,6 +1367,13 @@ private:
     }
 
     void activator_show_initial_buttons() {
+        if (b_update_running_) {
+            // While work is in flight the one action that makes sense is Cancel;
+            // Close is disabled as well as guarded by close-request.
+            activator_set_buttons({{"Cancel", action_e::cancel, false, true},
+                                   {"Close", action_e::close, false, false}});
+            return;
+        }
         const bool b_can_run = activator_can_run_here();
         const bool b_close = activator_close_is_suggested() || !b_can_run;
         std::vector<button_spec_o> o_specs = {{"Integrate", action_e::integrate,
@@ -1329,8 +1382,8 @@ private:
                                                b_can_run},
                                               {"Inspect", action_e::inspect, false}};
         if (activator_update_is_offered()) {
-            o_specs.push_back({"Update", action_e::update, false,
-                               !b_update_running_ && !activator_is_missing() && !b_update_disabled_});
+            o_specs.push_back({b_update_retry_ ? "Retry" : "Update", action_e::update, false,
+                               !activator_is_missing() && !b_update_disabled_});
         }
         o_specs.push_back({"Close", action_e::close, b_close});
         activator_set_buttons(o_specs);
@@ -1514,6 +1567,13 @@ private:
     static gboolean activator_on_close_request(GtkWindow *p_window, gpointer p_data) {
         activator_c *p_activator = static_cast<activator_c *>(p_data);
         p_activator->o_geometry_.geometry_save("main", p_window);
+        if (p_activator->b_update_running_) {
+            p_activator->s_status_note_ =
+                "An update is still running. Cancel it before closing the window.";
+            p_activator->activator_refresh_status();
+            p_activator->activator_show_tab(tab_e::status);
+            return TRUE;
+        }
         return FALSE;
     }
 
@@ -1887,50 +1947,238 @@ private:
         return s_result;
     }
 
-    // Ask the tool what the transport offers.  Returns the URL to download, empty when
-    // there is nothing to do; s_note says why.
-    std::string activator_offered_update_url(std::string &s_note, std::string &s_latest_version,
-                                   std::string &s_relation, bool &b_needs_force) {
-        const std::vector<std::string> o_arguments = {"update", "--check", "--json", s_path_};
-        const process_result_o o_result = run_tool(s_tool_, o_arguments);
-        activator_log_action(activator_command_line("appimage-integrate", o_arguments), combined_output(o_result));
+    // What an update check found, and whether anything failed.
+    struct update_offer_o {
+        std::string s_url;
+        std::string s_latest_version;
+        std::string s_relation;
+        std::string s_note;
+        bool b_needs_force = false;
+        bool b_failed = false;
+    };
+
+    // Read the check's JSON report and decide what Update should do next.
+    update_offer_o activator_parse_update_check(const std::string &s_out,
+                                                const std::string &s_err) const {
+        update_offer_o o_offer;
         std::string s_error;
-        const value_c o_parsed = value_c::value_parse(o_result.out, s_error);
+        const value_c o_parsed = value_c::value_parse(s_out, s_error);
         const value_c *p_checks = o_parsed.value_member("checks");
-        if (nullptr == p_checks || !p_checks->value_is_array() || p_checks->value_items().empty()) {
-            s_note = "The update information could not be read:\n"
-                     + trim_spaces(s_error.empty() ? o_result.err : s_error);
-            return {};
+        if (nullptr == p_checks || !p_checks->value_is_array()
+            || p_checks->value_items().empty()) {
+            o_offer.s_note = "The update information could not be read:\n"
+                             + trim_spaces(s_error.empty() ? s_err : s_error);
+            o_offer.b_failed = true;
+            return o_offer;
         }
         const value_c &o_check = p_checks->value_items().front();
         const std::string s_problem = o_check.value_string_or("problem");
         if (!s_problem.empty()) {
-            s_note = "This AppImage cannot be updated: " + s_problem;
-            return {};
+            o_offer.s_note = "This AppImage cannot be updated: " + s_problem;
+            o_offer.b_failed = true;
+            return o_offer;
         }
-        s_latest_version = o_check.value_string_or("latest_version");
-        s_relation = o_check.value_string_or("relation");
+        o_offer.s_latest_version = o_check.value_string_or("latest_version");
+        o_offer.s_relation = o_check.value_string_or("relation");
         const std::string s_url = o_check.value_string_or("download_url");
         if (o_check.value_boolean_or("update_available", false)) {
-            return s_url;
+            o_offer.s_url = s_url;
+            return o_offer;
         }
         // A zsync file names no version, so the check can only say that a different file
         // is offered.  Taking it is what --force is for, and the owner asked for it by
         // clicking Update.
         if ("other-file" == o_check.value_string_or("relation") && !s_url.empty()) {
-            b_needs_force = true;
-            s_latest_version = o_check.value_string_or("appimage_asset");
-            return s_url;
+            o_offer.b_needs_force = true;
+            o_offer.s_latest_version = o_check.value_string_or("appimage_asset");
+            o_offer.s_url = s_url;
+            return o_offer;
         }
         // The release names a version, but the installed file carries none to compare
         // it with.  Taking the offered release is what --force is for; the owner asked
         // for it by clicking Update.
         if ("unknown" == o_check.value_string_or("relation") && !s_url.empty()) {
-            b_needs_force = true;
-            return s_url;
+            o_offer.b_needs_force = true;
+            o_offer.s_url = s_url;
+            return o_offer;
         }
-        s_note = "There is nothing to update: " + o_check.value_string_or("relation", "up to date");
-        return {};
+        o_offer.s_note = "There is nothing to update: "
+                         + o_check.value_string_or("relation", "up to date");
+        return o_offer;
+    }
+
+    // Show or hide the progress bar and keep it pulsing while work is in flight.
+    void activator_update_progress() {
+        if (nullptr == p_progress_bar_) {
+            return;
+        }
+        const bool b_visible = b_update_running_ && !s_update_phase_text_.empty();
+        if (b_visible) {
+            gtk_progress_bar_set_text(GTK_PROGRESS_BAR(p_progress_bar_),
+                                      s_update_phase_text_.c_str());
+            gtk_widget_set_visible(p_progress_bar_, TRUE);
+            if (0 == u_progress_timer_) {
+                u_progress_timer_ = g_timeout_add(120, &activator_on_progress_tick, this);
+            }
+            return;
+        }
+        gtk_progress_bar_set_text(GTK_PROGRESS_BAR(p_progress_bar_), "");
+        gtk_widget_set_visible(p_progress_bar_, FALSE);
+        if (0 != u_progress_timer_) {
+            g_source_remove(u_progress_timer_);
+            u_progress_timer_ = 0;
+        }
+    }
+
+    static gboolean activator_on_progress_tick(gpointer p_data) {
+        activator_c *p_activator = static_cast<activator_c *>(p_data);
+        if (nullptr != p_activator->p_progress_bar_) {
+            gtk_progress_bar_pulse(GTK_PROGRESS_BAR(p_activator->p_progress_bar_));
+        }
+        return G_SOURCE_CONTINUE;
+    }
+
+    // Start the tool in its own process group so a cancel can stop the whole
+    // download, not just the tool process while a client still holds the pipes.
+    bool activator_spawn_update_process(const std::vector<std::string> &o_arguments,
+                                        GAsyncReadyCallback p_callback, std::string &s_error) {
+        std::vector<const gchar *> o_raw;
+        o_raw.reserve(o_arguments.size() + 2);
+        o_raw.push_back(s_tool_.c_str());
+        for (const std::string &s_argument : o_arguments) {
+            o_raw.push_back(s_argument.c_str());
+        }
+        o_raw.push_back(nullptr);
+        GSubprocessLauncher *p_launcher =
+            g_subprocess_launcher_new(static_cast<GSubprocessFlags>(
+                G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE));
+        g_subprocess_launcher_set_child_setup(p_launcher, child_setup_new_session, nullptr,
+                                              nullptr);
+        GError *p_error = nullptr;
+        GSubprocess *p_process =
+            g_subprocess_launcher_spawnv(p_launcher, o_raw.data(), &p_error);
+        g_object_unref(p_launcher);
+        if (nullptr == p_process) {
+            s_error = nullptr == p_error ? "unknown error" : p_error->message;
+            if (nullptr != p_error) {
+                g_error_free(p_error);
+            }
+            return false;
+        }
+        if (nullptr != p_error) {
+            g_error_free(p_error);
+        }
+        p_update_process_ = p_process;
+        g_subprocess_communicate_utf8_async(p_process, nullptr, nullptr, p_callback, this);
+        return true;
+    }
+
+    // Finish one asynchronous tool process and release it.
+    void activator_finish_process(GSubprocess *p_process, GAsyncResult *p_result,
+                                  std::string &s_out, std::string &s_err,
+                                  std::string &s_finish_error) {
+        GError *p_error = nullptr;
+        char *p_out_data = nullptr;
+        char *p_err_data = nullptr;
+        g_subprocess_communicate_utf8_finish(p_process, p_result, &p_out_data, &p_err_data,
+                                             &p_error);
+        if (nullptr != p_out_data) {
+            s_out = p_out_data;
+            g_free(p_out_data);
+        }
+        if (nullptr != p_err_data) {
+            s_err = p_err_data;
+            g_free(p_err_data);
+        }
+        if (nullptr != p_error) {
+            s_finish_error = p_error->message;
+            g_error_free(p_error);
+        }
+        g_object_unref(p_process);
+        p_update_process_ = nullptr;
+    }
+
+    void activator_finish_update_cancelled() {
+        const std::string s_phase =
+            s_update_phase_label_.empty() ? "running" : s_update_phase_label_;
+        b_update_running_ = false;
+        e_update_phase_ = update_phase_e::idle;
+        b_update_retry_ = true;
+        b_update_cancelled_ = false;
+        b_cancel_download_requested_ = false;
+        s_update_phase_text_.clear();
+        s_update_phase_label_.clear();
+        s_update_latest_version_.clear();
+        s_update_notice_.clear();
+        b_update_disabled_ = false;
+        s_status_note_ = "The update was cancelled while " + s_phase + ".";
+        activator_update_progress();
+        activator_refresh_status();
+        activator_show_initial_buttons();
+        activator_show_tab(tab_e::status);
+    }
+
+    void activator_finish_update_failure(const std::string &s_note,
+                                         const std::vector<std::string> &o_attempt = {}) {
+        b_update_running_ = false;
+        e_update_phase_ = update_phase_e::idle;
+        b_update_retry_ = true;
+        b_update_cancelled_ = false;
+        b_cancel_download_requested_ = false;
+        s_update_phase_text_.clear();
+        s_update_phase_label_.clear();
+        s_update_latest_version_.clear();
+        s_update_notice_.clear();
+        b_update_disabled_ = false;
+        s_status_note_ = s_note;
+        if (!o_attempt.empty()) {
+            s_status_note_ += "\n\nWhat was tried:";
+            for (const std::string &s_step : o_attempt) {
+                s_status_note_ += "\n  " + s_step;
+            }
+        }
+        activator_update_progress();
+        activator_refresh_status();
+        activator_show_initial_buttons();
+        activator_show_tab(tab_e::status);
+    }
+
+    void activator_start_update_download(const update_offer_o &o_offer) {
+        s_update_latest_version_ = o_offer.s_latest_version;
+        b_update_cancelled_ = false;
+        e_update_phase_ = update_phase_e::downloading;
+        o_update_arguments_ = {"update", "--yes", "--json"};
+        if (o_offer.b_needs_force) {
+            o_update_arguments_.push_back("--force");
+        }
+        o_update_arguments_.push_back(s_path_);
+
+        s_update_phase_text_ = "Downloading " + s_update_latest_version_ + "...";
+        s_update_phase_label_ = "downloading " + s_update_latest_version_;
+        std::string s_force_reason = " (the transport names no version)";
+        if ("unknown" == o_offer.s_relation) {
+            s_force_reason = " (the installed version is unknown)";
+        }
+        s_status_note_ = "Downloading " + s_update_latest_version_
+                         + (o_offer.b_needs_force ? s_force_reason : "")
+                         + ".\nThe window stays open; the download can take a while.";
+        activator_update_progress();
+        activator_refresh_status();
+        activator_show_tab(tab_e::status);
+        activator_show_initial_buttons();
+
+        std::string s_error;
+        if (!activator_spawn_update_process(o_update_arguments_, activator_on_update_finished,
+                                            s_error)) {
+            activator_log_action(activator_command_line("appimage-integrate", o_update_arguments_),
+                                 "could not start: " + s_error);
+            activator_finish_update_failure("The update could not be started: " + s_error);
+            return;
+        }
+        if (b_cancel_download_requested_) {
+            b_cancel_download_requested_ = false;
+            activator_on_cancel();
+        }
     }
 
     void activator_on_update() {
@@ -1941,96 +2189,124 @@ private:
         if (b_update_running_) {
             return;
         }
-        std::string s_note;
-        std::string s_latest_version;
-        std::string s_relation;
-        bool b_needs_force = false;
-        const std::string s_url =
-            activator_offered_update_url(s_note, s_latest_version, s_relation, b_needs_force);
-        if (s_url.empty()) {
-            s_status_note_ = s_note;
-            s_update_notice_.clear();
-            b_update_disabled_ = false;
-            if ("same" == s_relation || "same-file" == s_relation) {
-                // Nothing newer to take: say so plainly, and stop offering to look again.
-                s_update_notice_ = "You already are using the latest version.";
-                b_update_disabled_ = true;
-            } else if ("older" == s_relation) {
-                s_update_notice_ = "The release is older than the version you are using.";
-                b_update_disabled_ = true;
-            }
-            activator_refresh_status();
-            activator_show_initial_buttons();
-            activator_show_tab(tab_e::status);
-            return;
-        }
         s_update_notice_.clear();
-
-        o_update_arguments_ = {"update", "--yes", "--json"};
-        if (b_needs_force) {
-            o_update_arguments_.push_back("--force");
-        }
-        o_update_arguments_.push_back(s_path_);
-
-        std::vector<const gchar *> o_raw;
-        o_raw.push_back(s_tool_.c_str());
-        for (const std::string &s_argument : o_update_arguments_) {
-            o_raw.push_back(s_argument.c_str());
-        }
-        o_raw.push_back(nullptr);
-        GError *p_error = nullptr;
-        p_update_process_ = g_subprocess_newv(
-            o_raw.data(), static_cast<GSubprocessFlags>(G_SUBPROCESS_FLAGS_STDOUT_PIPE
-                                                        | G_SUBPROCESS_FLAGS_STDERR_PIPE),
-            &p_error);
-        if (nullptr == p_update_process_) {
-            s_status_note_ = std::string("The update could not be started: ")
-                             + (nullptr == p_error ? "unknown error" : p_error->message);
-            if (nullptr != p_error) {
-                g_error_free(p_error);
-            }
-            activator_refresh_status();
-            activator_show_tab(tab_e::status);
-            return;
-        }
-        if (nullptr != p_error) {
-            g_error_free(p_error);
-        }
-        b_update_running_ = true;
-        b_update_finished_ = false;
+        s_status_note_.clear();
+        b_update_retry_ = false;
+        b_update_cancelled_ = false;
         b_update_disabled_ = false;
-        std::string s_force_reason = " (the transport names no version)";
-        if ("unknown" == s_relation) {
-            s_force_reason = " (the installed version is unknown)";
-        }
-        s_status_note_ = "Downloading " + s_latest_version
-                         + (b_needs_force ? s_force_reason : "")
-                         + ".\nThe window stays open; the download can take a while.";
+        e_update_phase_ = update_phase_e::checking;
+        b_update_running_ = true;
+        s_update_phase_label_ = "checking for updates";
+        s_update_phase_text_ = "Checking for updates...";
+        s_status_note_ = s_update_phase_text_;
+        o_update_check_arguments_ = {"update", "--check", "--json", s_path_};
+        activator_update_progress();
         activator_refresh_status();
         activator_show_tab(tab_e::status);
         activator_show_initial_buttons();
-        g_subprocess_communicate_utf8_async(p_update_process_, nullptr, nullptr,
-                                            activator_on_update_finished, this);
+
+        std::string s_error;
+        if (!activator_spawn_update_process(o_update_check_arguments_,
+                                            activator_on_check_finished, s_error)) {
+            activator_log_action(
+                activator_command_line("appimage-integrate", o_update_check_arguments_),
+                "could not start: " + s_error);
+            activator_finish_update_failure("The update check could not be started: " + s_error);
+        }
     }
 
-    static void activator_on_update_finished(GObject *p_source, GAsyncResult *p_result, gpointer p_data) {
+    void activator_on_cancel() {
+        if (!b_update_running_ || b_update_cancelled_) {
+            return;
+        }
+        b_update_cancelled_ = true;
+        if (nullptr != p_update_process_) {
+            const gchar *s_identifier = g_subprocess_get_identifier(p_update_process_);
+            if (nullptr != s_identifier) {
+                const pid_t i_process = static_cast<pid_t>(std::atoi(s_identifier));
+                if (0 < i_process) {
+                    kill(-i_process, SIGTERM);
+                }
+            }
+            g_subprocess_force_exit(p_update_process_);
+        }
+        s_status_note_ = "Cancelling the update...";
+        activator_refresh_status();
+        activator_show_tab(tab_e::status);
+    }
+
+    static void activator_on_check_finished(GObject *p_source, GAsyncResult *p_result,
+                                            gpointer p_data) {
+        static_cast<activator_c *>(p_data)->activator_finish_update_check(
+            G_SUBPROCESS(p_source), p_result);
+    }
+
+    void activator_finish_update_check(GSubprocess *p_process, GAsyncResult *p_result) {
+        std::string s_out;
+        std::string s_err;
+        std::string s_finish_error;
+        activator_finish_process(p_process, p_result, s_out, s_err, s_finish_error);
+        if (b_update_cancelled_) {
+            activator_log_action(
+                activator_command_line("appimage-integrate", o_update_check_arguments_),
+                "cancelled by the user");
+            activator_finish_update_cancelled();
+            return;
+        }
+        process_result_o o_result;
+        o_result.out = s_out;
+        o_result.err = s_err;
+        if (!s_finish_error.empty()) {
+            o_result.err += (o_result.err.empty() ? "" : "\n") + s_finish_error;
+        }
+        activator_log_action(activator_command_line("appimage-integrate", o_update_check_arguments_),
+                             combined_output(o_result));
+        const update_offer_o o_offer = activator_parse_update_check(s_out, o_result.err);
+        if (!o_offer.s_url.empty()) {
+            activator_start_update_download(o_offer);
+            return;
+        }
+        b_update_running_ = false;
+        e_update_phase_ = update_phase_e::idle;
+        b_update_retry_ = o_offer.b_failed;
+        b_cancel_download_requested_ = false;
+        s_update_phase_text_.clear();
+        s_update_phase_label_.clear();
+        s_update_latest_version_.clear();
+        s_status_note_ = o_offer.s_note;
+        s_update_notice_.clear();
+        b_update_disabled_ = false;
+        if ("same" == o_offer.s_relation || "same-file" == o_offer.s_relation) {
+            // Nothing newer to take: say so plainly, and stop offering to look again.
+            s_update_notice_ = "You already are using the latest version.";
+            b_update_disabled_ = true;
+        } else if ("older" == o_offer.s_relation) {
+            s_update_notice_ = "The release is older than the version you are using.";
+            b_update_disabled_ = true;
+        }
+        activator_update_progress();
+        activator_refresh_status();
+        activator_show_initial_buttons();
+        activator_show_tab(tab_e::status);
+    }
+
+    static void activator_on_update_finished(GObject *p_source, GAsyncResult *p_result,
+                                             gpointer p_data) {
         activator_c *p_activator = static_cast<activator_c *>(p_data);
         p_activator->activator_finish_update(G_SUBPROCESS(p_source), p_result);
     }
 
     void activator_finish_update(GSubprocess *p_process, GAsyncResult *p_result) {
-        GError *p_error = nullptr;
-        char *p_out = nullptr;
-        char *p_err = nullptr;
-        g_subprocess_communicate_utf8_finish(p_process, p_result, &p_out, &p_err, &p_error);
-        const std::string s_out = nullptr != p_out ? p_out : "";
-        const std::string s_err = nullptr != p_err ? p_err : "";
-        g_free(p_out);
-        g_free(p_err);
-        g_object_unref(p_process);
-        p_update_process_ = nullptr;
-        b_update_running_ = false;
-        b_update_finished_ = true;
+        std::string s_out;
+        std::string s_err;
+        std::string s_finish_error;
+        activator_finish_process(p_process, p_result, s_out, s_err, s_finish_error);
+        if (b_update_cancelled_) {
+            activator_log_action(activator_command_line("appimage-integrate", o_update_arguments_),
+                                 "cancelled by the user");
+            activator_finish_update_cancelled();
+            return;
+        }
 
         std::string s_error;
         const value_c o_parsed = value_c::value_parse(s_out, s_error);
@@ -2052,8 +2328,8 @@ private:
                     }
                 }
             }
-        } else if (nullptr != p_error) {
-            s_problem = p_error->message;
+        } else if (!s_finish_error.empty()) {
+            s_problem = s_finish_error;
         }
         std::string s_log = activator_without_carriage_returns(trim_spaces(s_err));
         if (!s_new_path.empty()) {
@@ -2072,6 +2348,14 @@ private:
 
         std::error_code o_exists_error;
         if (s_problem.empty() && !s_new_path.empty() && fs::exists(s_new_path, o_exists_error)) {
+            b_update_running_ = false;
+            e_update_phase_ = update_phase_e::idle;
+            b_update_retry_ = false;
+            b_update_cancelled_ = false;
+            b_cancel_download_requested_ = false;
+            s_update_phase_text_.clear();
+            s_update_phase_label_.clear();
+            s_update_latest_version_.clear();
             // Switch to the file that was downloaded: the window is about that one now.
             s_path_ = s_new_path;
             activator_load_description();
@@ -2079,6 +2363,7 @@ private:
             b_update_disabled_ = false;
             s_status_note_ = "Updated to " + activator_display_name() + "\n  " + s_path_
                              + "\nThe Actions tab has the log of the download.";
+            activator_update_progress();
             activator_refresh_status();
             activator_refresh_discovered();
             activator_update_details();
@@ -2086,17 +2371,10 @@ private:
             activator_show_tab(tab_e::status);
             return;
         }
-        s_status_note_ = "The update did not complete: "
-                         + (s_problem.empty() ? std::string("no file was installed") : s_problem);
-        if (!o_attempt.empty()) {
-            s_status_note_ += "\n\nWhat was tried:";
-            for (const std::string &s_step : o_attempt) {
-                s_status_note_ += "\n  " + s_step;
-            }
-        }
-        activator_refresh_status();
-        activator_show_initial_buttons();
-        activator_show_tab(tab_e::status);
+        activator_finish_update_failure(
+            "The update did not complete: "
+                + (s_problem.empty() ? std::string("no file was installed") : s_problem),
+            o_attempt);
     }
 
 public:
@@ -2104,6 +2382,20 @@ public:
     void activator_wait_for_update() {
         while (b_update_running_) {
             g_main_context_iteration(nullptr, TRUE);
+        }
+    }
+
+    // Whether work is in flight, so a driven close action knows the close was guarded.
+    bool activator_update_is_running() const {
+        return b_update_running_;
+    }
+
+    // Test hook: cancel once the download phase starts, rather than the check.
+    void activator_request_download_cancel() {
+        b_cancel_download_requested_ = true;
+        if (update_phase_e::downloading == e_update_phase_) {
+            b_cancel_download_requested_ = false;
+            activator_on_cancel();
         }
     }
 
@@ -2241,15 +2533,25 @@ private:
     bool b_suggest_add_alongside_ = false;
     bool b_actions_empty_ = true;
     std::string s_status_note_;
-    // An update runs asynchronously because the download can take minutes: the main
-    // loop keeps running, and the window stays honest about what it is doing.
+    // An update check or download runs asynchronously: the main loop keeps running,
+    // progress is shown, and the window stays honest about what it is doing.
+    enum class update_phase_e { idle, checking, downloading };
+    update_phase_e e_update_phase_ = update_phase_e::idle;
     bool b_update_running_ = false;
-    bool b_update_finished_ = false;
+    bool b_update_cancelled_ = false;
+    bool b_update_retry_ = false;
+    bool b_cancel_download_requested_ = false;
     // Set when Update found nothing newer to take: the line Status emphasises, and
     // whether the Update button is therefore disabled.
     std::string s_update_notice_;
     bool b_update_disabled_ = false;
+    std::string s_update_phase_text_;
+    std::string s_update_phase_label_;
+    std::string s_update_latest_version_;
+    GtkWidget *p_progress_bar_ = nullptr;
+    guint u_progress_timer_ = 0;
     GSubprocess *p_update_process_ = nullptr;
+    std::vector<std::string> o_update_check_arguments_;
     std::vector<std::string> o_update_arguments_;
 };
 
@@ -2261,6 +2563,7 @@ struct context_o {
     std::string s_path;
     std::string s_set_name;
     bool b_set_sandbox = false;
+    bool b_cancel_download = false;
     std::vector<action_e> o_actions;
     // Actions to perform as the window opens, leaving it open for the person who asked;
     // --activate is the driven form, which reports and quits.
@@ -2280,7 +2583,8 @@ void on_activate(GtkApplication *p_application, gpointer p_data) {
     // prefill with the value a person would have typed, and the next action uses it.
     for (const action_e e_action : p_context->o_actions) {
         p_context->p_activator->activator_perform(e_action);
-        if (action_e::close == e_action) {
+        if (action_e::close == e_action
+            && !p_context->p_activator->activator_update_is_running()) {
             return;
         }
         if (!p_context->s_set_name.empty()) {
@@ -2289,6 +2593,9 @@ void on_activate(GtkApplication *p_application, gpointer p_data) {
         if (p_context->b_set_sandbox) {
             p_context->p_activator->activator_set_sandbox_requested();
         }
+    }
+    if (p_context->b_cancel_download) {
+        p_context->p_activator->activator_request_download_cancel();
     }
     if (!p_context->o_actions.empty()) {
         // A driven run is a test: report what the window holds, then quit rather than
@@ -2304,10 +2611,11 @@ void print_usage(std::ostream &o_out) {
     o_out << "usage: appimage-activator [--set-name TEXT] [--set-sandbox]\n"
           << "                           [--activate ACTION[,ACTION...]]\n"
           << "                           [--start ACTION[,ACTION...]]\n"
+          << "                           [--cancel-download]\n"
           << "                           --tool <appimage-integrate> <AppImage>\n"
           << "\n"
           << "actions: run-once, integrate, inspect, close, back, add-alongside,\n"
-          << "         replace-existing, run-now\n";
+          << "         replace-existing, run-now, cancel, report\n";
 }
 
 }  // namespace
@@ -2317,6 +2625,7 @@ int main(int i_argument_count, char **p_arguments) {
     std::string s_path;
     std::string s_set_name;
     bool b_set_sandbox = false;
+    bool b_cancel_download = false;
     std::string s_activate;
     std::string s_start;
     for (int i_index = 1; i_index < i_argument_count; i_index++) {
@@ -2331,6 +2640,10 @@ int main(int i_argument_count, char **p_arguments) {
         }
         if ("--set-sandbox" == s_argument) {
             b_set_sandbox = true;
+            continue;
+        }
+        if ("--cancel-download" == s_argument) {
+            b_cancel_download = true;
             continue;
         }
         if ("--activate" == s_argument && i_argument_count > i_index + 1) {
@@ -2365,6 +2678,7 @@ int main(int i_argument_count, char **p_arguments) {
     o_context.s_path = s_path;
     o_context.s_set_name = s_set_name;
     o_context.b_set_sandbox = b_set_sandbox;
+    o_context.b_cancel_download = b_cancel_download;
     // A list of actions, comma-separated, in the form the buttons use.
     const auto parse_actions = [](const std::string &s_list,
                                   std::vector<action_e> &o_actions) -> bool {

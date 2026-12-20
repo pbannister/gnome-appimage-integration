@@ -199,6 +199,9 @@ fi
 if [ "$1" = "update" ] && [ "$2" = "--check" ]; then
     # The AppImage is the last argument, whatever the flags before it.
     eval "STUB_TARGET=\${$#}"
+    if [ -n "${STUB_CHECK_DELAY:-}" ]; then
+        sleep "$STUB_CHECK_DELAY"
+    fi
     printf '{"checks":[{"appimage":"%s","relation":"%s","update_available":%s,"download_url":"%s","latest_version":"%s","appimage_asset":"%s","problem":"%s"}]}\n' \
         "$STUB_TARGET" "${STUB_UPDATE_RELATION:-newer}" "${STUB_UPDATE_AVAILABLE:-true}" \
         "${STUB_UPDATE_URL:-https://example.invalid/Probe-2.0.0.AppImage}" \
@@ -209,6 +212,9 @@ fi
 if [ "$1" = "update" ]; then
     eval "STUB_TARGET=\${$#}"
     STUB_INSTALLED="${STUB_UPDATE_INSTALLED:-$REPOSITORY_ROOT/tests.out/95-activator-ui/Probe-2.0.0.AppImage}"
+    if [ -n "${STUB_UPDATE_DELAY:-}" ]; then
+        sleep "$STUB_UPDATE_DELAY"
+    fi
     if [ "${STUB_UPDATE_APPLIED:-true}" = "true" ]; then
         mkdir -p "$(dirname "$STUB_INSTALLED")"
         : > "$STUB_INSTALLED"
@@ -291,6 +297,8 @@ run_driven() {
         STUB_CAN_RUN="${STUB_CAN_RUN:-true}" \
         STUB_RUN_PROBLEM="${STUB_RUN_PROBLEM:-}" \
         STUB_FIREJAIL="${STUB_FIREJAIL:-false}" \
+        STUB_CHECK_DELAY="${STUB_CHECK_DELAY:-}" \
+        STUB_UPDATE_DELAY="${STUB_UPDATE_DELAY:-}" \
         STUB_RECORD="$FILE_RECORD" XDG_DATA_HOME="$DIRECTORY_TEMP/home/.local/share" \
         GDK_BACKEND=x11 xvfb-run -a "$FILE_ACTIVATOR" --tool "${STUB_TOOL:-$FILE_STUB}" \
         "$@" "$FILE_FAKE_IMAGE"
@@ -562,6 +570,77 @@ grep -q 'What was tried:' "$DIRECTORY_TEMP/update-refused.txt" \
     || fail_test "a refused update does not say what was tried: $(cat "$DIRECTORY_TEMP/update-refused.txt")"
 grep -q 'tried the zsync client (zsync)' "$DIRECTORY_TEMP/update-refused.txt" \
     || fail_test "a refused update does not record the attempted client step"
+grep -q '^=== buttons:.* Retry ' "$DIRECTORY_TEMP/update-refused.txt" \
+    || fail_test "a refused update does not offer Retry: $(grep -m1 '=== buttons' "$DIRECTORY_TEMP/update-refused.txt")"
+grep -q '^=== progress: (none) hidden ===$' "$DIRECTORY_TEMP/update-refused.txt" \
+    || fail_test "a finished update left the progress indicator visible"
+
+echo "=== the update check is asynchronous, shows progress, and guards close ==="
+: > "$FILE_RECORD"
+STUB_UPDATE_USABLE=true STUB_UPDATE_INFORMATION="zsync|https://example.invalid/x.zsync" \
+    STUB_UPDATE_RELATION="newer" STUB_UPDATE_AVAILABLE=true \
+    STUB_UPDATE_INSTALLED="$DIRECTORY_TEMP/Busy-2.0.0.AppImage" \
+    STUB_CHECK_DELAY=1 \
+    run_driven --activate update,report,close,report,cancel \
+    > "$DIRECTORY_TEMP/update-busy.txt" 2>&1
+grep -q '^=== progress: Checking for updates... shown ===$' "$DIRECTORY_TEMP/update-busy.txt" \
+    || fail_test "the in-flight check did not show progress: $(grep '=== progress' "$DIRECTORY_TEMP/update-busy.txt")"
+grep -q '^=== buttons: Cancel Close ===$' "$DIRECTORY_TEMP/update-busy.txt" \
+    || fail_test "the in-flight check did not show Cancel and Close: $(grep -m1 '=== buttons' "$DIRECTORY_TEMP/update-busy.txt")"
+grep -q '^=== disabled === Close$' "$DIRECTORY_TEMP/update-busy.txt" \
+    || fail_test "Close was not disabled while a check was running"
+grep -q 'An update is still running. Cancel it before closing the window.' \
+    "$DIRECTORY_TEMP/update-busy.txt" \
+    || fail_test "a close while the check was running was not guarded"
+grep -q 'The update was cancelled while checking for updates.' \
+    "$DIRECTORY_TEMP/update-busy.txt" \
+    || fail_test "cancelling the check was not reported: $(sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/update-busy.txt" | head -8)"
+grep -q '^=== progress: (none) hidden ===$' "$DIRECTORY_TEMP/update-busy.txt" \
+    || fail_test "the cancelled check left progress visible"
+grep -q '^=== buttons:.* Retry ' "$DIRECTORY_TEMP/update-busy.txt" \
+    || fail_test "a cancelled check does not offer Retry: $(grep -m1 '=== buttons' "$DIRECTORY_TEMP/update-busy.txt")"
+if grep -Fq 'update|--yes|' "$FILE_RECORD"; then
+    fail_test "cancelling the check still started a download"
+fi
+
+echo "=== cancelling a running download reports it and offers Retry ==="
+: > "$FILE_RECORD"
+STUB_UPDATE_USABLE=true STUB_UPDATE_INFORMATION="zsync|https://example.invalid/x.zsync" \
+    STUB_UPDATE_RELATION="newer" STUB_UPDATE_AVAILABLE=true \
+    STUB_UPDATE_LATEST=2.0.0 \
+    STUB_UPDATE_INSTALLED="$DIRECTORY_TEMP/CancelDownload-2.0.0.AppImage" \
+    STUB_UPDATE_DELAY=1 \
+    run_driven --cancel-download --activate update \
+    > "$DIRECTORY_TEMP/update-cancel-download.txt" 2>&1
+grep -Fq 'update|--check|--json|' "$FILE_RECORD" \
+    || fail_test "the update check was not started before cancelling"
+grep -Fq 'appimage-integrate update --yes --json ' \
+    "$DIRECTORY_TEMP/update-cancel-download.txt" \
+    || fail_test "the download phase was not started before cancelling"
+grep -q 'cancelled by the user' "$DIRECTORY_TEMP/update-cancel-download.txt" \
+    || fail_test "the cancelled download was not recorded in the Actions log"
+grep -q 'The update was cancelled while downloading 2.0.0.' \
+    "$DIRECTORY_TEMP/update-cancel-download.txt" \
+    || fail_test "cancelling the download was not reported: $(sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/update-cancel-download.txt" | head -8)"
+grep -q '^=== buttons:.* Retry ' "$DIRECTORY_TEMP/update-cancel-download.txt" \
+    || fail_test "a cancelled download does not offer Retry: $(grep -m1 '=== buttons' "$DIRECTORY_TEMP/update-cancel-download.txt")"
+if grep -q 'Updated to' "$DIRECTORY_TEMP/update-cancel-download.txt"; then
+    fail_test "a cancelled download was reported as an update"
+fi
+if [ -e "$DIRECTORY_TEMP/CancelDownload-2.0.0.AppImage" ]; then
+    fail_test "a cancelled download still installed the offered file"
+fi
+
+echo "=== a check that fails is reported and offers Retry ==="
+: > "$FILE_RECORD"
+STUB_UPDATE_USABLE=true STUB_UPDATE_INFORMATION="zsync|https://example.invalid/x.zsync" \
+    STUB_UPDATE_PROBLEM="no usable update transport" \
+    run_driven --activate update > "$DIRECTORY_TEMP/update-check-failed.txt" 2>&1
+grep -q 'This AppImage cannot be updated: no usable update transport' \
+    "$DIRECTORY_TEMP/update-check-failed.txt" \
+    || fail_test "a failed update check was not reported: $(cat "$DIRECTORY_TEMP/update-check-failed.txt")"
+grep -q '^=== buttons:.* Retry ' "$DIRECTORY_TEMP/update-check-failed.txt" \
+    || fail_test "a failed update check does not offer Retry: $(grep -m1 '=== buttons' "$DIRECTORY_TEMP/update-check-failed.txt")"
 
 # 2. The same version, a different file: integrate it.
 expect_row "same version, different file" " Integrate* Run once Inspect Close" same 1 back

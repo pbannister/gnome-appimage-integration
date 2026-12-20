@@ -72,6 +72,7 @@ default.
 - `APPIMAGE-HANDLER-R062` — `--replace` must work when the conflicting launcher sits at the target identifier, backing it up and restoring it on uninstall.
 - `APPIMAGE-HANDLER-R063` — Output must not be duplicated by forked children: flush buffered output before forking.
 - `APPIMAGE-HANDLER-R064` — The activator must disable Integrate, Run once, and Run now for an AppImage the tool reports as unable to run here, and must show the reason.
+- `APPIMAGE-HANDLER-R065` — Update must run its check asynchronously as well as its download, show an indeterminate progress bar and the current phase, offer Cancel while work is in flight (stopping the whole process group), guard window close until the work is cancelled or finished, and offer Retry after a failed or cancelled check or download.
 
 ## Behavior
 

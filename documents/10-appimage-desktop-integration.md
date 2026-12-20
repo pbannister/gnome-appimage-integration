@@ -309,10 +309,14 @@ downloaded.  That is the common case after a manual upgrade, and it is worth 800
 
 The window's **Update** button, and the launcher's **Update** item, do the same thing: both ask the
 update information first, and the button sits between Inspect and Close, present only when the
-AppImage carries usable update information.  The download runs without freezing the window, and
-when it finishes the window switches to the file that was installed.  When there is nothing newer
-to take, the Status panel says so in bold — *You already are using the latest version.* — and the
-Update button is disabled, because asking again would only produce the same answer.
+AppImage carries usable update information.  The check and the download both run asynchronously,
+with an indeterminate progress bar naming the current phase, so the window stays responsive.  While
+work is in flight **Cancel** replaces the usual actions, Close is disabled and its request is
+refused, and cancelling stops the whole process group; a failed or cancelled check or download
+offers **Retry**.  When a download finishes the window switches to the file that was installed.
+When there is nothing newer to take, the Status panel says so in bold — *You already are using the
+latest version.* — and the Update button is disabled, because asking again would only produce the
+same answer.
 
 Two things are deliberately still out of scope. A zsync *delta* needs a zsync client, which is not
 installed here, so an update downloads the whole file — the check prints the size so the cost is
