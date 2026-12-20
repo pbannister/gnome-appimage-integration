@@ -137,4 +137,26 @@ if ! cmp -s "$DIRECTORY_TEMP/original.xml" "$FILE_DEFINITION"; then
     fail_test "handler uninstall did not restore the definition that was there before"
 fi
 
+echo "=== paths containing apostrophes reach external helpers intact ==="
+DIRECTORY_QUOTE="$DIRECTORY_TEMP/O'Brien data"
+DIRECTORY_FAKE_MIME="$DIRECTORY_TEMP/fake-mime-bin"
+mkdir -p "$DIRECTORY_QUOTE" "$DIRECTORY_FAKE_MIME"
+cat > "$DIRECTORY_FAKE_MIME/update-mime-database" <<'SH'
+#!/bin/sh
+printf '%s\n' "$1" > "$FAKE_MIME_LOG"
+SH
+chmod +x "$DIRECTORY_FAKE_MIME/update-mime-database"
+FAKE_MIME_LOG="$DIRECTORY_TEMP/fake-mime.log"
+env XDG_DATA_HOME="$DIRECTORY_QUOTE" XDG_CONFIG_HOME="$DIRECTORY_QUOTE/config" \
+    PATH="$DIRECTORY_FAKE_MIME:$PATH" FAKE_MIME_LOG="$FAKE_MIME_LOG" \
+    "$DIRECTORY_BUILD/appimage-integrate" handler install \
+    > "$DIRECTORY_TEMP/install-quote.txt" 2>&1
+if [ ! -f "$FAKE_MIME_LOG" ]; then
+    fail_test "handler install did not invoke update-mime-database for a quoted path"
+fi
+GOT_MIME_DIR=$(cat "$FAKE_MIME_LOG")
+if [ "$GOT_MIME_DIR" != "$DIRECTORY_QUOTE/mime" ]; then
+    fail_test "update-mime-database received mangled path: $GOT_MIME_DIR"
+fi
+
 pass_test "handler MIME definition"

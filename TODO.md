@@ -3,7 +3,7 @@
 ## Pending
 
 * [ ] harden `gh auth token` fallback: run `gh` directly without a shell, ignore stdout on non-zero exit, reject tokens with whitespace or control characters, tailor the rate-limit message to whether a token was sent, and test with a fake `gh` (2026-12-20).
-* [ ] remove shell quoting from `capture_command`: execute arguments directly with `fork`/`execvp` (stderr discarded) so paths, names, and notification text containing apostrophes never break or inject into `/bin/sh` (2026-12-20).
+* [x] remove shell quoting from `capture_command`: execute arguments directly with `fork`/`execvp` (stderr discarded) so paths, names, and notification text containing apostrophes never break or inject into `/bin/sh` (2026-12-20).
 * [ ] keep GitHub bearer tokens out of curl's process arguments: pass `Authorization: Bearer` through a temporary `0600` config file (`-K`) in both `http_get` and `download_file`, and verify in `tests/97-update-check.sh` that the token does not appear in argv (2026-12-20).
 * [ ] harden the GitHub API cache: validate and bound length-prefixed header/body sizes on read, separate headers from body size cleanly, write cache entries atomically via temp file and rename, and guard cache freshness checks against overflow and future timestamps (2026-12-20).
 * [ ] warn on plain HTTP `.zsync` `URL:` targets and match URL schemes case-insensitively in `appimage_update_information.cpp` and `update --check` (2026-12-20).

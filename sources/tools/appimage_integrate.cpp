@@ -16,10 +16,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -237,28 +239,70 @@ std::string handler_ui_program(const std::string &s_tool) {
     return {};
 }
 
-std::string capture_command(const std::vector<std::string> &o_arguments) {
+// Run a command directly (no shell), capturing stdout while discarding stderr.
+bool capture_command_stdout(const std::vector<std::string> &o_arguments, std::string &o_output,
+                            int &i_status) {
+    o_output.clear();
+    i_status = -1;
     if (o_arguments.empty()) {
-        return {};
+        return false;
     }
-    std::string s_command;
-    for (const std::string &s_argument : o_arguments) {
-        if (!s_command.empty()) {
-            s_command += " ";
+    int i_pipe[2];
+    if (0 != pipe(i_pipe)) {
+        return false;
+    }
+    const pid_t i_child = fork();
+    if (0 > i_child) {
+        close(i_pipe[0]);
+        close(i_pipe[1]);
+        return false;
+    }
+    if (0 == i_child) {
+        dup2(i_pipe[1], STDOUT_FILENO);
+        const int i_null = open("/dev/null", O_WRONLY);
+        if (0 <= i_null) {
+            dup2(i_null, STDERR_FILENO);
+            close(i_null);
         }
-        s_command += "'" + s_argument + "'";
+        close(i_pipe[0]);
+        close(i_pipe[1]);
+        std::vector<char *> o_argv;
+        o_argv.reserve(o_arguments.size() + 1);
+        for (const std::string &s_argument : o_arguments) {
+            o_argv.push_back(const_cast<char *>(s_argument.c_str()));
+        }
+        o_argv.push_back(nullptr);
+        execvp(o_argv[0], o_argv.data());
+        _exit(127);
     }
-    s_command += " 2>/dev/null";
+    close(i_pipe[1]);
+    char s_buffer[512];
+    ssize_t i_count = 0;
+    while (true) {
+        i_count = read(i_pipe[0], s_buffer, sizeof(s_buffer));
+        if (0 < i_count) {
+            o_output.append(s_buffer, static_cast<std::size_t>(i_count));
+        } else if (0 == i_count || EINTR != errno) {
+            break;
+        }
+    }
+    close(i_pipe[0]);
+    int i_wait_status = 0;
+    while (0 > waitpid(i_child, &i_wait_status, 0)) {
+        if (EINTR != errno) {
+            return false;
+        }
+    }
+    i_status = WIFEXITED(i_wait_status) ? WEXITSTATUS(i_wait_status) : -1;
+    return true;
+}
+
+std::string capture_command(const std::vector<std::string> &o_arguments) {
     std::string s_result;
-    FILE *p_pipe = popen(s_command.c_str(), "r");
-    if (nullptr == p_pipe) {
+    int i_status = 0;
+    if (!capture_command_stdout(o_arguments, s_result, i_status)) {
         return {};
     }
-    char s_buffer[512];
-    while (nullptr != std::fgets(s_buffer, sizeof(s_buffer), p_pipe)) {
-        s_result += s_buffer;
-    }
-    pclose(p_pipe);
     while (!s_result.empty() && ('\n' == s_result.back() || '\r' == s_result.back())) {
         s_result.pop_back();
     }
