@@ -25,6 +25,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <set>
 #include <sstream>
@@ -1742,44 +1743,73 @@ std::string github_cache_path(const std::string &s_url) {
     return s_directory + "/" + gnome_appimage::crypto::sha256_hex(s_url) + ".cache";
 }
 
+constexpr std::size_t GITHUB_CACHE_MAX_HEADERS = 1U << 20;
+constexpr std::size_t GITHUB_CACHE_MAX_BODY = 16U << 20;
+
+// Parse a decimal non-negative integer bounded by u_max; rejects garbage and overflow.
+bool parse_bounded_uint64(const std::string &s_line, std::uint64_t u_max,
+                          std::uint64_t &u_value) {
+    if (s_line.empty()) {
+        return false;
+    }
+    std::uint64_t u_result = 0;
+    for (const char c_character : s_line) {
+        if ('0' > c_character || '9' < c_character) {
+            return false;
+        }
+        const std::uint64_t u_digit = static_cast<std::uint64_t>(c_character - '0');
+        if (u_result > (u_max - u_digit) / 10) {
+            return false;
+        }
+        u_result = u_result * 10 + u_digit;
+    }
+    u_value = u_result;
+    return true;
+}
+
 // Read one cache file: the stored time, the ETag, and the length-prefixed
-// headers and body.  Anything malformed is a miss, never an error: a cache is
-// an optimization, and the request behind it always works.
+// headers and body.  Anything malformed or oversized is a miss, never an error:
+// a cache is an optimization, and the request behind it always works.
 bool github_cache_read(const std::string &s_path, github_cache_entry_o &o_entry) {
+    o_entry = github_cache_entry_o{};
     std::ifstream o_stream(s_path, std::ios::binary);
     if (!o_stream) {
         return false;
     }
     std::string s_line;
-    if (!std::getline(o_stream, s_line)) {
+    std::uint64_t u_time = 0;
+    if (!std::getline(o_stream, s_line)
+        || !parse_bounded_uint64(s_line, static_cast<std::uint64_t>(std::numeric_limits<std::time_t>::max()),
+                                 u_time)) {
         return false;
     }
-    o_entry.i_time = static_cast<std::time_t>(std::atoll(s_line.c_str()));
-    if (!std::getline(o_stream, o_entry.s_etag) || !std::getline(o_stream, s_line)) {
+    o_entry.i_time = static_cast<std::time_t>(u_time);
+    std::uint64_t u_headers = 0;
+    if (!std::getline(o_stream, o_entry.s_etag) || !std::getline(o_stream, s_line)
+        || !parse_bounded_uint64(s_line, GITHUB_CACHE_MAX_HEADERS, u_headers)) {
         return false;
     }
-    const std::streamsize i_headers = std::atoll(s_line.c_str());
-    if (0 > i_headers) {
-        return false;
-    }
-    o_entry.s_headers.resize(static_cast<std::size_t>(i_headers));
-    if (0 < i_headers) {
-        o_stream.read(&o_entry.s_headers[0], i_headers);
-        if (o_stream.gcount() != i_headers) {
+    o_entry.s_headers.resize(static_cast<std::size_t>(u_headers));
+    if (0 < u_headers) {
+        o_stream.read(&o_entry.s_headers[0], static_cast<std::streamsize>(u_headers));
+        if (o_stream.gcount() != static_cast<std::streamsize>(u_headers)) {
             return false;
         }
     }
-    if (!std::getline(o_stream, s_line)) {
+    // Consume the separator newline written after the headers block.
+    char c_separator = '\0';
+    if (!o_stream.get(c_separator) || '\n' != c_separator) {
         return false;
     }
-    const std::streamsize i_body = std::atoll(s_line.c_str());
-    if (0 > i_body) {
+    std::uint64_t u_body = 0;
+    if (!std::getline(o_stream, s_line)
+        || !parse_bounded_uint64(s_line, GITHUB_CACHE_MAX_BODY, u_body)) {
         return false;
     }
-    o_entry.s_body.resize(static_cast<std::size_t>(i_body));
-    if (0 < i_body) {
-        o_stream.read(&o_entry.s_body[0], i_body);
-        if (o_stream.gcount() != i_body) {
+    o_entry.s_body.resize(static_cast<std::size_t>(u_body));
+    if (0 < u_body) {
+        o_stream.read(&o_entry.s_body[0], static_cast<std::streamsize>(u_body));
+        if (o_stream.gcount() != static_cast<std::streamsize>(u_body)) {
             return false;
         }
     }
@@ -1788,18 +1818,32 @@ bool github_cache_read(const std::string &s_path, github_cache_entry_o &o_entry)
 
 void github_cache_write(const std::string &s_path, const http_response_o &o_response,
                         const std::string &s_etag) {
-    if (s_path.empty()) {
+    if (s_path.empty() || o_response.s_headers.size() > GITHUB_CACHE_MAX_HEADERS
+        || o_response.s_body.size() > GITHUB_CACHE_MAX_BODY) {
         return;
     }
     std::error_code o_error;
     fs::create_directories(fs::path(s_path).parent_path(), o_error);
-    std::ofstream o_stream(s_path, std::ios::binary | std::ios::trunc);
-    if (!o_stream) {
-        return;
+    const std::string s_temp = s_path + ".tmp." + std::to_string(static_cast<long long>(getpid()));
+    {
+        std::ofstream o_stream(s_temp, std::ios::binary | std::ios::trunc);
+        if (!o_stream) {
+            return;
+        }
+        o_stream << std::to_string(static_cast<long long>(std::time(nullptr))) << '\n' << s_etag
+                 << '\n' << o_response.s_headers.size() << '\n' << o_response.s_headers << '\n'
+                 << o_response.s_body.size() << '\n' << o_response.s_body;
+        o_stream.flush();
+        if (!o_stream) {
+            fs::remove(s_temp, o_error);
+            return;
+        }
     }
-    o_stream << std::to_string(static_cast<long long>(std::time(nullptr))) << '\n' << s_etag
-             << '\n' << o_response.s_headers.size() << '\n' << o_response.s_headers
-             << o_response.s_body.size() << '\n' << o_response.s_body;
+    fs::rename(s_temp, s_path, o_error);
+    if (o_error) {
+        std::error_code o_remove_error;
+        fs::remove(s_temp, o_remove_error);
+    }
 }
 
 bool is_github_url(const std::string &s_url) {
@@ -2083,8 +2127,9 @@ bool github_api_get(const std::string &s_url, http_response_o &o_response,
     github_cache_entry_o o_cached;
     const bool b_have_cache = !s_cache_path.empty() && github_cache_read(s_cache_path, o_cached);
     const long i_cache_seconds = github_cache_seconds();
-    if (b_have_cache && 0 < i_cache_seconds
-        && o_cached.i_time + i_cache_seconds >= std::time(nullptr)) {
+    const std::time_t i_now = std::time(nullptr);
+    if (b_have_cache && 0 < i_cache_seconds && o_cached.i_time <= i_now
+        && static_cast<long long>(i_now - o_cached.i_time) <= i_cache_seconds) {
         o_response.i_status = 200;
         o_response.s_headers = o_cached.s_headers;
         o_response.s_body = o_cached.s_body;

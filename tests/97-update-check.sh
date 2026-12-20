@@ -648,6 +648,29 @@ env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
 grep -q '"cached":true' "$DIRECTORY_TEMP/cache.json" \
     || fail_test "the JSON did not carry the cached flag: $(cat "$DIRECTORY_TEMP/cache.json")"
 
+# A corrupt/oversized cache file is treated as a miss and atomically replaced.
+CACHE_FILE=$(find "$DIRECTORY_CACHE" -name '*.cache' | head -n 1)
+printf '100\nW/"bad"\n999999999999999999\n' > "$CACHE_FILE"
+: > "$CACHE_LOG"
+cache_check > "$DIRECTORY_TEMP/cache-corrupt.txt" 2>&1
+grep -q 'an update is available: 7.0.0' "$DIRECTORY_TEMP/cache-corrupt.txt" \
+    || fail_test "a corrupt cache file broke the check: $(cat "$DIRECTORY_TEMP/cache-corrupt.txt")"
+grep -q 'url=' "$CACHE_LOG" \
+    || fail_test "a corrupt cache file did not fall back to the API"
+if find "$DIRECTORY_CACHE" -name '*.tmp.*' | grep -q .; then
+    fail_test "atomic cache write left a temporary file behind"
+fi
+
+# A future-dated cache timestamp revalidates instead of staying fresh forever.
+sed '1s/.*/4000000000/' "$CACHE_FILE" > "$CACHE_FILE.future"
+mv "$CACHE_FILE.future" "$CACHE_FILE"
+: > "$CACHE_LOG"
+cache_check > "$DIRECTORY_TEMP/cache-future.txt" 2>&1
+grep -q 'If-None-Match' "$CACHE_LOG" \
+    || fail_test "a future-dated cache entry did not revalidate: $(cat "$CACHE_LOG")"
+grep -q 'an update is available: 7.0.0' "$DIRECTORY_TEMP/cache-future.txt" \
+    || fail_test "a future-dated cache entry did not serve the revalidated body: $(cat "$DIRECTORY_TEMP/cache-future.txt")"
+
 echo "=== the launcher gets an Update item, because the file carries update information ==="
 DIRECTORY_XDG="$DIRECTORY_TEMP/xdg"
 DIRECTORY_APPLICATIONS="$DIRECTORY_XDG/home/.local/share/applications"
