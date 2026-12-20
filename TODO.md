@@ -2,13 +2,28 @@
 
 ## Pending
 
-* [ ] decide what to do about the version a file name states: `version_of_appimage` reads OrcaSlicer's `…V2.4.2_62a8fff…` as `2.4`, which is what an update check would compare against a release tag.
+* [ ] fix version extraction and comparison: read dotted versions from file names with leading `v`/`V` (for example OrcaSlicer `...V2.4.2_62a8fff...`), pick the highest AppStream release rather than the first, ignore SemVer build metadata, and order prereleases before the release they precede.
+* [ ] persist the installed application version, its source, and release provenance (update information and integration timestamp) in manifests, and report them from `list` and audit.
+* [ ] improve update checks: compare plain zsync identity fields (`Filename`, `Length`, `SHA-1`, `MTime`), extract a version from an offered file name when the transport names none, URL-encode GitHub repository/tag fields, paginate release lists, skip drafts, support a GitHub token from the environment, and report rate limits and API errors clearly.
+* [ ] make update replacement transactional and add `update --rollback`: restore the previous file, launcher, and record when a later step fails, and let an installed update be rolled back to the preceding file.
+* [ ] make the activator's update flow responsive: check asynchronously, show progress, allow cancelling a running check or download, guard window close while work is in flight, and offer Retry after a failure.
+* [ ] polish activator accessibility and identity: accessible names and descriptions for controls, labels associated with fields, and stable window identity and information text.
+* [ ] support `zisofs` compressed extents in the ISO 9660 payload reader for type 1 AppImages.
+* [ ] report AppDir conformance findings during plan/inspect/audit, listing missing or malformed AppImage/AppDir top-level items without refusing a readable AppImage.
+* [ ] persist the `--extract-and-run` launcher mode for `install` and re-render it in `refresh`, the manifest, and the launcher `Exec`.
+* [ ] resolve `pling-v1-zsync`: either implement the transport's product lookup, or document the refusal with its stable reason and cover it with a mock test.
 
 ## Open Questions
 
 * [ ] decide whether `make install` should register the handler the way the release installer now does. `scripts/install.sh` runs `handler install`; `scripts/program-install.sh` does not, so a developer's own desktop keeps whatever handler it had while a released install takes over. Either the two paths agree, or the difference is deliberate and written down.
 * [ ] improve the human-oriented documents in `documents/`.
 * [ ] read the tool-universe sources in `common.in/documents/02-tool-universe.md`.
+* [ ] decide where a GitHub API token should come from: `GITHUB_TOKEN`/`GH_TOKEN`, a command-line option, `gh auth token`, or only the environment, and how to avoid leaking it in diagnostics.
+* [ ] decide whether update rollback keeps one `.previous` generation or several named generations, and whether `--no-backup` disables rollback.
+* [ ] decide whether AppDir conformance findings should stay warnings or block installation by default, and whether `plan` or only `audit` reports them.
+* [ ] decide how deep `zisofs` decompression may grow a payload file relative to `MAX_FILE_SIZE`, and whether oversized expansion is refused before allocation.
+* [ ] decide whether extract-and-run persistence belongs in the launcher `Exec` (with an environment assignment), in the manifest only, or both, and how it interacts with `run --extract-and-run`.
+* [ ] decide whether `pling-v1-zsync` can use a stable unauthenticated product lookup API or should remain refused until one is documented.
 
 ## Completed
 
