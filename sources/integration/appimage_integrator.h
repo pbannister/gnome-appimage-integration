@@ -200,6 +200,9 @@ struct integration_plan_o {
     // an update in place, a repair of a moved AppImage, a replacement, or an add.
     std::string mode;
     std::string update_information;
+    // The file this plan replaces when an update retargets a record; persisted so
+    // `update --rollback` can put the preceding file and record back.
+    std::string previous_appimage_path;
     std::uint64_t file_size = 0;
     std::uint64_t payload_size = 0;
     std::uint64_t payload_offset = 0;
@@ -287,6 +290,8 @@ struct installed_appimage_o {
     std::string version_source;
     std::string update_information;
     std::string integrated_at;
+    // The file this record replaced in its most recent update, when that file was kept.
+    std::string previous_appimage_path;
 };
 
 // One audit finding about the real desktop.
@@ -341,6 +346,12 @@ public:
     }
     const std::string &appimage_integrator_state_directory() const { return s_state_directory_; }
     const std::string &appimage_integrator_icon_directory() const { return s_icon_directory_; }
+    const std::string &appimage_integrator_mime_directory() const {
+        return s_mime_packages_directory_;
+    }
+    const std::string &appimage_integrator_appstream_directory() const {
+        return s_appstream_directory_;
+    }
 
 private:
     void appimage_integrator_build();

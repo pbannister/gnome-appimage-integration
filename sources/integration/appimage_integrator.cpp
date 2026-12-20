@@ -2248,6 +2248,9 @@ bool appimage_integrator_c::appimage_integrator_install(const integration_plan_o
         if (!o_plan.update_information.empty()) {
             o_manifest << "update_information=" << o_plan.update_information << '\n';
         }
+        if (!o_plan.previous_appimage_path.empty()) {
+            o_manifest << "previous_appimage_path=" << o_plan.previous_appimage_path << '\n';
+        }
         {
             const std::time_t o_now = std::time(nullptr);
             std::tm o_utc{};
@@ -2430,6 +2433,8 @@ std::vector<installed_appimage_o> appimage_integrator_c::appimage_integrator_lis
             o_installed.version_source = manifest_get(o_lines, "version_source");
             o_installed.update_information = manifest_get(o_lines, "update_information");
             o_installed.integrated_at = manifest_get(o_lines, "integrated_at");
+            o_installed.previous_appimage_path =
+                manifest_get(o_lines, "previous_appimage_path");
             o_installed.manifest_path = s_manifest;
             o_installed.sandbox = integration_sandbox_e::none;
             integration_sandbox_e e_recorded_sandbox = integration_sandbox_e::none;

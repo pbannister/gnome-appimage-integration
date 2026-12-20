@@ -24,6 +24,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
@@ -138,8 +139,8 @@ void print_usage(std::ostream &o_out) {
           << "  list                      list AppImages integrated by this tool\n"
           << "  refresh                   rewrite every recorded launcher from its embedded entry\n"
           << "  migrate <launcher>        adopt a launcher another tool wrote for an AppImage\n"
-          << "  update [--check]          ask the update information, and with --yes replace the\n"
-          << "                            file with what the transport offers\n"
+          << "  update [--check|--rollback] ask the update information, and with --yes\n"
+          << "                            replace the file with what the transport offers\n"
           << "  windows                   list running AppImages and their window classes\n"
           << "  run <AppImage> [args...]  run once, without integrating\n"
           << "  audit [--check]           report desktop integration inconsistencies\n"
@@ -176,6 +177,8 @@ void print_usage(std::ostream &o_out) {
           << "                            keeping it as <name>.previous\n"
           << "  --force                   for update: take the offered file although the check\n"
           << "                            cannot show that it is newer\n"
+          << "  --rollback                for update: put the previous file, launcher, and\n"
+          << "                            record back\n"
           << "  --version                 print the build-time version\n";
 }
 
@@ -697,6 +700,8 @@ int command_list(bool b_json) {
                       << gnome_appimage::tools::json_escape(o_entry.update_information)
                       << "\",\"integrated_at\":\""
                       << gnome_appimage::tools::json_escape(o_entry.integrated_at)
+                      << "\",\"previous_appimage_path\":\""
+                      << gnome_appimage::tools::json_escape(o_entry.previous_appimage_path)
                       << "\",\"missing\":" << (b_missing ? "true" : "false") << "}";
         } else {
             std::cout << o_entry.identifier << '\t' << o_entry.appimage_path << '\t'
@@ -2728,37 +2733,142 @@ std::string offered_file_name(const update_check_o &o_check) {
     return fs::path(o_check.asset_name).filename().string();
 }
 
-// Point every record that referred to the old file at the new one, keeping each
-// record's own identity, launcher, icon, name and window class.
-void retarget_records(const appimage_integrator_c &o_integrator,
-                      const std::vector<installed_appimage_o> &o_records,
-                      const std::string &s_old_path, const std::string &s_new_path,
-                      std::string &s_note) {
-    for (const installed_appimage_o &o_entry : o_records) {
+std::string canonical_key(const std::string &s_path) {
+    std::error_code o_error;
+    return fs::weakly_canonical(fs::path(s_path), o_error).string();
+}
+
+// One file a transaction may overwrite, captured before the first write.
+struct file_snapshot_o {
+    std::string path;
+    bool b_existed = false;
+    bool b_regular = false;
+    fs::perms o_permissions = fs::perms::none;
+    std::string s_content;
+};
+
+void snapshot_file(std::vector<file_snapshot_o> &o_snapshots, const std::string &s_path) {
+    if (s_path.empty()) {
+        return;
+    }
+    for (const file_snapshot_o &o_existing : o_snapshots) {
+        if (o_existing.path == s_path) {
+            return;
+        }
+    }
+    file_snapshot_o o_snapshot;
+    o_snapshot.path = s_path;
+    std::error_code o_error;
+    if (fs::is_regular_file(s_path, o_error)) {
+        o_snapshot.b_existed = true;
+        o_snapshot.b_regular = true;
+        const fs::file_status o_status = fs::status(s_path, o_error);
+        if (!o_error) {
+            o_snapshot.o_permissions = o_status.permissions();
+        }
+        std::ifstream o_input(s_path, std::ios::binary);
+        if (o_input) {
+            std::ostringstream o_data;
+            o_data << o_input.rdbuf();
+            o_snapshot.s_content = o_data.str();
+        }
+    } else {
+        o_snapshot.b_existed = fs::exists(s_path, o_error);
+    }
+    o_snapshots.push_back(std::move(o_snapshot));
+}
+
+bool restore_file_snapshots(const std::vector<file_snapshot_o> &o_snapshots) {
+    bool b_ok = true;
+    for (const file_snapshot_o &o_snapshot : o_snapshots) {
         std::error_code o_error;
-        const std::string s_record_path =
-            fs::weakly_canonical(fs::path(o_entry.appimage_path), o_error).string();
-        const std::string s_old_key =
-            fs::weakly_canonical(fs::path(s_old_path), o_error).string();
-        if (s_record_path != s_old_key) {
+        if (!o_snapshot.b_existed) {
+            if (fs::exists(o_snapshot.path, o_error)
+                && !fs::is_directory(o_snapshot.path, o_error)) {
+                fs::remove(o_snapshot.path, o_error);
+                if (o_error) {
+                    b_ok = false;
+                }
+            }
             continue;
         }
-        integration_plan_o o_plan;
-        std::string s_class_source;
-        std::string s_plan_error;
-        if (!build_refresh_plan_for(o_integrator, o_entry, s_new_path, s_old_path, false,
-                                    std::string(), o_plan, s_class_source, s_plan_error)) {
-            s_note += "; the launcher " + o_entry.desktop_id
-                      + " was not re-rendered: " + s_plan_error;
+        if (!o_snapshot.b_regular) {
             continue;
         }
-        std::string s_install_error;
-        if (!o_integrator.appimage_integrator_install(o_plan, s_install_error)) {
-            s_note += "; the launcher " + o_entry.desktop_id
-                      + " was not re-rendered: " + s_install_error;
+        fs::create_directories(fs::path(o_snapshot.path).parent_path(), o_error);
+        std::ofstream o_output(o_snapshot.path, std::ios::binary | std::ios::trunc);
+        if (!o_output) {
+            b_ok = false;
             continue;
         }
-        s_note += "; launcher re-rendered: " + o_plan.desktop_entry_path;
+        o_output.write(o_snapshot.s_content.data(),
+                       static_cast<std::streamsize>(o_snapshot.s_content.size()));
+        o_output.close();
+        if (!o_output) {
+            b_ok = false;
+            continue;
+        }
+        if (fs::perms::none != o_snapshot.o_permissions) {
+            std::error_code o_permission_error;
+            fs::permissions(o_snapshot.path, o_snapshot.o_permissions,
+                            fs::perm_options::replace, o_permission_error);
+        }
+    }
+    return b_ok;
+}
+
+void snapshot_plan_files(const appimage_integrator_c &o_integrator,
+                         const integration_plan_o &o_plan,
+                         std::vector<file_snapshot_o> &o_snapshots) {
+    snapshot_file(o_snapshots, o_plan.manifest_path);
+    snapshot_file(o_snapshots, o_plan.desktop_entry_path);
+    const std::string &s_icon_directory = o_integrator.appimage_integrator_icon_directory();
+    for (const integration_icon_o &o_icon : o_plan.icons) {
+        snapshot_file(o_snapshots,
+                      (fs::path(s_icon_directory) / o_icon.size_directory / "apps"
+                       / (o_plan.icon_name + o_icon.extension))
+                          .string());
+    }
+    const std::string &s_mime_directory = o_integrator.appimage_integrator_mime_directory();
+    for (const integration_mime_package_o &o_package : o_plan.mime_package_files) {
+        snapshot_file(o_snapshots,
+                      (fs::path(s_mime_directory) / o_package.installed_name).string());
+    }
+    const std::string &s_appstream_directory =
+        o_integrator.appimage_integrator_appstream_directory();
+    for (const integration_appstream_package_o &o_package : o_plan.appstream_package_files) {
+        snapshot_file(o_snapshots,
+                      (fs::path(s_appstream_directory) / o_package.installed_name).string());
+    }
+}
+
+std::set<std::string> directory_entry_names(const std::string &s_directory) {
+    std::set<std::string> o_names;
+    std::error_code o_error;
+    if (!fs::is_directory(s_directory, o_error)) {
+        return o_names;
+    }
+    for (const fs::directory_entry &o_entry : fs::directory_iterator(s_directory, o_error)) {
+        o_names.insert(o_entry.path().filename().string());
+    }
+    return o_names;
+}
+
+void remove_new_directory_entries(const std::string &s_directory,
+                                  const std::set<std::string> &o_before) {
+    std::error_code o_error;
+    if (!fs::is_directory(s_directory, o_error)) {
+        return;
+    }
+    std::vector<std::string> o_new_paths;
+    for (const fs::directory_entry &o_entry : fs::directory_iterator(s_directory, o_error)) {
+        if (o_before.end() == o_before.find(o_entry.path().filename().string())) {
+            o_new_paths.push_back(o_entry.path().string());
+        }
+    }
+    for (const std::string &s_path : o_new_paths) {
+        std::error_code o_remove_error;
+        fs::remove_all(s_path, o_remove_error);
     }
 }
 
@@ -2789,6 +2899,8 @@ std::string compact_message(const std::string &s_text) {
 // Replace an installed AppImage with a verified download of the file a transport
 // offered.  The offered file keeps its own name, every record that ran the old file is
 // pointed at the new one, and the old file is kept beside it as `<name>.previous`.
+// Replacement is transactional: if a launcher or record cannot be written, the old
+// file, every launcher and every record are put back and the download is removed.
 bool apply_update(const appimage_integrator_c &o_integrator,
                   const std::vector<installed_appimage_o> &o_records,
                   const update_check_o &o_check, bool b_keep_previous, update_check_o &o_result,
@@ -2804,16 +2916,9 @@ bool apply_update(const appimage_integrator_c &o_integrator,
     std::error_code o_error;
     fs::remove(s_part, o_error);
 
-    std::error_code o_same_error;
-    const bool b_same_path =
-        fs::weakly_canonical(fs::path(s_destination), o_same_error).string()
-        == fs::weakly_canonical(fs::path(s_old), o_same_error).string();
-    // The offered file may already be here, which is what happens when an AppImage was
-    // downloaded by hand next to the one in use.  Then there is nothing to download: the
-    // local file is verified and used in place.
-    std::error_code o_local_error;
+    const bool b_same_path = canonical_key(s_destination) == canonical_key(s_old);
     const bool b_local_copy =
-        !b_same_path && fs::is_regular_file(s_destination, o_local_error);
+        !b_same_path && fs::is_regular_file(s_destination, o_error);
 
     update_verification_o o_verification;
     std::string s_fetch_note;
@@ -2912,38 +3017,6 @@ bool apply_update(const appimage_integrator_c &o_integrator,
         add_attempt_step(o_result, o_verification.problem);
     }
 
-    // The old file gives way first, so the new one can take its name when it has the
-    // same one.
-    if (b_same_path) {
-        if (b_keep_previous) {
-            const std::string s_previous = s_old + ".previous";
-            fs::remove(s_previous, o_error);
-            fs::rename(s_old, s_previous, o_error);
-            if (o_error) {
-                fs::remove(s_part, o_error);
-                s_error = "cannot keep the previous file: " + o_error.message();
-                add_attempt_step(o_result, "could not keep the previous file: " + s_error);
-                return false;
-            }
-            o_result.kept_previous = s_previous;
-        } else {
-            fs::remove(s_old, o_error);
-            o_result.removed_previous = s_old;
-        }
-    }
-    if (!b_local_copy) {
-        fs::rename(s_part, s_destination, o_error);
-        if (o_error) {
-            s_error = "cannot put the download in place: " + o_error.message();
-            add_attempt_step(o_result, "could not put the file in place: " + s_error);
-            return false;
-        }
-        if (!make_executable_file(s_destination, s_error)) {
-            add_attempt_step(o_result, "could not make the file executable: " + s_error);
-            return false;
-        }
-    }
-
     std::string s_note = b_local_copy ? "used the copy already at " + s_destination
                                       : s_fetch_note;
     if (o_verification.b_digest_published) {
@@ -2958,23 +3031,209 @@ bool apply_update(const appimage_integrator_c &o_integrator,
         s_note += "; " + o_verification.problem;
     }
 
-    if (!b_same_path) {
-        // Every launcher that ran the old file now runs the new one.
-        retarget_records(o_integrator, o_records, s_old, s_destination, s_note);
+    // Put the new file where the plan reader can see it, keeping the old file in a
+    // staging name until every launcher and record has been written.
+    bool b_new_created = false;
+    bool b_old_staged = false;
+    const std::string s_old_staging = s_old + ".update-old";
+    const auto undo_prepared_file = [&]() {
+        std::error_code o_undo_error;
+        if (b_same_path) {
+            if (b_old_staged) {
+                o_undo_error.clear();
+                fs::remove(s_destination, o_undo_error);
+                o_undo_error.clear();
+                fs::rename(s_old_staging, s_old, o_undo_error);
+                b_old_staged = false;
+            }
+        } else if (b_new_created) {
+            o_undo_error.clear();
+            fs::remove(s_destination, o_undo_error);
+            b_new_created = false;
+        }
+        o_undo_error.clear();
+        fs::remove(s_part, o_undo_error);
+    };
+    if (b_same_path) {
+        fs::remove(s_old_staging, o_error);
+        fs::rename(s_old, s_old_staging, o_error);
+        if (o_error) {
+            s_error = "cannot move the installed file aside: " + o_error.message();
+            add_attempt_step(o_result, s_error);
+            fs::remove(s_part, o_error);
+            return false;
+        }
+        b_old_staged = true;
+        o_error.clear();
+        fs::rename(s_part, s_destination, o_error);
+        if (o_error) {
+            s_error = "cannot put the download in place: " + o_error.message();
+            add_attempt_step(o_result, "could not put the file in place: " + s_error);
+            undo_prepared_file();
+            return false;
+        }
+        b_new_created = true;
+        if (!make_executable_file(s_destination, s_error)) {
+            add_attempt_step(o_result, "could not make the file executable: " + s_error);
+            undo_prepared_file();
+            return false;
+        }
+    } else if (!b_local_copy) {
+        fs::rename(s_part, s_destination, o_error);
+        if (o_error) {
+            s_error = "cannot put the download in place: " + o_error.message();
+            add_attempt_step(o_result, "could not put the file in place: " + s_error);
+            fs::remove(s_part, o_error);
+            return false;
+        }
+        b_new_created = true;
+        if (!make_executable_file(s_destination, s_error)) {
+            add_attempt_step(o_result, "could not make the file executable: " + s_error);
+            undo_prepared_file();
+            return false;
+        }
+    }
+
+    const std::string s_old_key = canonical_key(s_old);
+    std::vector<installed_appimage_o> o_matching;
+    for (const installed_appimage_o &o_entry : o_records) {
+        if (canonical_key(o_entry.appimage_path) == s_old_key) {
+            o_matching.push_back(o_entry);
+        }
+    }
+
+    std::vector<integration_plan_o> o_plans;
+    std::vector<std::string> o_old_previous_paths;
+    for (const installed_appimage_o &o_entry : o_matching) {
+        if (!o_entry.previous_appimage_path.empty()) {
+            o_old_previous_paths.push_back(o_entry.previous_appimage_path);
+        }
+        integration_plan_o o_plan;
+        std::string s_class_source;
+        std::string s_plan_error;
+        if (!build_refresh_plan_for(o_integrator, o_entry, s_destination, s_old, false,
+                                    std::string(), o_plan, s_class_source, s_plan_error)) {
+            s_error = "cannot prepare the launcher " + o_entry.desktop_id + ": "
+                      + s_plan_error;
+            add_attempt_step(o_result, s_error);
+            undo_prepared_file();
+            return false;
+        }
+        if (b_keep_previous) {
+            o_plan.previous_appimage_path = s_old;
+        }
+        o_plans.push_back(std::move(o_plan));
+    }
+
+    std::vector<file_snapshot_o> o_snapshots;
+    for (const installed_appimage_o &o_entry : o_matching) {
+        snapshot_file(o_snapshots, o_entry.manifest_path);
+        snapshot_file(o_snapshots, o_entry.desktop_entry_path);
+    }
+    for (const integration_plan_o &o_plan : o_plans) {
+        snapshot_plan_files(o_integrator, o_plan, o_snapshots);
+    }
+    const std::string s_backup_directory =
+        (fs::path(o_integrator.appimage_integrator_state_directory()) / "backup").string();
+    const bool b_backup_existed = fs::is_directory(s_backup_directory, o_error);
+    const std::set<std::string> o_backups_before = directory_entry_names(s_backup_directory);
+    const auto rollback_transaction = [&]() {
+        const bool b_restored = restore_file_snapshots(o_snapshots);
+        remove_new_directory_entries(s_backup_directory, o_backups_before);
+        if (!b_backup_existed) {
+            std::error_code o_directory_error;
+            fs::remove(s_backup_directory, o_directory_error);
+        }
+        undo_prepared_file();
+        return b_restored;
+    };
+
+    for (const integration_plan_o &o_plan : o_plans) {
+        std::string s_install_error;
+        if (!o_integrator.appimage_integrator_install(o_plan, s_install_error)) {
+            s_error = "cannot re-render the launcher " + o_plan.desktop_entry_path + ": "
+                      + s_install_error;
+            add_attempt_step(o_result, "could not re-render the launcher "
+                                           + o_plan.desktop_entry_path + ": "
+                                           + s_install_error);
+            const bool b_restored = rollback_transaction();
+            add_attempt_step(o_result,
+                             "rolled back: restored the previous file, launchers, and records");
+            if (!b_restored) {
+                add_attempt_step(o_result, "some files could not be restored during rollback");
+            }
+            return false;
+        }
+        s_note += "; launcher re-rendered: " + o_plan.desktop_entry_path;
+    }
+
+    // Every launcher and record now names the new file; make the old one the single
+    // kept previous file, or remove it when no backup was asked for.
+    if (b_same_path) {
         if (b_keep_previous) {
             const std::string s_previous = s_old + ".previous";
-            fs::remove(s_previous, o_error);
+            o_error.clear();
+            fs::rename(s_old_staging, s_previous, o_error);
+            if (o_error) {
+                s_error = "cannot keep the previous file: " + o_error.message();
+                add_attempt_step(o_result, "could not keep the previous file: " + s_error);
+                rollback_transaction();
+                return false;
+            }
+            b_old_staged = false;
+            o_result.kept_previous = s_previous;
+        } else {
+            o_error.clear();
+            fs::remove(s_old_staging, o_error);
+            if (o_error) {
+                s_error = "cannot remove the previous file: " + o_error.message();
+                add_attempt_step(o_result, "could not remove the previous file: " + s_error);
+                rollback_transaction();
+                return false;
+            }
+            b_old_staged = false;
+            o_result.removed_previous = s_old;
+        }
+    } else {
+        if (b_keep_previous) {
+            const std::string s_previous = s_old + ".previous";
+            o_error.clear();
             fs::rename(s_old, s_previous, o_error);
             if (o_error) {
-                s_note += "; the previous file could not be kept: " + o_error.message();
-                add_attempt_step(o_result,
-                                 "could not keep the previous file: " + o_error.message());
-            } else {
-                o_result.kept_previous = s_previous;
+                s_error = "cannot keep the previous file: " + o_error.message();
+                add_attempt_step(o_result, "could not keep the previous file: " + s_error);
+                rollback_transaction();
+                return false;
             }
+            o_result.kept_previous = s_previous;
         } else {
+            o_error.clear();
             fs::remove(s_old, o_error);
+            if (o_error) {
+                s_error = "cannot remove the previous file: " + o_error.message();
+                add_attempt_step(o_result, "could not remove the previous file: " + s_error);
+                rollback_transaction();
+                return false;
+            }
             o_result.removed_previous = s_old;
+        }
+    }
+
+    // Only one previous generation is kept: a second update makes the older kept copy
+    // unreachable from the record, so remove it rather than leaving it orphaned.
+    for (const std::string &s_prior : o_old_previous_paths) {
+        const std::string s_prior_file = s_prior + ".previous";
+        if (s_prior_file == o_result.kept_previous) {
+            continue;
+        }
+        std::error_code o_prior_error;
+        if (fs::exists(s_prior_file, o_prior_error)) {
+            o_prior_error.clear();
+            fs::remove(s_prior_file, o_prior_error);
+            if (!o_prior_error) {
+                add_attempt_step(o_result,
+                                 "removed the superseded previous file " + s_prior_file);
+            }
         }
     }
 
@@ -2992,12 +3251,231 @@ bool apply_update(const appimage_integrator_c &o_integrator,
     return true;
 }
 
+int command_update_rollback(const appimage_integrator_c &o_integrator,
+                            const std::string &s_path, bool b_json, bool b_dry_run,
+                            bool b_assume_yes) {
+    using gnome_appimage::tools::json_escape;
+
+    const std::string s_current_key = canonical_key(s_path);
+    const std::vector<installed_appimage_o> o_installed =
+        o_integrator.appimage_integrator_list_installed();
+    std::vector<installed_appimage_o> o_records;
+    for (const installed_appimage_o &o_entry : o_installed) {
+        if (canonical_key(o_entry.appimage_path) == s_current_key) {
+            o_records.push_back(o_entry);
+        }
+    }
+    if (o_records.empty()) {
+        std::cerr << "error: no installed AppImage is recorded at " << s_path << '\n';
+        return EXIT_ERROR;
+    }
+    const std::string s_previous_path = o_records.front().previous_appimage_path;
+    if (s_previous_path.empty()) {
+        std::cerr << "error: nothing to roll back for " << s_path
+                  << ": no previous file is recorded (an update with --no-backup does "
+                     "not keep one)\n";
+        return EXIT_ERROR;
+    }
+    const std::string s_previous_key = canonical_key(s_previous_path);
+    for (const installed_appimage_o &o_entry : o_records) {
+        if (o_entry.previous_appimage_path.empty()
+            || canonical_key(o_entry.previous_appimage_path) != s_previous_key) {
+            std::cerr << "error: the records for " << s_path
+                      << " disagree about the previous file\n";
+            return EXIT_ERROR;
+        }
+    }
+    const bool b_same_path = s_previous_key == s_current_key;
+    const std::string s_previous_file = s_previous_path + ".previous";
+    std::error_code o_error;
+    if (!fs::is_regular_file(s_previous_file, o_error)) {
+        std::cerr << "error: no previous file is kept as " << s_previous_file
+                  << ", so " << s_path << " cannot be rolled back\n";
+        return EXIT_ERROR;
+    }
+    if (!b_same_path && fs::exists(s_previous_path, o_error)) {
+        std::cerr << "error: cannot restore the previous file at " << s_previous_path
+                  << ": a file is already there\n";
+        return EXIT_ERROR;
+    }
+
+    if (b_dry_run) {
+        if (b_json) {
+            std::cout << "{\"rollbacks\":[{\"appimage\":\"" << json_escape(s_path)
+                      << "\",\"restored\":\"" << json_escape(s_previous_path)
+                      << "\"}],\"written\":0,\"dry_run\":true}\n";
+        } else {
+            std::cout << "would roll back: " << s_path << " to " << s_previous_path << '\n'
+                      << "dry run: nothing was written\n";
+        }
+        return EXIT_OK;
+    }
+    if (!b_assume_yes) {
+        if (b_json || 0 == isatty(STDIN_FILENO)) {
+            std::cerr << "error: refusing to write without --yes on a non-interactive input\n";
+            return EXIT_ERROR;
+        }
+        std::cout << "Roll back " << s_path << " to " << s_previous_path << "? [y/N] "
+                  << std::flush;
+        std::string s_answer;
+        std::getline(std::cin, s_answer);
+        if ("y" != s_answer && "Y" != s_answer) {
+            std::cout << "cancelled\n";
+            return EXIT_OK;
+        }
+    }
+
+    const std::string s_stage_path = s_path + ".rollback-current";
+    fs::remove(s_stage_path, o_error);
+    bool b_staged_current = false;
+    bool b_previous_restored = false;
+    if (b_same_path) {
+        fs::rename(s_path, s_stage_path, o_error);
+        if (o_error) {
+            std::cerr << "error: cannot move " << s_path
+                      << " aside for the rollback: " << o_error.message() << '\n';
+            return EXIT_ERROR;
+        }
+        b_staged_current = true;
+        o_error.clear();
+        fs::rename(s_previous_file, s_path, o_error);
+        if (o_error) {
+            std::error_code o_undo_error;
+            fs::rename(s_stage_path, s_path, o_undo_error);
+            b_staged_current = false;
+            std::cerr << "error: cannot put the previous file back at " << s_path << ": "
+                      << o_error.message() << '\n';
+            return EXIT_ERROR;
+        }
+        b_previous_restored = true;
+    } else {
+        fs::rename(s_previous_file, s_previous_path, o_error);
+        if (o_error) {
+            std::cerr << "error: cannot restore the previous file at " << s_previous_path
+                      << ": " << o_error.message() << '\n';
+            return EXIT_ERROR;
+        }
+        b_previous_restored = true;
+    }
+    const auto undo_file_rollback = [&]() {
+        std::error_code o_undo_error;
+        if (b_same_path) {
+            if (b_previous_restored) {
+                fs::rename(s_path, s_previous_file, o_undo_error);
+                b_previous_restored = false;
+            }
+            if (b_staged_current) {
+                o_undo_error.clear();
+                fs::rename(s_stage_path, s_path, o_undo_error);
+                b_staged_current = false;
+            }
+        } else if (b_previous_restored) {
+            fs::rename(s_previous_path, s_previous_file, o_undo_error);
+            b_previous_restored = false;
+        }
+        o_undo_error.clear();
+        fs::remove(s_stage_path, o_undo_error);
+    };
+
+    std::vector<integration_plan_o> o_plans;
+    for (const installed_appimage_o &o_entry : o_records) {
+        integration_plan_o o_plan;
+        std::string s_class_source;
+        std::string s_plan_error;
+        if (!build_refresh_plan_for(o_integrator, o_entry, s_previous_path, s_path, false,
+                                    std::string(), o_plan, s_class_source, s_plan_error)) {
+            undo_file_rollback();
+            std::cerr << "error: cannot prepare the rollback of " << o_entry.desktop_id
+                      << ": " << s_plan_error << '\n';
+            return EXIT_ERROR;
+        }
+        o_plans.push_back(std::move(o_plan));
+    }
+
+    std::vector<file_snapshot_o> o_snapshots;
+    for (const installed_appimage_o &o_entry : o_records) {
+        snapshot_file(o_snapshots, o_entry.manifest_path);
+        snapshot_file(o_snapshots, o_entry.desktop_entry_path);
+    }
+    for (const integration_plan_o &o_plan : o_plans) {
+        snapshot_plan_files(o_integrator, o_plan, o_snapshots);
+    }
+    const std::string s_backup_directory =
+        (fs::path(o_integrator.appimage_integrator_state_directory()) / "backup").string();
+    const bool b_backup_existed = fs::is_directory(s_backup_directory, o_error);
+    const std::set<std::string> o_backups_before = directory_entry_names(s_backup_directory);
+    for (const integration_plan_o &o_plan : o_plans) {
+        std::string s_install_error;
+        if (!o_integrator.appimage_integrator_install(o_plan, s_install_error)) {
+            restore_file_snapshots(o_snapshots);
+            remove_new_directory_entries(s_backup_directory, o_backups_before);
+            if (!b_backup_existed) {
+                std::error_code o_directory_error;
+                fs::remove(s_backup_directory, o_directory_error);
+            }
+            undo_file_rollback();
+            std::cerr << "error: cannot restore the launcher "
+                      << o_plan.desktop_entry_path << ": " << s_install_error << '\n';
+            return EXIT_ERROR;
+        }
+    }
+
+    // The restored file is in place and every record and launcher names it; remove the
+    // newer file the update had installed.
+    o_error.clear();
+    if (b_same_path) {
+        fs::remove(s_stage_path, o_error);
+        if (o_error) {
+            restore_file_snapshots(o_snapshots);
+            remove_new_directory_entries(s_backup_directory, o_backups_before);
+            undo_file_rollback();
+            std::cerr << "error: cannot remove the rolled-back file " << s_path << ": "
+                      << o_error.message() << '\n';
+            return EXIT_ERROR;
+        }
+        b_staged_current = false;
+    } else {
+        fs::remove(s_path, o_error);
+        if (o_error) {
+            restore_file_snapshots(o_snapshots);
+            remove_new_directory_entries(s_backup_directory, o_backups_before);
+            undo_file_rollback();
+            std::cerr << "error: cannot remove the updated file " << s_path << ": "
+                      << o_error.message() << '\n';
+            return EXIT_ERROR;
+        }
+    }
+
+    if (b_json) {
+        std::cout << "{\"rollbacks\":[{\"appimage\":\"" << json_escape(s_path)
+                  << "\",\"restored\":\"" << json_escape(s_previous_path)
+                  << "\"}],\"written\":1}\n";
+    } else {
+        std::cout << "rolled back: " << s_previous_path;
+        if (!b_same_path) {
+            std::cout << "  (was " << s_path << ')';
+        }
+        std::cout << '\n';
+        for (const integration_plan_o &o_plan : o_plans) {
+            std::cout << "  launcher restored: " << o_plan.desktop_entry_path << '\n';
+        }
+    }
+    return EXIT_OK;
+}
+
 int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_notify,
                    bool b_check, bool b_assume_yes, bool b_dry_run, bool b_keep_previous,
-                   bool b_force) {
+                   bool b_force, bool b_rollback) {
     using gnome_appimage::tools::json_escape;
 
     const appimage_integrator_c o_integrator;
+    if (b_rollback) {
+        if (b_all || s_path.empty()) {
+            std::cerr << "error: update --rollback needs an AppImage path\n";
+            return EXIT_USAGE;
+        }
+        return command_update_rollback(o_integrator, s_path, b_json, b_dry_run, b_assume_yes);
+    }
     std::vector<std::string> o_paths;
     if (b_all) {
         // Several records can describe launchers for one file; handle the file once.
@@ -4443,6 +4921,7 @@ int main(int i_argument_count, char **p_arguments) {
     bool b_notify = false;
     bool b_keep_previous = true;
     bool b_force = false;
+    bool b_rollback = false;
     bool b_handle_update = false;
     std::vector<std::string> o_run_arguments;
 
@@ -4501,6 +4980,8 @@ int main(int i_argument_count, char **p_arguments) {
             b_keep_previous = false;
         } else if ("--force" == s_argument) {
             b_force = true;
+        } else if ("--rollback" == s_argument) {
+            b_rollback = true;
         } else if ("--update" == s_argument) {
             b_handle_update = true;
         } else if ("--replace" == s_argument) {
@@ -4602,12 +5083,20 @@ int main(int i_argument_count, char **p_arguments) {
         return command_list(b_json);
     }
     if ("update" == s_command) {
+        if (b_rollback && b_check) {
+            std::cerr << "error: --rollback and --check cannot be combined\n";
+            return EXIT_USAGE;
+        }
+        if (b_rollback && b_all) {
+            std::cerr << "error: update --rollback needs an AppImage path, not --all\n";
+            return EXIT_USAGE;
+        }
         if (!b_all && s_path.empty()) {
             std::cerr << "error: update needs an AppImage path, or --all\n";
             return EXIT_USAGE;
         }
         return command_update(s_path, b_all, b_json, b_notify, b_check, b_assume_yes, b_dry_run,
-                              b_keep_previous, b_force);
+                              b_keep_previous, b_force, b_rollback);
     }
     if ("migrate" == s_command) {
         if (s_path.empty()) {

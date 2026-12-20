@@ -86,6 +86,10 @@ make_payload "$DIRECTORY_TEMP/digest" 1.0.0 Digest "Digest App" digest-old
 make_payload "$DIRECTORY_TEMP/digest-new" 2.0.0 Digest "Digest App" digest-new-and-longer
 make_payload "$DIRECTORY_TEMP/baddigest" 1.0.0 BadDigest "Bad Digest App" baddigest-old
 make_payload "$DIRECTORY_TEMP/baddigest-new" 2.0.0 BadDigest "Bad Digest App" baddigest-new-and-longer
+make_payload "$DIRECTORY_TEMP/atomic" 1.0.0 Atomic "Atomic App" atomic-old
+make_payload "$DIRECTORY_TEMP/atomic-new" 2.0.0 Atomic "Atomic App" atomic-new-and-longer
+make_payload "$DIRECTORY_TEMP/same" 1.0.0 Same "Same App" same-old
+make_payload "$DIRECTORY_TEMP/same-new" 2.0.0 Same "Same App" same-new-and-longer
 
 DIRECTORY_WWW="$DIRECTORY_TEMP/www"
 mkdir -p "$DIRECTORY_WWW"
@@ -111,6 +115,30 @@ cat > "$DIRECTORY_WWW/Probe-latest-x86_64.AppImage.zsync" <<'ZSYNC'
 zsync: 0.6.2
 Filename: Probe-latest-x86_64.AppImage
 Length: 4096
+ZSYNC
+
+# A separate application whose two launchers let a later re-render fail while the
+# first has already succeeded, to exercise transaction rollback.
+build_appimage_with_upd "$DIRECTORY_TEMP/atomic" "$DIRECTORY_TEMP/Atomic.AppImage" \
+    "$BASE_URL/Atomic-latest-x86_64.AppImage.zsync"
+build_appimage_with_upd "$DIRECTORY_TEMP/atomic-new" \
+    "$DIRECTORY_WWW/Atomic-latest-x86_64.AppImage" \
+    "$BASE_URL/Atomic-latest-x86_64.AppImage.zsync"
+cat > "$DIRECTORY_WWW/Atomic-latest-x86_64.AppImage.zsync" <<'ZSYNC'
+zsync: 0.6.2
+Filename: Atomic-latest-x86_64.AppImage
+ZSYNC
+
+# A transport whose offered file has the installed file's own name.
+build_appimage_with_upd "$DIRECTORY_TEMP/same" "$DIRECTORY_TEMP/Same.AppImage" \
+    "$BASE_URL/Same-latest-x86_64.AppImage.zsync"
+build_appimage_with_upd "$DIRECTORY_TEMP/same-new" "$DIRECTORY_WWW/Same.AppImage" \
+    "$BASE_URL/Same-latest-x86_64.AppImage.zsync"
+cat > "$DIRECTORY_WWW/Same-latest-x86_64.AppImage.zsync" <<'ZSYNC'
+zsync: 0.6.2
+Filename: Same.AppImage
+URL: Same.AppImage
+Length: 999999
 ZSYNC
 
 # A second installed file, updated with --no-backup.
@@ -513,6 +541,20 @@ fi
 grep -q "downloaded from $BASE_URL/Alias-2.0.0-x86_64.AppImage" "$DIRECTORY_TEMP/alias.txt" \
     || fail_test "the update did not resolve the URL header against the .zsync URL: $(cat "$DIRECTORY_TEMP/alias.txt")"
 
+echo "=== a second update removes the superseded previous generation ==="
+run_with_zsync_stub env ZSYNC_STUB_FAIL=1 \
+    "$DIRECTORY_BUILD/appimage-integrate" update --force --yes "$FILE_ALIAS_NEW" \
+    > "$DIRECTORY_TEMP/alias-second.txt" 2>&1
+if [ "$(version_of "$FILE_ALIAS_NEW")" != "2.0.0" ]; then
+    fail_test "the second update lost the offered build: $(cat "$DIRECTORY_TEMP/alias-second.txt")"
+fi
+if [ -f "$FILE_ALIAS.previous" ]; then
+    fail_test "a second update left the superseded previous file behind"
+fi
+if [ ! -f "$FILE_ALIAS_NEW.previous" ]; then
+    fail_test "a second update did not keep its own preceding file"
+fi
+
 echo "=== a GitHub release asset digest verifies the download ==="
 DIRECTORY_FAKE_CURL="$DIRECTORY_TEMP/fakecurl"
 mkdir -p "$DIRECTORY_FAKE_CURL"
@@ -614,5 +656,225 @@ assert "updates" in data and "written" in data, data
 assert data["written"] == 0, data
 print("update json ok")
 PYTHON
+
+echo "=== a failure in a later launcher rolls back the file, launchers, and records ==="
+FILE_ATOMIC="$DIRECTORY_HOME/Applications/Atomic.AppImage"
+FILE_ATOMIC_NEW="$DIRECTORY_HOME/Applications/Atomic-latest-x86_64.AppImage"
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes \
+    "$DIRECTORY_TEMP/Atomic.AppImage" > /dev/null 2>&1
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes --add \
+    "$DIRECTORY_TEMP/Atomic.AppImage" > /dev/null 2>&1
+STATE_ATOMIC="$DIRECTORY_HOME/.local/share/gnome-appimage-integration"
+ATOMIC_SECOND_MANIFEST=$(grep -l '^desktop_entry=.*/org.example.Atomic-2.desktop$' \
+    "$STATE_ATOMIC"/*.manifest)
+# Make the second record's desktop id name a path under a regular file, so its
+# re-render fails after the first record has already been rewritten.
+sed -i 's|^desktop_id=org.example.Atomic-2.desktop$|desktop_id=blocker/org.example.Atomic-2.desktop|' \
+    "$ATOMIC_SECOND_MANIFEST"
+printf 'not a directory' > "$DIRECTORY_APPLICATIONS/blocker"
+HASH_ATOMIC_OLD=$(hash_of "$FILE_ATOMIC")
+find "$DIRECTORY_APPLICATIONS" -name 'org.example.Atomic*.desktop' -exec sha256sum {} + \
+    | sort > "$DIRECTORY_TEMP/atomic-launchers.before"
+sha256sum "$STATE_ATOMIC"/*.manifest | sort > "$DIRECTORY_TEMP/atomic-manifests.before"
+if run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --force --yes \
+        "$FILE_ATOMIC" > "$DIRECTORY_TEMP/atomic-fail.txt" 2>&1; then
+    fail_test "an update whose later launcher failed reported success"
+fi
+grep -q 'could not re-render the launcher' "$DIRECTORY_TEMP/atomic-fail.txt" \
+    || fail_test "the failed update did not name the launcher that failed: $(cat "$DIRECTORY_TEMP/atomic-fail.txt")"
+grep -q 'rolled back: restored the previous file, launchers, and records' \
+    "$DIRECTORY_TEMP/atomic-fail.txt" \
+    || fail_test "the failed update did not report the rollback: $(cat "$DIRECTORY_TEMP/atomic-fail.txt")"
+if [ "$(hash_of "$FILE_ATOMIC")" != "$HASH_ATOMIC_OLD" ]; then
+    fail_test "the failed update did not restore the previous file"
+fi
+if [ -f "$FILE_ATOMIC_NEW" ] || [ -f "$FILE_ATOMIC_NEW.part" ] \
+    || [ -f "$FILE_ATOMIC.previous" ]; then
+    fail_test "the failed update left the new file or its backup behind"
+fi
+find "$DIRECTORY_APPLICATIONS" -name 'org.example.Atomic*.desktop' -exec sha256sum {} + \
+    | sort > "$DIRECTORY_TEMP/atomic-launchers.after"
+if ! cmp -s "$DIRECTORY_TEMP/atomic-launchers.before" \
+        "$DIRECTORY_TEMP/atomic-launchers.after"; then
+    fail_test "the failed update left a launcher rewritten"
+fi
+sha256sum "$STATE_ATOMIC"/*.manifest | sort > "$DIRECTORY_TEMP/atomic-manifests.after"
+if ! cmp -s "$DIRECTORY_TEMP/atomic-manifests.before" \
+        "$DIRECTORY_TEMP/atomic-manifests.after"; then
+    fail_test "the failed update left a record rewritten"
+fi
+
+echo "=== a same-name update whose later launcher fails also rolls back ==="
+cat > "$DIRECTORY_WWW/Atomic-latest-x86_64.AppImage.zsync" <<'ZSYNC'
+zsync: 0.6.2
+Filename: Atomic.AppImage
+Length: 999999
+ZSYNC
+if run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --force --yes \
+        "$FILE_ATOMIC" > "$DIRECTORY_TEMP/atomic-same-fail.txt" 2>&1; then
+    fail_test "a same-name update whose later launcher failed reported success"
+fi
+grep -q 'could not re-render the launcher' "$DIRECTORY_TEMP/atomic-same-fail.txt" \
+    || fail_test "the failed same-name update did not name the launcher: $(cat "$DIRECTORY_TEMP/atomic-same-fail.txt")"
+grep -q 'rolled back: restored the previous file, launchers, and records' \
+    "$DIRECTORY_TEMP/atomic-same-fail.txt" \
+    || fail_test "the failed same-name update did not report the rollback: $(cat "$DIRECTORY_TEMP/atomic-same-fail.txt")"
+if [ "$(hash_of "$FILE_ATOMIC")" != "$HASH_ATOMIC_OLD" ]; then
+    fail_test "the failed same-name update did not restore the previous file"
+fi
+if [ -f "$FILE_ATOMIC.update-old" ] || [ -f "$FILE_ATOMIC.part" ] \
+    || [ -f "$FILE_ATOMIC.previous" ]; then
+    fail_test "the failed same-name update left a staging or backup file behind"
+fi
+find "$DIRECTORY_APPLICATIONS" -name 'org.example.Atomic*.desktop' -exec sha256sum {} + \
+    | sort > "$DIRECTORY_TEMP/atomic-launchers.after"
+if ! cmp -s "$DIRECTORY_TEMP/atomic-launchers.before" \
+        "$DIRECTORY_TEMP/atomic-launchers.after"; then
+    fail_test "the failed same-name update left a launcher rewritten"
+fi
+sha256sum "$STATE_ATOMIC"/*.manifest | sort > "$DIRECTORY_TEMP/atomic-manifests.after"
+if ! cmp -s "$DIRECTORY_TEMP/atomic-manifests.before" \
+        "$DIRECTORY_TEMP/atomic-manifests.after"; then
+    fail_test "the failed same-name update left a record rewritten"
+fi
+
+echo "=== update --rollback restores the preceding file, launchers, and records ==="
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --rollback --dry-run --yes \
+    "$FILE_NEW" > "$DIRECTORY_TEMP/rollback-dry.txt" 2>&1
+grep -q 'would roll back: ' "$DIRECTORY_TEMP/rollback-dry.txt" \
+    || fail_test "the rollback dry run did not say what it would do"
+if [ ! -f "$FILE_NEW" ] || [ ! -f "$FILE_MANAGED.previous" ]; then
+    fail_test "the rollback dry run changed the files"
+fi
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --rollback --dry-run --json --yes \
+    "$FILE_NEW" > "$DIRECTORY_TEMP/rollback-dry.json" 2>&1
+python3 - "$DIRECTORY_TEMP/rollback-dry.json" "$FILE_NEW" "$FILE_MANAGED" <<'PYTHON'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data == {
+    "rollbacks": [{"appimage": sys.argv[2], "restored": sys.argv[3]}],
+    "written": 0,
+    "dry_run": True,
+}, data
+print("rollback dry run json ok")
+PYTHON
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --rollback --yes \
+    "$FILE_NEW" > "$DIRECTORY_TEMP/rollback.txt" 2>&1
+grep -q '^rolled back: ' "$DIRECTORY_TEMP/rollback.txt" \
+    || fail_test "the rollback was not reported: $(cat "$DIRECTORY_TEMP/rollback.txt")"
+if [ ! -f "$FILE_MANAGED" ] || [ "$(hash_of "$FILE_MANAGED")" != "$HASH_BEFORE" ]; then
+    fail_test "the rollback did not restore the preceding file"
+fi
+if [ -f "$FILE_NEW" ]; then
+    fail_test "the rollback left the updated file behind"
+fi
+if [ -f "$FILE_MANAGED.previous" ]; then
+    fail_test "the rollback left the previous copy behind"
+fi
+if [ "$(version_of "$FILE_MANAGED")" != "1.0.0" ]; then
+    fail_test "the rolled-back file is not the preceding build"
+fi
+for FILE_LAUNCHER in "$DIRECTORY_APPLICATIONS/org.example.Probe.desktop" \
+    "$DIRECTORY_APPLICATIONS/org.example.Probe-2.desktop"; do
+    grep -q "^Exec=$FILE_MANAGED %U$" "$FILE_LAUNCHER" \
+        || fail_test "$FILE_LAUNCHER was not pointed back at the preceding file"
+    grep -q "^TryExec=$FILE_MANAGED$" "$FILE_LAUNCHER" \
+        || fail_test "$FILE_LAUNCHER's TryExec was not pointed back at the preceding file"
+done
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" list --json \
+    > "$DIRECTORY_TEMP/rollback-list.json" 2>/dev/null
+python3 - "$DIRECTORY_TEMP/rollback-list.json" "$FILE_MANAGED" <<'PYTHON'
+import json
+import sys
+
+entries = [entry for entry in json.load(open(sys.argv[1], encoding="utf-8"))
+           if entry["appimage"] == sys.argv[2]]
+assert len(entries) == 2, entries
+for entry in entries:
+    assert entry["version"] == "1.0.0", entry
+    assert entry["previous_appimage_path"] == "", entry
+print("rollback list ok")
+PYTHON
+
+echo "=== an update without a previous file cannot be rolled back ==="
+FILE_SECOND_NEW="$DIRECTORY_HOME/Applications/Second-2.0.0-x86_64.AppImage"
+if run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --rollback --yes \
+        "$FILE_SECOND_NEW" > "$DIRECTORY_TEMP/norollback.txt" 2>&1; then
+    fail_test "rollback succeeded for an update applied with --no-backup"
+fi
+grep -q 'nothing to roll back' "$DIRECTORY_TEMP/norollback.txt" \
+    || fail_test "the refusal does not say there is nothing to roll back: $(cat "$DIRECTORY_TEMP/norollback.txt")"
+
+echo "=== an update that keeps the file name replaces in place and rolls back ==="
+FILE_SAME="$DIRECTORY_HOME/Applications/Same.AppImage"
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes \
+    "$DIRECTORY_TEMP/Same.AppImage" > /dev/null 2>&1
+HASH_SAME_OLD=$(hash_of "$FILE_SAME")
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --force --yes \
+    "$FILE_SAME" > "$DIRECTORY_TEMP/same-update.txt" 2>&1
+if [ "$(version_of "$FILE_SAME")" != "2.0.0" ]; then
+    fail_test "the same-name update did not replace the file with the offered build: $(cat "$DIRECTORY_TEMP/same-update.txt")"
+fi
+if [ ! -f "$FILE_SAME.previous" ] || [ "$(hash_of "$FILE_SAME.previous")" != "$HASH_SAME_OLD" ]; then
+    fail_test "the same-name update did not keep the preceding file"
+fi
+grep -q "^Exec=$FILE_SAME %U$" "$DIRECTORY_APPLICATIONS/org.example.Same.desktop" \
+    || fail_test "the same-name update lost the launcher's Exec"
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --rollback --json --yes \
+    "$FILE_SAME" > "$DIRECTORY_TEMP/same-rollback.json" 2>&1
+python3 - "$DIRECTORY_TEMP/same-rollback.json" "$FILE_SAME" <<'PYTHON'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data == {
+    "rollbacks": [{"appimage": sys.argv[2], "restored": sys.argv[2]}],
+    "written": 1,
+}, data
+print("same-name rollback json ok")
+PYTHON
+if [ "$(hash_of "$FILE_SAME")" != "$HASH_SAME_OLD" ]; then
+    fail_test "the same-name rollback did not restore the preceding file"
+fi
+if [ "$(version_of "$FILE_SAME")" != "1.0.0" ]; then
+    fail_test "the same-name rollback did not restore the preceding build"
+fi
+if [ -f "$FILE_SAME.previous" ] || [ -f "$FILE_SAME.rollback-current" ]; then
+    fail_test "the same-name rollback left a copy behind"
+fi
+grep -q "^Exec=$FILE_SAME %U$" "$DIRECTORY_APPLICATIONS/org.example.Same.desktop" \
+    || fail_test "the same-name rollback lost the launcher's Exec"
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" list --json \
+    > "$DIRECTORY_TEMP/same-rollback-list.json" 2>/dev/null
+python3 - "$DIRECTORY_TEMP/same-rollback-list.json" "$FILE_SAME" <<'PYTHON'
+import json
+import sys
+
+entries = [entry for entry in json.load(open(sys.argv[1], encoding="utf-8"))
+           if entry["desktop_entry"].endswith("/org.example.Same.desktop")]
+assert len(entries) == 1, entries
+assert entries[0]["appimage"] == sys.argv[2], entries[0]
+assert entries[0]["version"] == "1.0.0", entries[0]
+assert entries[0]["previous_appimage_path"] == "", entries[0]
+print("same-name rollback list ok")
+PYTHON
+
+echo "=== update --rollback refuses conflicting modes ==="
+if run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --rollback --check --yes \
+        "$FILE_SAME" > "$DIRECTORY_TEMP/rollback-check.txt" 2>&1; then
+    fail_test "update --rollback --check was accepted"
+fi
+grep -q -- '--rollback and --check cannot be combined' \
+    "$DIRECTORY_TEMP/rollback-check.txt" \
+    || fail_test "the refusal did not name the conflicting options: $(cat "$DIRECTORY_TEMP/rollback-check.txt")"
+if run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --rollback --all --yes \
+        > "$DIRECTORY_TEMP/rollback-all.txt" 2>&1; then
+    fail_test "update --rollback --all was accepted"
+fi
+grep -q -- '--rollback needs an AppImage path, not --all' \
+    "$DIRECTORY_TEMP/rollback-all.txt" \
+    || fail_test "the refusal did not say --rollback needs one path: $(cat "$DIRECTORY_TEMP/rollback-all.txt")"
 
 pass_test "update apply"

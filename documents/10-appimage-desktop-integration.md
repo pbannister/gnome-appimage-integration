@@ -298,6 +298,11 @@ window class.  So the file name tells the truth about the version it holds, and 
 the old file is left pointing at a file that is gone.  `--force` takes the offered file when the
 transport names no version.
 
+Replacement is transactional.
+If any launcher or record cannot be written, the previous file, every launcher, and every record are restored unchanged and the download is removed.
+`appimage-integrate update --rollback <AppImage>` restores the preceding file, launchers, and records from the single `<name>.previous` copy.
+Only one previous generation is kept: a later update removes the superseded copy, and `--no-backup` removes the previous file so there is nothing to roll back.
+
 If the offered file is already beside the installed one — downloaded by hand into the managed
 directory, or put there by an earlier integration — it is verified and used, and nothing is
 downloaded.  That is the common case after a manual upgrade, and it is worth 800 MB of traffic.

@@ -57,6 +57,7 @@ make every step printable, plannable, and reversible.
 - `APPIMAGE-INTEGRATION-R048` — Version extraction must read dotted versions from file names with an optional leading `v`/`V`, choose the highest AppStream release rather than the first, and comparison must ignore SemVer build metadata and order prereleases before their release.
 - `APPIMAGE-INTEGRATION-R049` — The manifest must record the installed version, its source, its update information, and when it was integrated; `list --json` must report them, and `audit` must report when the recorded version disagrees with the file.
 - `APPIMAGE-INTEGRATION-R050` — Update checks must compare the plain zsync control file's `Filename`, `Length`, `SHA-1`, and `MTime` fields, extract a version from an offered file name when the transport names none, percent-encode GitHub repository and tag fields, paginate release lists while skipping drafts, authenticate GitHub requests from `GITHUB_TOKEN` or `GH_TOKEN` without leaking it, and report rate limits and API errors clearly.
+- `APPIMAGE-INTEGRATION-R051` — Replacing an installed AppImage must be transactional: when any launcher or record write fails, the previous file, every launcher, and every record are restored unchanged and the download is removed; a later update must remove the superseded `<name>.previous` copy, and `update --rollback <AppImage>` must restore the preceding file, launchers, and records from the single kept generation or refuse when `--no-backup` removed it.
 
 ## Behavior
 
