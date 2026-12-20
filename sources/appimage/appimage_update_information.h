@@ -66,6 +66,12 @@ update_information_o understand_update_information(const std::string &s_text);
 // The name the specification uses for a transport, for messages and documents.
 std::string update_transport_name(update_transport_e e_transport);
 
+// The warning for a transport URL served over plain HTTP, and empty for every
+// other URL.  The specification's zsync examples use https, but plain HTTP is
+// legal, so this is a warning and never a refusal: it says what the check and
+// the download cost in confidence.
+std::string update_plain_http_warning(const std::string &s_url);
+
 // Match a file name against a pattern with '*' and '?' wildcards, the way the
 // specification's file-name patterns are meant.  An empty pattern matches nothing.
 bool update_pattern_matches(const std::string &s_pattern, const std::string &s_name);

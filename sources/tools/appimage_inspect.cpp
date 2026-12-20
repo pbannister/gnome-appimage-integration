@@ -33,6 +33,7 @@ using gnome_appimage::appimage::iso9660_reader_c;
 using gnome_appimage::appimage::payload_reader_c;
 using gnome_appimage::appimage::understand_update_information;
 using gnome_appimage::appimage::update_information_o;
+using gnome_appimage::appimage::update_plain_http_warning;
 using gnome_appimage::desktop::desktop_entry_diagnostic_o;
 using gnome_appimage::desktop::desktop_entry_file_o;
 using gnome_appimage::desktop::desktop_entry_reader_c;
@@ -97,6 +98,10 @@ void print_update_resolution(const update_information_o &o_update) {
     if (!o_update.request_url.empty()) {
         std::cout << "update-request-url: " << o_update.request_url
                   << (o_update.request_is_list ? "   (read the list, newest first)" : "") << '\n';
+    }
+    const std::string s_http_warning = update_plain_http_warning(o_update.request_url);
+    if (!s_http_warning.empty()) {
+        std::cout << "update-warning: " << s_http_warning << '\n';
     }
     if (!o_update.image_pattern.empty()) {
         std::cout << "update-image-pattern: " << o_update.image_pattern

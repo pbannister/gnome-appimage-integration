@@ -124,6 +124,13 @@ std::string update_transport_name(update_transport_e e_transport) {
     return {};
 }
 
+std::string update_plain_http_warning(const std::string &s_url) {
+    if (0 == s_url.compare(0, 7, "http://")) {
+        return "the transport is plain HTTP, so the check and the download are not encrypted";
+    }
+    return {};
+}
+
 update_information_o understand_update_information(const std::string &s_text) {
     update_information_o o_information;
     o_information.text = s_text;

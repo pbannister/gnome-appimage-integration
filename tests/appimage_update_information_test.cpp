@@ -11,6 +11,7 @@ using gnome_appimage::appimage::PLING_V1_REFUSAL_REASON;
 using gnome_appimage::appimage::understand_update_information;
 using gnome_appimage::appimage::update_information_o;
 using gnome_appimage::appimage::update_pattern_matches;
+using gnome_appimage::appimage::update_plain_http_warning;
 using gnome_appimage::appimage::update_transport_e;
 
 namespace {
@@ -168,6 +169,17 @@ void test_pattern_matching() {
           "a literal pattern must match the whole name");
 }
 
+void test_plain_http_warning() {
+    const std::string s_warning =
+        update_plain_http_warning("http://example.org/App-latest-x86_64.AppImage.zsync");
+    check(!s_warning.empty(), "a plain HTTP URL must carry a warning");
+    check(s_warning.find("not encrypted") != std::string::npos,
+          "the warning must say what plain HTTP costs");
+    check(update_plain_http_warning("https://example.org/App.zsync").empty(),
+          "an HTTPS URL must carry no warning");
+    check(update_plain_http_warning("").empty(), "an empty URL must carry no warning");
+}
+
 }  // namespace
 
 int main() {
@@ -176,6 +188,7 @@ int main() {
     test_zsync();
     test_unusable_values();
     test_pattern_matching();
+    test_plain_http_warning();
     if (0 != i_failures) {
         std::cerr << "appimage-update-information-test: " << i_failures << " checks failed\n";
         return 1;

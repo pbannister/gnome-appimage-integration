@@ -1505,6 +1505,9 @@ struct update_check_o {
     // The release's notes (the GitHub release body) when the transport supplies
     // them; the text report prints them truncated, the JSON carries them whole.
     std::string release_notes;
+    // An advisory about the transport, such as a plain HTTP URL: reported, never
+    // a reason to refuse.
+    std::string warning;
     std::string relation;
     std::string asset_name;
     long long i_asset_size = 0;
@@ -2187,6 +2190,7 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
                   const std::string &s_installed_version, const std::string &s_installed_source,
                   update_check_o &o_result) {
     using gnome_appimage::appimage::update_transport_e;
+    using gnome_appimage::appimage::update_plain_http_warning;
 
     o_result.appimage = s_appimage;
     o_result.information = s_information;
@@ -2344,6 +2348,7 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
                                     ? o_update.image_pattern
                                     : resolve_url_reference(o_update.request_url, s_target_url);
         o_result.zsync_url = o_update.request_url;
+        o_result.warning = update_plain_http_warning(o_update.request_url);
 
         // Compare every identity field the control file actually supplied with the
         // installed file.
@@ -2485,6 +2490,9 @@ void print_update_check_text(const update_check_o &o_check) {
         std::cout << '\n';
     }
     std::cout << "  result: " << update_check_sentence(o_check) << '\n';
+    if (!o_check.warning.empty()) {
+        std::cout << "  warning: " << o_check.warning << '\n';
+    }
     if (!o_check.release_notes.empty()) {
         std::cout << "  release-notes:\n";
         std::istringstream o_notes(
@@ -3612,6 +3620,7 @@ int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_no
                           << "\",\"zsync_mtime\":\"" << json_escape(o_check.zsync_mtime)
                           << "\",\"zsync_identity\":\"" << json_escape(o_check.identity)
                           << "\",\"download_url\":\"" << json_escape(o_check.download_url)
+                          << "\",\"warning\":\"" << json_escape(o_check.warning)
                           << "\",\"problem\":\"" << json_escape(o_check.problem) << "\"}";
             }
             std::cout << "]}\n";

@@ -84,6 +84,8 @@ grep -q '^update-request-url: http://127.0.0.1:8080/Probe-latest-x86_64.AppImage
     "$DIRECTORY_TEMP/resolved.txt" || fail_test "the request URL was not resolved"
 grep -q '^update-image-pattern: http://127.0.0.1:8080/Probe-latest-x86_64.AppImage' \
     "$DIRECTORY_TEMP/resolved.txt" || fail_test "the image pattern was not derived"
+grep -q '^update-warning: the transport is plain HTTP' "$DIRECTORY_TEMP/resolved.txt" \
+    || fail_test "inspect did not warn about the plain HTTP transport: $(cat "$DIRECTORY_TEMP/resolved.txt")"
 grep -q '^update-usable: yes$' "$DIRECTORY_TEMP/resolved.txt" \
     || fail_test "a complete value was not called usable"
 
@@ -185,6 +187,8 @@ grep -q 'SHA-1 differs: offered 0000000000000000000000000000000000000000' \
 grep -q 'MTime differs: offered Fri, 01 Jan 2027 00:00:00 +0000' \
     "$DIRECTORY_TEMP/check.txt" \
     || fail_test "the check did not compare MTime: $(cat "$DIRECTORY_TEMP/check.txt")"
+grep -q '^  warning: the transport is plain HTTP' "$DIRECTORY_TEMP/check.txt" \
+    || fail_test "the plain HTTP transport was not reported: $(cat "$DIRECTORY_TEMP/check.txt")"
 
 # The zsync file names Probe.AppImage and gives the installed copy's own identity, so
 # the check must say the transport offers the file that is installed.
@@ -256,6 +260,7 @@ assert check["latest_version"] == "2.0.0", check
 assert check["update_available"] is True, check
 assert check["zsync_sha1"] == "0000000000000000000000000000000000000000", check
 assert check["zsync_mtime"] == "Fri, 01 Jan 2027 00:00:00 +0000", check
+assert check["warning"].startswith("the transport is plain HTTP"), check
 assert check["problem"] == "", check
 print("update check json ok")
 PYTHON
@@ -395,6 +400,9 @@ grep -q 'Authorization: Bearer secret-token' "$FAKE_LOG" \
     || fail_test "the GitHub token from the environment was not sent: $(cat "$FAKE_LOG")"
 if grep -q 'secret-token' "$DIRECTORY_TEMP/pages.txt"; then
     fail_test "the GitHub token was leaked in the report"
+fi
+if grep -q 'plain HTTP' "$DIRECTORY_TEMP/pages.txt"; then
+    fail_test "the GitHub check warned about plain HTTP for an https transport"
 fi
 
 cat > "$DIRECTORY_TEMP/upd_info_rate" <<'VALUE'
