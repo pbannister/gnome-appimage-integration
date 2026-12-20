@@ -10,7 +10,7 @@
 * [x] polish activator accessibility and identity: accessible names and descriptions for controls, labels associated with fields, and stable window identity and information text (2026-12-20).
 * [x] support `zisofs` compressed extents in the ISO 9660 payload reader for type 1 AppImages (2026-12-20).
 * [x] report AppDir conformance findings during plan/inspect/audit, listing missing or malformed AppImage/AppDir top-level items without refusing a readable AppImage (2026-12-20).
-* [ ] persist the `--extract-and-run` launcher mode for `install` and re-render it in `refresh`, the manifest, and the launcher `Exec`.
+* [x] persist the `--extract-and-run` launcher mode for `install` and re-render it in `refresh`, the manifest, and the launcher `Exec` (2026-12-20).
 * [ ] resolve `pling-v1-zsync`: either implement the transport's product lookup, or document the refusal with its stable reason and cover it with a mock test.
 
 ## Open Questions
@@ -19,11 +19,11 @@
 * [ ] improve the human-oriented documents in `documents/`.
 * [ ] read the tool-universe sources in `common.in/documents/02-tool-universe.md`.
 * [ ] decide where a GitHub API token should come from: `GITHUB_TOKEN`/`GH_TOKEN`, a command-line option, `gh auth token`, or only the environment, and how to avoid leaking it in diagnostics.
-* [ ] decide whether extract-and-run persistence belongs in the launcher `Exec` (with an environment assignment), in the manifest only, or both, and how it interacts with `run --extract-and-run`.
 * [ ] decide whether `pling-v1-zsync` can use a stable unauthenticated product lookup API or should remain refused until one is documented.
 
 ## Completed
 
+* [x] decide whether extract-and-run persistence belongs in the launcher `Exec` (with an environment assignment), in the manifest only, or both, and how it interacts with `run --extract-and-run` (2026-12-20): persist it in both the manifest (`extract_and_run=true`) and the launcher `Exec` (`env APPIMAGE_EXTRACT_AND_RUN=1`), keep it across `refresh` and update re-renders, turn it off by re-installing without the flag, and leave `run --extract-and-run` a one-off override that changes no record.
 * [x] decide whether AppDir conformance findings should stay warnings or block installation by default, and whether `plan` or only `audit` reports them (2026-12-20): keep them as warnings that never refuse a readable AppImage, and report them in `appimage-inspect`, `plan`/`explain`, and `audit`.
 * [x] decide how deep `zisofs` decompression may grow a payload file relative to `MAX_FILE_SIZE`, and whether oversized expansion is refused before allocation (2026-12-20): bound the declared uncompressed size to `MAX_FILE_SIZE` (64 MiB), refuse a larger declaration before allocating the output buffer, and validate the pointer table before expansion.
 

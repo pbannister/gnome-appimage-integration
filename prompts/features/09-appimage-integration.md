@@ -59,6 +59,7 @@ make every step printable, plannable, and reversible.
 - `APPIMAGE-INTEGRATION-R050` — Update checks must compare the plain zsync control file's `Filename`, `Length`, `SHA-1`, and `MTime` fields, extract a version from an offered file name when the transport names none, percent-encode GitHub repository and tag fields, paginate release lists while skipping drafts, authenticate GitHub requests from `GITHUB_TOKEN` or `GH_TOKEN` without leaking it, and report rate limits and API errors clearly.
 - `APPIMAGE-INTEGRATION-R051` — Replacing an installed AppImage must be transactional: when any launcher or record write fails, the previous file, every launcher, and every record are restored unchanged and the download is removed; a later update must remove the superseded `<name>.previous` copy, and `update --rollback <AppImage>` must restore the preceding file, launchers, and records from the single kept generation or refuse when `--no-backup` removed it.
 - `APPIMAGE-INTEGRATION-R052` — `appimage-inspect`, `plan`/`explain`, and `audit` must report missing or malformed top-level AppDir items as warning findings, without refusing a readable AppImage: `/AppRun` missing, not executable, or not a regular file; root `*.desktop` entries missing, ambiguous, unreadable, not regular files, or malformed desktop entries; and `/.DirIcon` missing, not a regular file, or an unreadable symlink.
+- `APPIMAGE-INTEGRATION-R053` — `install --extract-and-run` must record the extract-and-run mode in the manifest and render the launcher `Exec` through `env APPIMAGE_EXTRACT_AND_RUN=1`, preserving it in `refresh` and update re-renders, turning it off when reinstalled without the flag, and keeping `run --extract-and-run` a one-off override that does not change the record.
 
 ## Behavior
 
@@ -67,6 +68,7 @@ make every step printable, plannable, and reversible.
 - Uninstalling leaves no launcher, icon, or manifest behind.
 - Auditing this host reports the corrupt `Raspberry-Pi-Imager.desktop` and the AppImageLauncher leftovers.
 - A payload with no `AppRun` or a non-executable `AppRun`, a directory `.DirIcon`, or an ambiguous or malformed root desktop entry is still inspected, planned, installed, and audited; each finding is named in the conformance report and as a warning.
+- An AppImage installed with `--extract-and-run` has `extract_and_run=true` in its manifest and `Exec=env APPIMAGE_EXTRACT_AND_RUN=1 ...`; `refresh` keeps both, while installing again without the flag writes a direct `Exec` and removes the manifest field.
 
 ## Dependencies
 

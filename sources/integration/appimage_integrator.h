@@ -142,6 +142,10 @@ std::string integration_version_from_filename(const std::string &s_filename);
 // The name as it is written in a record and asked for on the command line.
 std::string integration_sandbox_name(integration_sandbox_e e_sandbox);
 
+// The program a launcher's Exec runs after unwrapping the env assignments and the
+// firejail --appimage launcher this tool writes.
+std::string integration_launcher_program(const std::string &s_exec);
+
 // The sandbox a name means, or none when it names one this tool does not know.  The
 // distinction matters: an unknown name must be refused rather than silently ignored.
 bool integration_sandbox_from_name(const std::string &s_name,
@@ -177,6 +181,8 @@ struct integration_plan_o {
     std::string icon_name;
     std::string embedded_desktop_path;
     integration_sandbox_e sandbox = integration_sandbox_e::none;
+    // Run through env APPIMAGE_EXTRACT_AND_RUN=1 in the launcher instead of mounting.
+    bool extract_and_run = false;
     std::string startup_wm_class;
     // True when the class came from --wm-class, or from a --wm-class of an earlier
     // install.  An explicit choice outlives the embedded entry, which may name a
@@ -244,6 +250,8 @@ struct integration_options_o {
     // The sandbox the launcher will run the application through.  Asking for one that is
     // not installed is an error rather than a silent fallback, because the person asked.
     integration_sandbox_e sandbox = integration_sandbox_e::none;
+    // Launch through APPIMAGE_EXTRACT_AND_RUN=1 instead of mounting the payload.
+    bool extract_and_run = false;
     std::string icon_name_override;
     // Replaces the Name= written to the launcher, so several launchers for one
     // application can be told apart in the menu.
@@ -284,6 +292,7 @@ struct installed_appimage_o {
     std::string startup_wm_class;
     bool startup_wm_class_is_explicit = false;
     integration_sandbox_e sandbox = integration_sandbox_e::none;
+    bool extract_and_run = false;
     // What the file stated when it was integrated, where that came from, the
     // update provenance the file carried, and when the integration was written.
     std::string version;

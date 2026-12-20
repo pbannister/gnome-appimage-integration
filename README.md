@@ -68,6 +68,7 @@ the GitHub CLI authenticated) tags the commit and publishes them.
 | `appimage-integrate install --replace <AppImage>` | replace an existing launcher, backing it up |
 | `appimage-integrate install --add <AppImage>` | install alongside an existing launcher |
 | `appimage-integrate install --wm-class CLASS <AppImage>` | set the window class the dock matches on |
+| `appimage-integrate install --extract-and-run <AppImage>` | persist `APPIMAGE_EXTRACT_AND_RUN=1` in the launcher and manifest |
 | `appimage-inspect --update-url <AppImage>` | resolve the update information into the URL and asset pattern it names |
 | `appimage-integrate windows` | list running AppImages and the window class each one reports |
 | `appimage-integrate install --wm-class-from-window <AppImage>` | read that class from the running application |
@@ -97,6 +98,8 @@ An AppImage whose `.sha256_sig` section holds a digest or a signature is checked
 AppDir conformance is reported as advisory findings rather than a refusal: `appimage-inspect` prints `conformance:` lines and a JSON `conformance` array, while `plan`, `explain`, and `audit` report the findings as warnings. They list a missing, non-executable, or non-file `/AppRun`; a missing, ambiguous, unreadable, non-file, or malformed root `*.desktop` entry; and a missing, non-file, or unreadable `/.DirIcon`. A readable AppImage is still inspected, planned, installed, and audited when any of these holds.
 
 `refresh` is for launchers written by an older version of this tool: it re-renders each one from the AppImage's embedded entry, so new keys appear in one command, and preserves what the embedded entry does not carry (the `Name=` you chose, the desktop id, the icon name, the window class, and the launcher's own record). `--wm-class CLASS` uses that class for every launcher it rewrites; `--wm-class-from-window` reads the class from each running application instead. A recorded AppImage that is no longer at its path is named and skipped, and makes the command exit non-zero.
+
+`install --extract-and-run` records the mode in the manifest as `extract_and_run=true` and writes the launcher `Exec` as `env APPIMAGE_EXTRACT_AND_RUN=1 <AppImage> ...`, which works without a shell because `env` is the program. `refresh` and update re-renders keep the mode from the record, re-installing without the flag turns it off, and `--extract-and-run` on `run` remains a one-off override that does not change an installed record.
 
 `update --check` reads the AppImage's `.upd_info` section and asks the transport it names what it has, then compares that with the installed version: `gh-releases-zsync` through the GitHub API (release, prerelease or a specific tag, with the asset matched by the specification's file-name pattern), and `zsync` by reading the `Filename:` header of the zsync file. It downloads nothing. A value that is absent, not a transport the specification defines (Cura's `guess` is an `appimagetool` option), or one this tool cannot follow (`pling-v1-zsync`, `bintray-zsync`) is reported as such, and makes the command exit non-zero. `appimage-inspect --update-url` resolves the same field offline, so the pipe-separated string can be read without a network.
 

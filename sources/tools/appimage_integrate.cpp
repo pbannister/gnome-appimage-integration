@@ -46,6 +46,7 @@ using gnome_appimage::integration::integration_sandbox_e;
 using gnome_appimage::integration::integration_sandbox_from_name;
 using gnome_appimage::integration::integration_sandbox_is_available;
 using gnome_appimage::integration::integration_sandbox_name;
+using gnome_appimage::integration::integration_launcher_program;
 using gnome_appimage::integration::integration_version_from_filename;
 using gnome_appimage::integration::integration_icon_o;
 using gnome_appimage::appimage::understand_update_information;
@@ -165,7 +166,8 @@ void print_usage(std::ostream &o_out) {
           << "  --sandbox firejail        start it under firejail, if firejail is installed\n"
           << "  --replace                 replace an existing launcher for this application\n"
           << "  --add                     install alongside an existing launcher\n"
-          << "  --extract-and-run         for run: force APPIMAGE_EXTRACT_AND_RUN=1\n"
+          << "  --extract-and-run         for run: force APPIMAGE_EXTRACT_AND_RUN=1; for\n"
+          << "                            install: persist it in the launcher\n"
           << "  --detached                for run: start in a new session and report the pid\n"
           << "  --json                    machine-readable output where supported\n"
           << "  --yes                     do not ask before writing\n"
@@ -358,6 +360,9 @@ void print_plan_text(const integration_plan_o &o_plan) {
     if (integration_sandbox_e::none != o_plan.sandbox) {
         std::cout << "sandbox: " << integration_sandbox_name(o_plan.sandbox) << '\n';
     }
+    if (o_plan.extract_and_run) {
+        std::cout << "extract-and-run: yes\n";
+    }
     // How the runtime starts, which is what decides whether the click works on a machine
     // that has no FUSE device or no libfuse2.
     if (o_plan.mounts_with_fuse) {
@@ -420,7 +425,9 @@ void print_plan_json(const integration_plan_o &o_plan) {
               << json_escape(o_plan.desktop_id) << "\",\"desktop_entry\":\""
               << json_escape(o_plan.desktop_entry_path) << "\",\"icon_name\":\""
               << json_escape(o_plan.icon_name) << "\",\"exec\":\""
-              << json_escape(o_plan.exec_command) << "\",\"startup_wm_class\":\""
+              << json_escape(o_plan.exec_command) << "\",\"extract_and_run\":"
+              << (o_plan.extract_and_run ? "true" : "false")
+              << ",\"startup_wm_class\":\""
               << json_escape(o_plan.startup_wm_class) << "\",\"startup_wm_class_source\":\""
               << (o_plan.startup_wm_class_is_explicit ? "explicit" : "embedded")
               << "\",\"can_run\":" << (o_plan.can_run ? "true" : "false")
@@ -462,7 +469,8 @@ integration_options_o options_from(const std::string &s_install_dir,
                                   bool b_icons,
                                   integration_conflict_policy_e e_policy,
                                   integration_sandbox_e e_sandbox
-                                  = integration_sandbox_e::none) {
+                                  = integration_sandbox_e::none,
+                                  bool b_extract_and_run = false) {
     integration_options_o o_options;
     o_options.install_directory = s_install_dir;
     o_options.desktop_file_name = s_desktop_file_name;
@@ -475,6 +483,7 @@ integration_options_o options_from(const std::string &s_install_dir,
     o_options.write_icons = b_icons;
     o_options.conflict_policy = e_policy;
     o_options.sandbox = e_sandbox;
+    o_options.extract_and_run = b_extract_and_run;
     o_options.appimaged_running = appimaged_is_running();
     return o_options;
 }
@@ -528,6 +537,7 @@ int command_explain_json(const std::string &s_path, const integration_options_o 
               << ",\"signature_mismatch\":" << (o_plan.signature_mismatch ? "true" : "false")
               << ",\"sandbox\":\"" << json_escape(integration_sandbox_name(o_plan.sandbox)) << "\""
               << ",\"sandbox_available\":" << (integration_sandbox_is_available(o_plan.sandbox) ? "true" : "false")
+              << ",\"extract_and_run\":" << (o_plan.extract_and_run ? "true" : "false")
               << ",\"firejail_available\":" << (command_exists("firejail") ? "true" : "false")
               << ",\"mounts_with_fuse\":" << (o_plan.mounts_with_fuse ? "true" : "false")
               << ",\"fuse_libraries\":[";
@@ -1295,6 +1305,7 @@ bool build_refresh_plan_for(const appimage_integrator_c &o_integrator,
     // what the record describes, and a rewrite that dropped it would change how the
     // application starts behind the owner's back.
     o_options.sandbox = o_entry.sandbox;
+    o_options.extract_and_run = o_entry.extract_and_run;
     o_options.appimaged_running = appimaged_is_running();
 
     if (!o_integrator.appimage_integrator_plan(s_appimage_path, o_options, o_plan)) {
@@ -1367,7 +1378,9 @@ int command_refresh(bool b_json, bool b_assume_yes, bool b_dry_run, bool b_wm_cl
                       << (o_class_sources[i_index].empty()
                               ? std::string("null")
                               : "\"" + json_escape(o_class_sources[i_index]) + "\"")
-                      << ",\"mode\":\"" << json_escape(o_plan.mode) << "\"}";
+                      << ",\"mode\":\"" << json_escape(o_plan.mode) << "\""
+                      << ",\"extract_and_run\":"
+                      << (o_plan.extract_and_run ? "true" : "false") << "}";
             continue;
         }
         std::cout << "  " << o_plan.desktop_entry_path << '\n'
@@ -3782,9 +3795,8 @@ int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_no
 
 // The program a launcher runs: its Exec, or its TryExec when Exec names nothing.
 std::string launcher_appimage(const gnome_appimage::desktop::desktop_entry_file_o &o_entry) {
-    const std::string s_exec =
-        gnome_appimage::desktop::desktop_exec_program(
-            o_entry.desktop_entry_file_value("Desktop Entry", "Exec").value_or(std::string()));
+    const std::string s_exec = integration_launcher_program(
+        o_entry.desktop_entry_file_value("Desktop Entry", "Exec").value_or(std::string()));
     if (!s_exec.empty()) {
         return s_exec;
     }
@@ -5039,7 +5051,7 @@ int main(int i_argument_count, char **p_arguments) {
             s_path,
             options_from(s_install_dir, s_desktop_file_name, s_exec_args, s_wm_class, s_icon_name,
                           s_name, b_ignore_signature,
-                          b_move, b_icons, e_conflict_policy),
+                          b_move, b_icons, e_conflict_policy, e_sandbox, b_extract_and_run),
             b_json);
     }
     if ("explain" == s_command) {
@@ -5052,13 +5064,13 @@ int main(int i_argument_count, char **p_arguments) {
                 s_path,
                 options_from(s_install_dir, s_desktop_file_name, s_exec_args, s_wm_class,
                               s_icon_name, s_name, b_ignore_signature, b_move, b_icons,
-                              e_conflict_policy, e_sandbox));
+                              e_conflict_policy, e_sandbox, b_extract_and_run));
         }
         return command_explain(
             s_path,
             options_from(s_install_dir, s_desktop_file_name, s_exec_args, s_wm_class, s_icon_name,
                           s_name, b_ignore_signature,
-                          b_move, b_icons, e_conflict_policy, e_sandbox));
+                          b_move, b_icons, e_conflict_policy, e_sandbox, b_extract_and_run));
     }
     if ("install" == s_command) {
         if (s_path.empty()) {
@@ -5069,7 +5081,7 @@ int main(int i_argument_count, char **p_arguments) {
             s_path,
             options_from(s_install_dir, s_desktop_file_name, s_exec_args, s_wm_class, s_icon_name,
                           s_name, b_ignore_signature,
-                          b_move, b_icons, e_conflict_policy, e_sandbox),
+                          b_move, b_icons, e_conflict_policy, e_sandbox, b_extract_and_run),
             b_assume_yes);
     }
     if ("uninstall" == s_command) {

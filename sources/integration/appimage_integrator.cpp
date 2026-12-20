@@ -468,9 +468,46 @@ std::string exec_literal_arguments(const std::string &s_exec) {
     return trim_spaces(s_arguments);
 }
 
+// Split an Exec line into arguments, honouring the Desktop Entry Specification's
+// double-quote and backslash rules.
+std::vector<std::string> exec_tokens(const std::string &s_exec) {
+    std::vector<std::string> o_tokens;
+    std::size_t i_index = 0;
+    while (i_index < s_exec.size()) {
+        while (i_index < s_exec.size() && is_space_character(s_exec[i_index])) {
+            i_index++;
+        }
+        if (i_index >= s_exec.size()) {
+            break;
+        }
+        std::string s_token;
+        bool b_quoted = false;
+        while (i_index < s_exec.size()) {
+            const char c_character = s_exec[i_index];
+            if (!b_quoted && is_space_character(c_character)) {
+                break;
+            }
+            if ('"' == c_character) {
+                b_quoted = !b_quoted;
+                i_index++;
+                continue;
+            }
+            if ('\\' == c_character && i_index + 1 < s_exec.size()) {
+                i_index++;
+                s_token += s_exec[i_index++];
+                continue;
+            }
+            s_token += c_character;
+            i_index++;
+        }
+        o_tokens.push_back(std::move(s_token));
+    }
+    return o_tokens;
+}
+
 // Parse the leading executable token of an Exec line, honouring double quotes.
 std::string exec_program(const std::string &s_exec) {
-    return gnome_appimage::desktop::desktop_exec_program(s_exec);
+    return integration_launcher_program(s_exec);
 }
 
 // Two spellings may name the same file, directly or through a symlink.
@@ -973,6 +1010,58 @@ bool another_record_names_appstream(const std::string &s_state_directory,
 
 }  // namespace
 
+std::string integration_launcher_program(const std::string &s_exec) {
+    const std::vector<std::string> o_tokens = exec_tokens(s_exec);
+    std::size_t i_index = 0;
+    while (i_index < o_tokens.size()) {
+        const std::string &s_token = o_tokens[i_index];
+        if ("env" == s_token) {
+            i_index++;
+            while (i_index < o_tokens.size()) {
+                const std::string &s_option = o_tokens[i_index];
+                if ("--" == s_option) {
+                    i_index++;
+                    break;
+                }
+                if (!s_option.empty() && '-' == s_option[0]) {
+                    const bool b_takes_value = "-u" == s_option || "--unset" == s_option
+                                               || "-C" == s_option || "--chdir" == s_option;
+                    i_index++;
+                    if (b_takes_value && i_index < o_tokens.size()) {
+                        i_index++;
+                    }
+                    continue;
+                }
+                const std::size_t i_equal = s_option.find('=');
+                if (std::string::npos != i_equal && 0 < i_equal) {
+                    i_index++;
+                    continue;
+                }
+                break;
+            }
+            continue;
+        }
+        if ("firejail" == s_token) {
+            i_index++;
+            while (i_index < o_tokens.size()) {
+                const std::string &s_option = o_tokens[i_index];
+                if ("--appimage" == s_option) {
+                    i_index++;
+                    break;
+                }
+                if (!s_option.empty() && '-' == s_option[0]) {
+                    i_index++;
+                    continue;
+                }
+                break;
+            }
+            continue;
+        }
+        break;
+    }
+    return i_index < o_tokens.size() ? o_tokens[i_index] : std::string();
+}
+
 std::string integration_optout_sentence(const integration_optout_o &o_optout) {
     return o_optout.consequence + " (" + o_optout.condition + ")";
 }
@@ -1403,6 +1492,7 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
         o_plan.field_code = exec_field_code(s_embedded_exec);
         o_plan.extra_exec_arguments = o_options.extra_exec_arguments;
         o_plan.sandbox = o_options.sandbox;
+        o_plan.extract_and_run = o_options.extract_and_run;
         // The embedded Exec's own arguments ride along.  An AppImage that says
         // "AppRun --no-sandbox %U" needs --no-sandbox, or the Chromium sandbox
         // aborts on a chrome-sandbox helper that is not setuid root in the mount.
@@ -1426,6 +1516,11 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
             // file and its arguments stay after --appimage, and firejail takes care of the
             // FUSE mount the runtime would otherwise do itself.
             o_plan.exec_command = "firejail --appimage " + o_plan.exec_command;
+        }
+        if (o_plan.extract_and_run) {
+            // The desktop entry Exec has no shell to read a bare assignment, so env sets
+            // the runtime's documented extract-and-run variable for the launcher.
+            o_plan.exec_command = "env APPIMAGE_EXTRACT_AND_RUN=1 " + o_plan.exec_command;
         }
         if (!s_embedded_arguments.empty()) {
             o_plan.exec_command += " " + s_embedded_arguments;
@@ -2281,6 +2376,9 @@ bool appimage_integrator_c::appimage_integrator_install(const integration_plan_o
         if (integration_sandbox_e::none != o_plan.sandbox) {
             o_manifest << "sandbox=" << integration_sandbox_name(o_plan.sandbox) << '\n';
         }
+        if (o_plan.extract_and_run) {
+            o_manifest << "extract_and_run=true\n";
+        }
         if (!o_plan.startup_wm_class.empty()) {
             o_manifest << "startup_wm_class=" << o_plan.startup_wm_class << '\n'
                        << "startup_wm_class_source="
@@ -2459,6 +2557,9 @@ std::vector<installed_appimage_o> appimage_integrator_c::appimage_integrator_lis
                                               e_recorded_sandbox)) {
                 o_installed.sandbox = e_recorded_sandbox;
             }
+            const std::string s_extract_and_run = manifest_get(o_lines, "extract_and_run");
+            o_installed.extract_and_run =
+                "true" == s_extract_and_run || "1" == s_extract_and_run;
             o_installed.startup_wm_class = manifest_get(o_lines, "startup_wm_class");
             o_installed.startup_wm_class_is_explicit =
                 "override" == manifest_get(o_lines, "startup_wm_class_source");
@@ -2592,6 +2693,9 @@ std::string appimage_integrator_c::appimage_integrator_describe_plan(const integ
     }
     if (!o_plan.startup_wm_class.empty()) {
         o_out << "wm class:     " << o_plan.startup_wm_class << "\n";
+    }
+    if (o_plan.extract_and_run) {
+        o_out << "extract-and-run: yes\n";
     }
     if (!o_plan.conflicts.empty()) {
         o_out << "\nexisting launchers for this application:\n";
