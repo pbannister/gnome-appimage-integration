@@ -719,6 +719,48 @@ sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/tool-warnin
     | grep -q 'AppDir conformance: /AppRun is missing' \
     || fail_test "the Status tab does not carry the conformance warning"
 
+echo "=== the update check shows both versions, and the notes when there are any ==="
+STUB_UPDATE_USABLE=true STUB_UPDATE_INFORMATION="zsync|https://example.invalid/x.zsync" \
+    STUB_UPDATE_RELATION=older STUB_UPDATE_AVAILABLE=false \
+    STUB_UPDATE_LATEST=0.9.0 STUB_UPDATE_INSTALLED_VERSION=1.0.0 \
+    STUB_UPDATE_NOTES='Ships a fix.\nAnd a second line.' \
+    run_driven --activate update > "$DIRECTORY_TEMP/update-older.txt" 2>&1
+grep -q 'The release is older than the version you are using.' "$DIRECTORY_TEMP/update-older.txt" \
+    || fail_test "the older release was not reported"
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/update-older.txt" \
+    | grep -q '^  installed: 1.0.0$' \
+    || fail_test "the installed version is not shown next to the latest"
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/update-older.txt" \
+    | grep -q '^  latest:    0.9.0$' \
+    || fail_test "the latest version is not shown: $(sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/update-older.txt" | head -8)"
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/update-older.txt" \
+    | grep -q '^Release notes:$' \
+    || fail_test "the release notes are not shown"
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/update-older.txt" \
+    | grep -q '^  Ships a fix.$' \
+    || fail_test "the release notes text is not shown"
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/update-older.txt" \
+    | grep -q '^  And a second line.$' \
+    || fail_test "the second release note line is not shown"
+if grep -q 'nothing to update' "$DIRECTORY_TEMP/update-older.txt"; then
+    fail_test "the raw relation token leaked into the status: $(sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/update-older.txt" | head -8)"
+fi
+
+STUB_UPDATE_USABLE=true STUB_UPDATE_RELATION=same STUB_UPDATE_AVAILABLE=false \
+    STUB_UPDATE_LATEST=1.0.0 STUB_UPDATE_INSTALLED_VERSION=1.0.0 \
+    run_driven --activate update > "$DIRECTORY_TEMP/update-both.txt" 2>&1
+grep -q 'You already are using the latest version.' "$DIRECTORY_TEMP/update-both.txt" \
+    || fail_test "the up-to-date answer was not reported"
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/update-both.txt" \
+    | grep -q '^  installed: 1.0.0$' \
+    || fail_test "the up-to-date check does not show both versions"
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/update-both.txt" \
+    | grep -q '^  latest:    1.0.0$' \
+    || fail_test "the up-to-date check does not show the latest version"
+if grep -q 'nothing to update' "$DIRECTORY_TEMP/update-both.txt"; then
+    fail_test "the up-to-date check leaked its raw relation"
+fi
+
 # 2. The same version, a different file: integrate it.
 expect_row "same version, different file" " Integrate* Run once Inspect Close" same 1 back
 # 3. A newer version: integrate it.

@@ -343,6 +343,47 @@ std::string escape_markup(const std::string &s_text) {
     return s_result;
 }
 
+// A relation token rendered as a sentence a person can read: the raw token is
+// for the JSON report, not for the Status.
+std::string relation_sentence(const std::string &s_relation) {
+    if ("same" == s_relation || "same-file" == s_relation) {
+        return "the installed version is the newest the transport names";
+    }
+    if ("older" == s_relation) {
+        return "the offered release is older than the installed version";
+    }
+    if ("newer" == s_relation) {
+        return "a newer release exists but the transport named no file to take";
+    }
+    if ("other-file" == s_relation) {
+        return "a different file is offered but the transport named no URL";
+    }
+    if ("unknown" == s_relation) {
+        return "the versions cannot be compared";
+    }
+    return s_relation.empty() ? "the check named no next step" : s_relation;
+}
+
+// The first u_max_lines of a release body, each indented, with a marker when
+// the rest was left out.
+std::string release_notes_preview(const std::string &s_notes, std::size_t u_max_lines) {
+    std::vector<std::string> o_lines;
+    std::istringstream o_stream(s_notes);
+    std::string s_line;
+    while (std::getline(o_stream, s_line)) {
+        o_lines.push_back(s_line);
+    }
+    std::string s_result;
+    const std::size_t u_count = std::min(o_lines.size(), u_max_lines);
+    for (std::size_t i_index = 0; i_index < u_count; i_index++) {
+        s_result += (s_result.empty() ? std::string() : "\n") + "  " + o_lines[i_index];
+    }
+    if (u_max_lines < o_lines.size()) {
+        s_result += "\n  ... (truncated)";
+    }
+    return s_result;
+}
+
 // The fields in the Discovered log that decide what happens: what the run would do,
 // and what stopped it.  The same two fields are named "This run" and "Error" in the
 // composed facts and "this run:" and "install preview unavailable:" in the raw
@@ -1754,6 +1795,9 @@ private:
         if (!s_update_notice_.empty()) {
             o_text << s_update_notice_ << "\n\n";
         }
+        if (!s_update_detail_.empty()) {
+            o_text << s_update_detail_ << "\n\n";
+        }
         if (!s_status_note_.empty()) {
             o_text << s_status_note_ << "\n\n";
         }
@@ -2116,6 +2160,8 @@ private:
         std::string s_url;
         std::string s_latest_version;
         std::string s_relation;
+        std::string s_installed_version;
+        std::string s_notes;
         std::string s_note;
         bool b_needs_force = false;
         bool b_failed = false;
@@ -2144,6 +2190,8 @@ private:
         }
         o_offer.s_latest_version = o_check.value_string_or("latest_version");
         o_offer.s_relation = o_check.value_string_or("relation");
+        o_offer.s_installed_version = o_check.value_string_or("installed_version");
+        o_offer.s_notes = o_check.value_string_or("latest_release_notes");
         const std::string s_url = o_check.value_string_or("download_url");
         if (o_check.value_boolean_or("update_available", false)) {
             o_offer.s_url = s_url;
@@ -2166,8 +2214,8 @@ private:
             o_offer.s_url = s_url;
             return o_offer;
         }
-        o_offer.s_note = "There is nothing to update: "
-                         + o_check.value_string_or("relation", "up to date");
+        o_offer.s_note =
+            "There is nothing to update: " + relation_sentence(o_check.value_string_or("relation"));
         return o_offer;
     }
 
@@ -2275,6 +2323,7 @@ private:
         s_update_phase_text_.clear();
         s_update_phase_label_.clear();
         s_update_latest_version_.clear();
+        s_update_detail_.clear();
         s_update_notice_.clear();
         b_update_disabled_ = false;
         s_status_note_ = "The update was cancelled while " + s_phase + ".";
@@ -2294,6 +2343,7 @@ private:
         s_update_phase_text_.clear();
         s_update_phase_label_.clear();
         s_update_latest_version_.clear();
+        s_update_detail_.clear();
         s_update_notice_.clear();
         b_update_disabled_ = false;
         s_status_note_ = s_note;
@@ -2356,6 +2406,7 @@ private:
             return;
         }
         s_update_notice_.clear();
+        s_update_detail_.clear();
         s_status_note_.clear();
         b_update_retry_ = false;
         b_update_cancelled_ = false;
@@ -2439,15 +2490,36 @@ private:
         s_update_phase_text_.clear();
         s_update_phase_label_.clear();
         s_update_latest_version_.clear();
+        // The evidence under the notice: both versions, and the release notes when
+        // the transport supplied them.  A person deciding whether to take an update
+        // wants to see what it is and what it says.
+        s_update_detail_.clear();
+        if (!o_offer.s_installed_version.empty() || !o_offer.s_latest_version.empty()) {
+            s_update_detail_ = "  installed: "
+                               + (o_offer.s_installed_version.empty() ? std::string("(unknown)")
+                                                                      : o_offer.s_installed_version)
+                               + "\n  latest:    "
+                               + (o_offer.s_latest_version.empty() ? std::string("(unknown)")
+                                                                   : o_offer.s_latest_version);
+        }
+        if (!o_offer.s_notes.empty()) {
+            if (!s_update_detail_.empty()) {
+                s_update_detail_ += "\n\n";
+            }
+            s_update_detail_ += "Release notes:\n" + release_notes_preview(o_offer.s_notes, 12);
+        }
         s_status_note_ = o_offer.s_note;
         s_update_notice_.clear();
         b_update_disabled_ = false;
         if ("same" == o_offer.s_relation || "same-file" == o_offer.s_relation) {
             // Nothing newer to take: say so plainly, and stop offering to look again.
+            // The notice says it better than the note, so the note goes.
             s_update_notice_ = "You already are using the latest version.";
+            s_status_note_.clear();
             b_update_disabled_ = true;
         } else if ("older" == o_offer.s_relation) {
             s_update_notice_ = "The release is older than the version you are using.";
+            s_status_note_.clear();
             b_update_disabled_ = true;
         }
         activator_update_progress();
@@ -2526,6 +2598,7 @@ private:
             s_path_ = s_new_path;
             activator_load_description();
             s_update_notice_.clear();
+            s_update_detail_.clear();
             b_update_disabled_ = false;
             s_status_note_ = "Updated to " + activator_display_name() + "\n  " + s_path_
                              + "\nThe Actions tab has the log of the download.";
@@ -2710,9 +2783,11 @@ private:
     bool b_update_cancelled_ = false;
     bool b_update_retry_ = false;
     bool b_cancel_download_requested_ = false;
-    // Set when Update found nothing newer to take: the line Status emphasises, and
-    // whether the Update button is therefore disabled.
+    // Set when Update found nothing newer to take: the line Status emphasises, the
+    // evidence under it (both versions and the release notes, when the check
+    // supplied them), and whether the Update button is therefore disabled.
     std::string s_update_notice_;
+    std::string s_update_detail_;
     bool b_update_disabled_ = false;
     std::string s_update_phase_text_;
     std::string s_update_phase_label_;

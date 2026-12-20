@@ -317,7 +317,8 @@ refused, and cancelling stops the whole process group; a failed or cancelled che
 offers **Retry**.  When a download finishes the window switches to the file that was installed.
 When there is nothing newer to take, the Status panel says so in bold — *You already are using the
 latest version.* — and the Update button is disabled, because asking again would only produce the
-same answer.
+same answer.  The result also shows the installed and the latest version side by side, and the
+release notes when the transport supplies them.
 
 The window and its controls carry explicit accessibility metadata: the window title and application
 name are `AppImage Activator`, each button, log view, and page has an accessible name and
