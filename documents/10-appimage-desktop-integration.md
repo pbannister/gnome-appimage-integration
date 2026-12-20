@@ -324,7 +324,9 @@ The window and its controls carry explicit accessibility metadata: the window ti
 name are `AppImage Activator`, each button, log view, and page has an accessible name and
 description, the progress bar names the running phase, and the Name field is tied to its label by a
 mnemonic and a labelled-by relation.  Assistive technology therefore reads the same identity,
-purpose, and state that the visual window shows.
+purpose, and state that the visual window shows.  The keyboard reaches the same decisions as the
+mouse: Escape and Ctrl+Q take the guarded close, focus follows the suggested action when the
+buttons are rebuilt, and the Name field takes the focus with the conflict prompt.
 
 Two things are deliberately still out of scope. A zsync *delta* needs a zsync client, which is not
 installed here, so an update downloads the whole file — the check prints the size so the cost is

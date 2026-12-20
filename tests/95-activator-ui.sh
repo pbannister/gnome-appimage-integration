@@ -761,6 +761,28 @@ if grep -q 'nothing to update' "$DIRECTORY_TEMP/update-both.txt"; then
     fail_test "the up-to-date check leaked its raw relation"
 fi
 
+echo "=== keyboard focus follows the suggested action ==="
+run_driven --activate report > "$DIRECTORY_TEMP/focus-start.txt" 2>&1
+grep -q '^=== focus: Integrate ===$' "$DIRECTORY_TEMP/focus-start.txt" \
+    || fail_test "the suggested action does not hold the keyboard focus: $(grep '=== focus' "$DIRECTORY_TEMP/focus-start.txt")"
+run_driven --activate integrate > "$DIRECTORY_TEMP/focus-prompt.txt" 2>&1
+grep -q '^=== focus: Name ===$' "$DIRECTORY_TEMP/focus-prompt.txt" \
+    || fail_test "the Name field does not take focus with the conflict prompt: $(grep '=== focus' "$DIRECTORY_TEMP/focus-prompt.txt")"
+run_driven --activate integrate,add-alongside > "$DIRECTORY_TEMP/focus-installed.txt" 2>&1
+grep -q '^=== focus: Run now ===$' "$DIRECTORY_TEMP/focus-installed.txt" \
+    || fail_test "the post-integration suggestion does not hold the focus: $(grep '=== focus' "$DIRECTORY_TEMP/focus-installed.txt")"
+
+echo "=== Escape takes the guarded close, and closes an idle window ==="
+STUB_UPDATE_USABLE=true STUB_UPDATE_RELATION=newer STUB_UPDATE_AVAILABLE=true \
+    STUB_UPDATE_INSTALLED="$DIRECTORY_TEMP/Escaped-2.0.0.AppImage" \
+    STUB_CHECK_DELAY=1 \
+    run_driven --activate update,report,press-escape,report,cancel \
+    > "$DIRECTORY_TEMP/escape-busy.txt" 2>&1
+grep -q 'An update is still running. Cancel it before closing the window.' "$DIRECTORY_TEMP/escape-busy.txt" \
+    || fail_test "Escape while an update ran was not guarded: $(cat "$DIRECTORY_TEMP/escape-busy.txt")"
+run_driven --activate press-escape > "$DIRECTORY_TEMP/escape-idle.txt" 2>&1 \
+    || fail_test "an idle window closed by Escape did not exit cleanly: $(cat "$DIRECTORY_TEMP/escape-idle.txt")"
+
 # 2. The same version, a different file: integrate it.
 expect_row "same version, different file" " Integrate* Run once Inspect Close" same 1 back
 # 3. A newer version: integrate it.

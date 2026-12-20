@@ -4,7 +4,7 @@
 
 * [x] improve the activator UI: show the tool's `warnings` — the AppDir conformance findings and the other advisories `explain --json` carries — in the Status tab, and report them from the driven run so a test can assert them (2026-12-20).
 * [x] improve the activator UI: show what an update check decided — the installed and latest version side by side, and the release notes when the transport supplies them — instead of discarding `latest_version` and leaking the raw relation token into the status (2026-12-20).
-* [ ] improve the activator UI: keyboard access and focus — Escape and Ctrl+Q take the guarded close path, keyboard focus follows the suggested action when the buttons are rebuilt, the Name field takes focus with the conflict prompt, and a driven run can press Escape.
+* [x] improve the activator UI: keyboard access and focus — Escape and Ctrl+Q take the guarded close path, keyboard focus follows the suggested action when the buttons are rebuilt, the Name field takes focus with the conflict prompt, and a driven run can press Escape (2026-12-20).
 * [x] fix update selection: for `latest-pre` and `latest-all`, skip a release that lacks the assets the update information names and take the next release that has them, instead of stopping at the first release that fits the prerelease condition and failing on its missing assets (2026-12-20).
 * [x] report GitHub release notes: read the release `body` in `update --check`, print a truncated copy in the text report, and carry the full text as `latest_release_notes` in `--json` (2026-12-20).
 * [x] normalize a leading `v`/`V` in `compare_versions` so `v2.4.2` and `2.4.2` compare equal without waiting for each caller to strip it, and update the test that asserts the old ordering (2026-12-20).

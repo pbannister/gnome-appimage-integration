@@ -17,6 +17,8 @@
 //
 #include <gtk/gtk.h>
 
+#include <gdk/gdkkeysyms.h>
+
 #include <gio/gio.h>
 
 #include <algorithm>
@@ -716,6 +718,7 @@ enum class action_e {
     replace_existing,
     run_now,
     cancel,
+    press_escape,
     report,
 };
 
@@ -741,6 +744,8 @@ std::string action_description(action_e e_action) {
             return "Run the integrated AppImage now.";
         case action_e::cancel:
             return "Stop the running update check or download.";
+        case action_e::press_escape:
+            return "Take the guarded close, as the Escape key does.";
         case action_e::report:
             return "Print the current window state (test hook).";
     }
@@ -778,6 +783,9 @@ std::optional<action_e> action_from_name(const std::string &s_name) {
     if ("cancel" == s_name) {
         return action_e::cancel;
     }
+    if ("press-escape" == s_name) {
+        return action_e::press_escape;
+    }
     if ("report" == s_name) {
         return action_e::report;
     }
@@ -800,6 +808,12 @@ public:
                        "Inspect, integrate, update, or run an AppImage.");
         activator_build_content();
         activator_watch_geometry();
+        // Escape and Ctrl+Q take the same guarded close the Close button takes, so
+        // the keyboard reaches every decision the mouse does.
+        GtkEventController *p_key_controller = gtk_event_controller_key_new();
+        g_signal_connect(p_key_controller, "key-pressed",
+                         G_CALLBACK(activator_on_key_pressed), this);
+        gtk_widget_add_controller(p_window_, p_key_controller);
         activator_show_initial_buttons();
         activator_refresh_status();
         activator_refresh_discovered();
@@ -842,6 +856,9 @@ public:
                 return;
             case action_e::cancel:
                 activator_on_cancel();
+                return;
+            case action_e::press_escape:
+                activator_on_close();
                 return;
             case action_e::report:
                 // Test hook: print the live window state while work is in flight.
@@ -954,6 +971,9 @@ public:
                   << (gtk_widget_has_css_class(p_child, "suggested-action") ? "*" : "");
         }
         o_out << " ===\n";
+        // Which control holds the keyboard focus, so a test can read that it
+        // followed the suggested action.
+        o_out << "=== focus: " << activator_focused_label() << " ===\n";
         // The progress shown while a check or download is in flight, and whether
         // it is actually visible rather than merely known.
         const bool b_progress_visible =
@@ -1109,6 +1129,31 @@ public:
                 return "About";
         }
         return "unknown";
+    }
+
+    // The focused control as a test can read it: a button's label, "Name" for the
+    // Name field or anything inside it, or the widget's type name.
+    std::string activator_focused_label() const {
+        if (nullptr == p_window_) {
+            return "(none)";
+        }
+        GtkWidget *p_focus = gtk_window_get_focus(GTK_WINDOW(p_window_));
+        if (nullptr == p_focus) {
+            return "(none)";
+        }
+        if (GTK_IS_BUTTON(p_focus)) {
+            const char *s_label = gtk_button_get_label(GTK_BUTTON(p_focus));
+            return nullptr == s_label ? "?" : std::string(s_label);
+        }
+        // Focus can sit inside the Name field: the entry may carry a text widget
+        // that takes the focus, so walk up to the field itself.
+        for (GtkWidget *p_ancestor = p_focus; nullptr != p_ancestor;
+             p_ancestor = gtk_widget_get_parent(p_ancestor)) {
+            if (p_ancestor == p_name_entry_) {
+                return "Name";
+            }
+        }
+        return G_OBJECT_TYPE_NAME(p_focus);
     }
 
 private:
@@ -1546,6 +1591,23 @@ private:
             }
             gtk_widget_set_sensitive(p_button, o_spec.b_sensitive ? TRUE : FALSE);
             gtk_box_append(GTK_BOX(p_button_box_), p_button);
+        }
+        // Keyboard focus follows the suggested action, so Enter or Space takes the
+        // next step without a mouse; with nothing suggested it goes to the first
+        // enabled button, the one action that is left.
+        for (GtkWidget *p_child = gtk_widget_get_first_child(p_button_box_);
+             nullptr != p_child; p_child = gtk_widget_get_next_sibling(p_child)) {
+            if (gtk_widget_has_css_class(p_child, "suggested-action")) {
+                gtk_widget_grab_focus(p_child);
+                return;
+            }
+        }
+        for (GtkWidget *p_child = gtk_widget_get_first_child(p_button_box_);
+             nullptr != p_child; p_child = gtk_widget_get_next_sibling(p_child)) {
+            if (gtk_widget_get_sensitive(p_child)) {
+                gtk_widget_grab_focus(p_child);
+                return;
+            }
         }
     }
 
@@ -2090,6 +2152,21 @@ private:
     void activator_on_close() {
         o_geometry_.geometry_save("main", GTK_WINDOW(p_window_));
         gtk_window_close(GTK_WINDOW(p_window_));
+    }
+
+    // Escape and Ctrl+Q: the guarded close, the same path the Close button takes.
+    static gboolean activator_on_key_pressed(GtkEventControllerKey *p_controller, guint i_keyval,
+                                             guint i_keycode, GdkModifierType i_state,
+                                             gpointer p_data) {
+        static_cast<void>(p_controller);
+        static_cast<void>(i_keycode);
+        activator_c *p_activator = static_cast<activator_c *>(p_data);
+        if (GDK_KEY_Escape == i_keyval
+            || (GDK_KEY_q == i_keyval && 0 != (GDK_CONTROL_MASK & i_state))) {
+            p_activator->activator_on_close();
+            return TRUE;
+        }
+        return FALSE;
     }
 
     std::string activator_start_appimage() {
@@ -2683,6 +2760,9 @@ private:
         activator_set_buttons({{"Replace existing", action_e::replace_existing, !b_add_alongside},
                      {"Add alongside", action_e::add_alongside, b_add_alongside},
                      {"Back", action_e::back, false}});
+        // The Name field is the one control the prompt asks a person to fill, so
+        // it takes the keyboard focus after the buttons are built.
+        gtk_widget_grab_focus(p_name_entry_);
     }
 
     void activator_on_back() {
@@ -2827,8 +2907,10 @@ void on_activate(GtkApplication *p_application, gpointer p_data) {
     // prefill with the value a person would have typed, and the next action uses it.
     for (const action_e e_action : p_context->o_actions) {
         p_context->p_activator->activator_perform(e_action);
-        if (action_e::close == e_action
+        if ((action_e::close == e_action || action_e::press_escape == e_action)
             && !p_context->p_activator->activator_update_is_running()) {
+            // The window is gone or going: there is nothing left to report, and
+            // the application is quitting by itself.
             return;
         }
         if (!p_context->s_set_name.empty()) {
@@ -2859,7 +2941,7 @@ void print_usage(std::ostream &o_out) {
           << "                           --tool <appimage-integrate> <AppImage>\n"
           << "\n"
           << "actions: run-once, integrate, inspect, close, back, add-alongside,\n"
-          << "         replace-existing, run-now, cancel, report\n";
+          << "         replace-existing, run-now, cancel, press-escape, report\n";
 }
 
 }  // namespace
