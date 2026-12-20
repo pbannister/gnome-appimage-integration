@@ -71,15 +71,147 @@ int compare_digit_tokens(const std::string &s_left, const std::string &s_right) 
 
 }  // namespace
 
-int compare_versions(const std::string &s_left, const std::string &s_right) {
-    const std::vector<std::string> o_left = version_tokens(s_left);
-    const std::vector<std::string> o_right = version_tokens(s_right);
-    const std::size_t u_count = std::max(o_left.size(), o_right.size());
+namespace {
+
+// A version in the SemVer shape: numeric dotted core, optional '-' prerelease, no
+// build metadata (stripped before parsing).  A leading v is not part of it.
+struct semver_o {
+    std::vector<std::string> o_core;
+    std::vector<std::string> o_prerelease;
+    bool b_valid = false;
+};
+
+std::vector<std::string> split_on(const std::string &s_text, const char c_separator) {
+    std::vector<std::string> o_parts;
+    std::size_t i_start = 0;
+    while (i_start <= s_text.size()) {
+        const std::size_t i_end = s_text.find(c_separator, i_start);
+        o_parts.push_back(std::string::npos == i_end
+                              ? s_text.substr(i_start)
+                              : s_text.substr(i_start, i_end - i_start));
+        if (std::string::npos == i_end) {
+            break;
+        }
+        i_start = i_end + 1;
+    }
+    return o_parts;
+}
+
+bool parse_semver(const std::string &s_version, semver_o &o_version) {
+    o_version = semver_o{};
+    if (s_version.empty()) {
+        return false;
+    }
+    const std::size_t i_dash = s_version.find('-');
+    const std::string s_core =
+        std::string::npos == i_dash ? s_version : s_version.substr(0, i_dash);
+    o_version.o_core = split_on(s_core, '.');
+    if (o_version.o_core.empty() || 3 < o_version.o_core.size()) {
+        return false;
+    }
+    for (const std::string &s_part : o_version.o_core) {
+        if (!is_digit_token(s_part)) {
+            return false;
+        }
+    }
+    if (std::string::npos != i_dash) {
+        const std::string s_pre = s_version.substr(i_dash + 1);
+        if (s_pre.empty()) {
+            return false;
+        }
+        o_version.o_prerelease = split_on(s_pre, '.');
+        for (const std::string &s_identifier : o_version.o_prerelease) {
+            if (s_identifier.empty()) {
+                return false;
+            }
+            for (const char c_character : s_identifier) {
+                const unsigned char u_character = static_cast<unsigned char>(c_character);
+                if (!std::isalnum(u_character) && '-' != c_character) {
+                    return false;
+                }
+            }
+        }
+    }
+    o_version.b_valid = true;
+    return true;
+}
+
+std::string lowercase(const std::string &s_text) {
+    std::string s_result;
+    s_result.reserve(s_text.size());
+    for (const char c_character : s_text) {
+        s_result += static_cast<char>(
+            std::tolower(static_cast<unsigned char>(c_character)));
+    }
+    return s_result;
+}
+
+int compare_semver(const semver_o &o_left, const semver_o &o_right) {
+    const std::size_t u_core = std::max(o_left.o_core.size(), o_right.o_core.size());
+    for (std::size_t i_index = 0; i_index < u_core; i_index++) {
+        const std::string s_left = i_index < o_left.o_core.size() ? o_left.o_core[i_index] : "0";
+        const std::string s_right = i_index < o_right.o_core.size() ? o_right.o_core[i_index] : "0";
+        const int i_compare = compare_digit_tokens(s_left, s_right);
+        if (0 != i_compare) {
+            return i_compare;
+        }
+    }
+    const bool b_left_pre = !o_left.o_prerelease.empty();
+    const bool b_right_pre = !o_right.o_prerelease.empty();
+    if (b_left_pre != b_right_pre) {
+        return b_left_pre ? -1 : 1;
+    }
+    const std::size_t u_pre = std::max(o_left.o_prerelease.size(), o_right.o_prerelease.size());
+    for (std::size_t i_index = 0; i_index < u_pre; i_index++) {
+        if (i_index >= o_left.o_prerelease.size()) {
+            return -1;
+        }
+        if (i_index >= o_right.o_prerelease.size()) {
+            return 1;
+        }
+        const std::string &s_left = o_left.o_prerelease[i_index];
+        const std::string &s_right = o_right.o_prerelease[i_index];
+        const bool b_left_digits = is_digit_token(s_left);
+        const bool b_right_digits = is_digit_token(s_right);
+        if (b_left_digits && b_right_digits) {
+            const int i_compare = compare_digit_tokens(s_left, s_right);
+            if (0 != i_compare) {
+                return i_compare;
+            }
+            continue;
+        }
+        if (b_left_digits != b_right_digits) {
+            // Numeric identifiers always have lower precedence than non-numeric.
+            return b_left_digits ? -1 : 1;
+        }
+        const std::string s_left_lower = lowercase(s_left);
+        const std::string s_right_lower = lowercase(s_right);
+        if (s_left_lower != s_right_lower) {
+            return s_left_lower < s_right_lower ? -1 : 1;
+        }
+    }
+    return 0;
+}
+
+}  // namespace
+
+int compare_versions(const std::string &s_left_raw, const std::string &s_right_raw) {
+    // Build metadata is ignored by SemVer, and an extra '+' run is not a version.
+    const std::string s_left = s_left_raw.substr(0, s_left_raw.find('+'));
+    const std::string s_right = s_right_raw.substr(0, s_right_raw.find('+'));
+    semver_o o_left;
+    semver_o o_right;
+    if (parse_semver(s_left, o_left) && parse_semver(s_right, o_right)) {
+        return compare_semver(o_left, o_right);
+    }
+    const std::vector<std::string> o_left_tokens = version_tokens(s_left);
+    const std::vector<std::string> o_right_tokens = version_tokens(s_right);
+    const std::size_t u_count = std::max(o_left_tokens.size(), o_right_tokens.size());
     for (std::size_t i_index = 0; i_index < u_count; i_index++) {
-        const bool b_left_present = i_index < o_left.size();
-        const bool b_right_present = i_index < o_right.size();
-        const std::string s_left_token = b_left_present ? o_left[i_index] : std::string();
-        const std::string s_right_token = b_right_present ? o_right[i_index] : std::string();
+        const bool b_left_present = i_index < o_left_tokens.size();
+        const bool b_right_present = i_index < o_right_tokens.size();
+        const std::string s_left_token = b_left_present ? o_left_tokens[i_index] : std::string();
+        const std::string s_right_token = b_right_present ? o_right_tokens[i_index] : std::string();
         if (!b_left_present && !b_right_present) {
             return 0;
         }
@@ -116,5 +248,4 @@ int compare_versions(const std::string &s_left, const std::string &s_right) {
     }
     return 0;
 }
-
 }  // namespace gnome_appimage::version

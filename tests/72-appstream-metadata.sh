@@ -191,6 +191,74 @@ if ! grep -q 'the distribution has this one' "$DIRECTORY_METAINFO/org.example.Fo
     fail_test "uninstall did not put back the file that was there before"
 fi
 
+echo "=== a filename version is read whole and a leading v is not part of it ==="
+PAYLOAD_FILENAME="$DIRECTORY_TEMP/payload-filename-version"
+mkdir -p "$PAYLOAD_FILENAME/usr/share/icons/hicolor/48x48/apps"
+printf 'png' > "$PAYLOAD_FILENAME/usr/share/icons/hicolor/48x48/apps/filenameversion.png"
+printf 'diricon' > "$PAYLOAD_FILENAME/.DirIcon"
+cat > "$PAYLOAD_FILENAME/org.example.FilenameVersion.desktop" <<'ENTRY'
+[Desktop Entry]
+Type=Application
+Name=Filename Version
+Exec=filenameversion %U
+Icon=filenameversion
+Categories=Utility;
+ENTRY
+build_synthetic_appimage "$FILE_ELF" "$PAYLOAD_FILENAME" \
+    "$DIRECTORY_TEMP/OrcaSlicer_Linux_AppImage_Ubuntu2404_V2.4.2_62a8fff.AppImage" gzip
+run_tool explain --json \
+    "$DIRECTORY_TEMP/OrcaSlicer_Linux_AppImage_Ubuntu2404_V2.4.2_62a8fff.AppImage" \
+    > "$DIRECTORY_TEMP/filename-version.json" 2>/dev/null || true
+python3 - "$DIRECTORY_TEMP/filename-version.json" <<'PYTHON'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["version"] == "2.4.2", data["version"]
+assert data["version_source"] == "filename", data["version_source"]
+print("filename version ok")
+PYTHON
+
+echo "=== AppStream chooses the highest release, not the first one listed ==="
+PAYLOAD_HIGHEST="$DIRECTORY_TEMP/payload-highest-release"
+mkdir -p "$PAYLOAD_HIGHEST/usr/share/metainfo" \
+    "$PAYLOAD_HIGHEST/usr/share/icons/hicolor/48x48/apps"
+printf 'png' > "$PAYLOAD_HIGHEST/usr/share/icons/hicolor/48x48/apps/highest.png"
+printf 'diricon' > "$PAYLOAD_HIGHEST/.DirIcon"
+cat > "$PAYLOAD_HIGHEST/org.example.Highest.desktop" <<'ENTRY'
+[Desktop Entry]
+Type=Application
+Name=Highest Release
+Exec=highest %U
+Icon=highest
+Categories=Utility;
+ENTRY
+cat > "$PAYLOAD_HIGHEST/usr/share/metainfo/org.example.Highest.metainfo.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.example.Highest</id>
+  <name>Highest Release</name>
+  <launchable type="desktop-id">org.example.Highest.desktop</launchable>
+  <releases>
+    <release version="1.2.3" date="2025-01-01"/>
+    <release version="1.10.0" date="2026-01-01"/>
+    <release version="1.9.0" date="2025-06-01"/>
+  </releases>
+</component>
+XML
+build_synthetic_appimage "$FILE_ELF" "$PAYLOAD_HIGHEST" "$DIRECTORY_TEMP/Highest.AppImage" gzip
+run_tool explain --json "$DIRECTORY_TEMP/Highest.AppImage" \
+    > "$DIRECTORY_TEMP/highest-release.json" 2>/dev/null || true
+python3 - "$DIRECTORY_TEMP/highest-release.json" <<'PYTHON'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["version"] == "1.10.0", data["version"]
+assert data["version_source"] == "AppStream", data["version_source"]
+print("highest AppStream release ok")
+PYTHON
+
 echo "=== a launchable nobody writes is reported ==="
 run_tool plan "$DIRECTORY_TEMP/mismatch.AppImage" > "$DIRECTORY_TEMP/mismatch.txt" 2>&1
 grep -q 'says it launches somewhere-else.desktop' "$DIRECTORY_TEMP/mismatch.txt" \

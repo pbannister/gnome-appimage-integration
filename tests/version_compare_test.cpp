@@ -51,9 +51,25 @@ void test_letters_and_separators() {
     check_order("1.0.0", "1.0.1");
     check(0 == compare_versions("1.0", "1.0.0"), "a missing run counts as zero");
     // A trailing letter run loses to the release it follows, the same way 1.0rc1 does.
-    check_order("1.1.3+build9", "1.1.3");
+    check(0 == compare_versions("1.1.3+build9", "1.1.3"),
+          "build metadata must not make a release older");
+    check(0 == compare_versions("1.1.3+build9", "1.1.3+build10"),
+          "build metadata must not order two equal releases");
     check(0 == compare_versions("2.0-RC1", "2.0-rc1"), "letters compare case-insensitively");
     check_order("1.0alpha1", "1.0beta1");
+}
+
+void test_semver_prereleases() {
+    // SemVer precedence: a prerelease sits before its release, and dot-separated
+    // identifiers compare numerically, numerically before text, and by length last.
+    check_order("1.0.0-alpha", "1.0.0-alpha.1");
+    check_order("1.0.0-alpha.1", "1.0.0-alpha.beta");
+    check_order("1.0.0-alpha.beta", "1.0.0-beta");
+    check_order("1.0.0-beta", "1.0.0-beta.2");
+    check_order("1.0.0-beta.2", "1.0.0-beta.11");
+    check_order("1.0.0-beta.11", "1.0.0-rc.1");
+    check_order("1.0.0-rc.1", "1.0.0");
+    check(0 == compare_versions("1.0.0+build1", "1.0.0"), "build metadata must be ignored");
 }
 
 void test_uncomparable_values() {
@@ -70,6 +86,7 @@ void test_uncomparable_values() {
 int main() {
     test_numeric_runs();
     test_letters_and_separators();
+    test_semver_prereleases();
     test_uncomparable_values();
     if (0 != i_failures) {
         std::cerr << "version-compare-test: " << i_failures << " checks failed\n";

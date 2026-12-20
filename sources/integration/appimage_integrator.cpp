@@ -550,28 +550,37 @@ std::string normalize_application_name(const std::string &s_name) {
 // Find a dotted version in a filename, for example
 // FreeCAD_1.1.3-Linux-x86_64.AppImage -> 1.1.3.
 std::string version_from_filename(const std::string &s_filename) {
-    for (std::size_t i_index = 0; i_index + 2 < s_filename.size(); i_index++) {
-        if ('0' > s_filename[i_index] || '9' < s_filename[i_index]) {
+    const auto is_digit = [](const char c_character) {
+        return '0' <= c_character && '9' >= c_character;
+    };
+    for (std::size_t i_index = 0; i_index < s_filename.size(); i_index++) {
+        std::size_t i_first_digit = i_index;
+        if (('v' == s_filename[i_index] || 'V' == s_filename[i_index])
+            && i_index + 1 < s_filename.size() && is_digit(s_filename[i_index + 1])) {
+            i_first_digit = i_index + 1;
+        } else if (!is_digit(s_filename[i_index])) {
             continue;
         }
-        std::size_t i_end = i_index;
-        bool b_saw_dot = false;
-        while (i_end < s_filename.size()) {
-            const char c_character = s_filename[i_end];
-            if ('0' <= c_character && '9' >= c_character) {
-                i_end++;
-                continue;
-            }
-            if ('.' == c_character && !b_saw_dot) {
-                b_saw_dot = true;
-                i_end++;
-                continue;
-            }
-            break;
+        if (0 < i_index
+            && (std::isalnum(static_cast<unsigned char>(s_filename[i_index - 1]))
+                || '.' == s_filename[i_index - 1])) {
+            continue;
         }
-        if (b_saw_dot && i_end > i_index && '0' <= s_filename[i_end - 1]
-            && '9' >= s_filename[i_end - 1]) {
-            return s_filename.substr(i_index, i_end - i_index);
+        std::size_t i_end = i_first_digit;
+        while (i_end < s_filename.size() && is_digit(s_filename[i_end])) {
+            i_end++;
+        }
+        int i_segments = 0;
+        while (i_end + 1 < s_filename.size() && '.' == s_filename[i_end]
+               && is_digit(s_filename[i_end + 1])) {
+            i_end++;
+            while (i_end < s_filename.size() && is_digit(s_filename[i_end])) {
+                i_end++;
+            }
+            i_segments++;
+        }
+        if (0 < i_segments) {
+            return s_filename.substr(i_first_digit, i_end - i_first_digit);
         }
     }
     return {};
@@ -619,7 +628,9 @@ bool text_ends_with(const std::string &s_text, const std::string &s_suffix) {
            && 0 == s_text.compare(s_text.size() - s_suffix.size(), s_suffix.size(), s_suffix);
 }
 
-std::string version_from_appstream_text(const std::string &s_text) {    std::size_t i_release = s_text.find("<release");
+std::string version_from_appstream_text(const std::string &s_text) {
+    std::string s_highest;
+    std::size_t i_release = s_text.find("<release");
     while (std::string::npos != i_release) {
         const std::size_t i_version = s_text.find("version=\"", i_release);
         const std::size_t i_tag_end = s_text.find('>', i_release);
@@ -628,12 +639,17 @@ std::string version_from_appstream_text(const std::string &s_text) {    std::siz
             const std::size_t i_begin = i_version + 9;
             const std::size_t i_end = s_text.find('"', i_begin);
             if (std::string::npos != i_end) {
-                return s_text.substr(i_begin, i_end - i_begin);
+                const std::string s_version = s_text.substr(i_begin, i_end - i_begin);
+                if (!s_version.empty()
+                    && (s_highest.empty()
+                        || 0 < compare_versions(s_version, s_highest))) {
+                    s_highest = s_version;
+                }
             }
         }
         i_release = s_text.find("<release", i_release + 1);
     }
-    return {};
+    return s_highest;
 }
 
 // Extract the application version from an AppImage without running it.

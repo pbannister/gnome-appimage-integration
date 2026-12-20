@@ -2,7 +2,7 @@
 
 ## Pending
 
-* [ ] fix version extraction and comparison: read dotted versions from file names with leading `v`/`V` (for example OrcaSlicer `...V2.4.2_62a8fff...`), pick the highest AppStream release rather than the first, ignore SemVer build metadata, and order prereleases before the release they precede.
+* [x] fix version extraction and comparison: read dotted versions from file names with leading `v`/`V` (for example OrcaSlicer `...V2.4.2_62a8fff...`), pick the highest AppStream release rather than the first, ignore SemVer build metadata, and order prereleases before the release they precede (2026-12-20).
 * [ ] persist the installed application version, its source, and release provenance (update information and integration timestamp) in manifests, and report them from `list` and audit.
 * [ ] improve update checks: compare plain zsync identity fields (`Filename`, `Length`, `SHA-1`, `MTime`), extract a version from an offered file name when the transport names none, URL-encode GitHub repository/tag fields, paginate release lists, skip drafts, support a GitHub token from the environment, and report rate limits and API errors clearly.
 * [ ] make update replacement transactional and add `update --rollback`: restore the previous file, launcher, and record when a later step fails, and let an installed update be rolled back to the preceding file.
