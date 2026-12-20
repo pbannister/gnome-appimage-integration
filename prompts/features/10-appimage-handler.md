@@ -73,6 +73,7 @@ default.
 - `APPIMAGE-HANDLER-R063` — Output must not be duplicated by forked children: flush buffered output before forking.
 - `APPIMAGE-HANDLER-R064` — The activator must disable Integrate, Run once, and Run now for an AppImage the tool reports as unable to run here, and must show the reason.
 - `APPIMAGE-HANDLER-R065` — Update must run its check asynchronously as well as its download, show an indeterminate progress bar and the current phase, offer Cancel while work is in flight (stopping the whole process group), guard window close until the work is cancelled or finished, and offer Retry after a failed or cancelled check or download.
+- `APPIMAGE-HANDLER-R066` — Assistive technology must get explicit accessible names and descriptions for the window and every interactive control, the Name field must be associated with its label and mnemonic, the log pages and About page must be associated with their tabs, and the window must carry the stable title and application name `AppImage Activator`.
 
 ## Behavior
 

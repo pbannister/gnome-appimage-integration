@@ -166,6 +166,7 @@ It sets its program name to `appimage-activator` and the entry sets `StartupWMCl
 The window's application id is its program name, `appimage-activator`, because no `Gtk.Application` id is set: GTK uses the application id when there is one and the program name otherwise, and GNOME only matches a Wayland window to a launcher whose file name is that same id.
 The right-click "Open With" item is named `AppImage Activator`, because `AppImage Handler` is another project's name; `handler install` also removes the pre-rename `appimage-handler` entry, icon, and record, and carries their recorded previous defaults into the new record.
 It remembers its size in `$XDG_DATA_HOME/gnome-appimage-integration/ui.json` and honours it on the next run; the remembered position is clamped so the window stays on the screen.
+The window is titled and named `AppImage Activator`, and every control (buttons, logs, progress bar, sandbox checkbox, Name field, and About page) carries accessible names and descriptions; the Name field is associated with its label.
 
 ## For Human Contributors
 

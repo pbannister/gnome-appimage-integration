@@ -318,6 +318,12 @@ When there is nothing newer to take, the Status panel says so in bold — *You a
 latest version.* — and the Update button is disabled, because asking again would only produce the
 same answer.
 
+The window and its controls carry explicit accessibility metadata: the window title and application
+name are `AppImage Activator`, each button, log view, and page has an accessible name and
+description, the progress bar names the running phase, and the Name field is tied to its label by a
+mnemonic and a labelled-by relation.  Assistive technology therefore reads the same identity,
+purpose, and state that the visual window shows.
+
 Two things are deliberately still out of scope. A zsync *delta* needs a zsync client, which is not
 installed here, so an update downloads the whole file — the check prints the size so the cost is
 visible first. And authenticity rests on the vendor: the FreeCAD AppImages carry no PGP signature

@@ -43,6 +43,18 @@ grep -q 'is already installed' "$FILE_SOURCE" \
 # The tool must look for the program it launches.
 grep -q 'handler_ui_program' "$REPOSITORY_ROOT/sources/tools/appimage_integrate.cpp" \
     || fail_test "the tool does not reference the graphical activator"
+# Assistive technology gets explicit accessible names and descriptions, with the
+# Name field associated with its label, rather than relying on chance.
+grep -q 'gtk_window_set_title(GTK_WINDOW(p_window_), "AppImage Activator")' "$FILE_SOURCE" \
+    || fail_test "the window does not carry a stable AppImage Activator title"
+grep -q 'GTK_ACCESSIBLE_PROPERTY_LABEL' "$FILE_SOURCE" \
+    || fail_test "the controls do not set accessible names"
+grep -q 'GTK_ACCESSIBLE_PROPERTY_DESCRIPTION' "$FILE_SOURCE" \
+    || fail_test "the controls do not set accessible descriptions"
+grep -q 'GTK_ACCESSIBLE_RELATION_LABELLED_BY' "$FILE_SOURCE" \
+    || fail_test "the controls are not associated with their labels"
+grep -q 'gtk_label_set_mnemonic_widget' "$FILE_SOURCE" \
+    || fail_test "the Name label is not linked to its field"
 # The window shows three logs, and Status is the page it opens on.
 for TAB_NAME in Status Discovered Actions; do
     grep -q "add_text_page(\"$TAB_NAME\"" "$FILE_SOURCE" \
@@ -356,6 +368,27 @@ grep -q '^=== showing: Status ===$' "$DIRECTORY_TEMP/driven.txt" \
     || fail_test "Integrate did not leave the Status tab showing"
 grep -q '^=== buttons: Run now\* Inspect Close ===$' "$DIRECTORY_TEMP/driven.txt" \
     || fail_test "the post-integration buttons are not Run now, Inspect, Close with Run now suggested"
+grep -q '^=== window title: AppImage Activator ===$' "$DIRECTORY_TEMP/driven.txt" \
+    || fail_test "the driven window does not report its stable title: $(grep 'window title' "$DIRECTORY_TEMP/driven.txt")"
+grep -q '^=== accessible window: label,description ===$' "$DIRECTORY_TEMP/driven.txt" \
+    || fail_test "the window has no accessible name and description"
+grep -q '^=== accessible name label: linked entry: label,description,labelled-by ===$' \
+    "$DIRECTORY_TEMP/driven.txt" \
+    || fail_test "the Name field is not associated with its label: $(grep 'accessible name label' "$DIRECTORY_TEMP/driven.txt")"
+grep -q '^=== accessible sandbox: label,description ===$' "$DIRECTORY_TEMP/driven.txt" \
+    || fail_test "the sandbox checkbox has no accessible name and description"
+grep -q '^=== accessible progress: label,description ===$' "$DIRECTORY_TEMP/driven.txt" \
+    || fail_test "the progress bar has no accessible name and description"
+grep -q '^=== accessible link: label,description,labelled-by ===$' "$DIRECTORY_TEMP/driven.txt" \
+    || fail_test "the About link has no accessible name and description"
+grep -q '^=== accessible about: label,description,labelled-by ===$' "$DIRECTORY_TEMP/driven.txt" \
+    || fail_test "the About page has no accessible name and description"
+grep -q '^=== accessible logs: Status\[label,description,labelled-by\] Discovered\[label,description,labelled-by\] Actions\[label,description,labelled-by\] ===$' \
+    "$DIRECTORY_TEMP/driven.txt" \
+    || fail_test "the logs lack accessible names, descriptions, or label associations: $(grep 'accessible logs' "$DIRECTORY_TEMP/driven.txt")"
+grep -q '^=== accessible buttons: Run now\[label,description,labelled-by\] Inspect\[label,description,labelled-by\] Close\[label,description,labelled-by\] ===$' \
+    "$DIRECTORY_TEMP/driven.txt" \
+    || fail_test "the buttons lack accessible names or descriptions: $(grep 'accessible buttons' "$DIRECTORY_TEMP/driven.txt")"
 # Inspect leaves its report on screen.
 run_driven --activate inspect > "$DIRECTORY_TEMP/inspected.txt" 2>&1
 grep -q '^=== showing: Discovered ===$' "$DIRECTORY_TEMP/inspected.txt" \
@@ -585,6 +618,8 @@ STUB_UPDATE_USABLE=true STUB_UPDATE_INFORMATION="zsync|https://example.invalid/x
     > "$DIRECTORY_TEMP/update-busy.txt" 2>&1
 grep -q '^=== progress: Checking for updates... shown ===$' "$DIRECTORY_TEMP/update-busy.txt" \
     || fail_test "the in-flight check did not show progress: $(grep '=== progress' "$DIRECTORY_TEMP/update-busy.txt")"
+grep -q '^=== accessible progress: label,description ===$' "$DIRECTORY_TEMP/update-busy.txt" \
+    || fail_test "the running progress bar lost its accessible description"
 grep -q '^=== buttons: Cancel Close ===$' "$DIRECTORY_TEMP/update-busy.txt" \
     || fail_test "the in-flight check did not show Cancel and Close: $(grep -m1 '=== buttons' "$DIRECTORY_TEMP/update-busy.txt")"
 grep -q '^=== disabled === Close$' "$DIRECTORY_TEMP/update-busy.txt" \

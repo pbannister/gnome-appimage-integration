@@ -280,6 +280,47 @@ std::string human_size(double d_byte_count) {
     return "0.0 B";
 }
 
+// Give a control an explicit accessible name and, where it helps, a description.
+void accessible_set(GtkWidget *p_widget, const std::string &s_label,
+                    const std::string &s_description) {
+    if (s_description.empty()) {
+        gtk_accessible_update_property(GTK_ACCESSIBLE(p_widget), GTK_ACCESSIBLE_PROPERTY_LABEL,
+                                       s_label.c_str(), -1);
+        return;
+    }
+    gtk_accessible_update_property(GTK_ACCESSIBLE(p_widget), GTK_ACCESSIBLE_PROPERTY_LABEL,
+                                   s_label.c_str(), GTK_ACCESSIBLE_PROPERTY_DESCRIPTION,
+                                   s_description.c_str(), -1);
+}
+
+// A compact description of what accessibility metadata a widget carries, for the
+// driven report.
+std::string accessible_state(GtkWidget *p_widget) {
+    if (nullptr == p_widget) {
+        return "(none)";
+    }
+    std::string s_state;
+    const auto add = [&s_state](const char *s_part) {
+        if (!s_state.empty()) {
+            s_state += ",";
+        }
+        s_state += s_part;
+    };
+    if (gtk_test_accessible_has_property(GTK_ACCESSIBLE(p_widget),
+                                         GTK_ACCESSIBLE_PROPERTY_LABEL)) {
+        add("label");
+    }
+    if (gtk_test_accessible_has_property(GTK_ACCESSIBLE(p_widget),
+                                         GTK_ACCESSIBLE_PROPERTY_DESCRIPTION)) {
+        add("description");
+    }
+    if (gtk_test_accessible_has_relation(GTK_ACCESSIBLE(p_widget),
+                                         GTK_ACCESSIBLE_RELATION_LABELLED_BY)) {
+        add("labelled-by");
+    }
+    return s_state.empty() ? "(none)" : s_state;
+}
+
 // A label's markup may not contain raw &, <, or >.
 std::string escape_markup(const std::string &s_text) {
     std::string s_result;
@@ -637,6 +678,34 @@ enum class action_e {
     report,
 };
 
+std::string action_description(action_e e_action) {
+    switch (e_action) {
+        case action_e::run_once:
+            return "Run this AppImage once without integrating it.";
+        case action_e::integrate:
+            return "Integrate this AppImage and create a desktop launcher.";
+        case action_e::inspect:
+            return "Show the AppImage's embedded desktop entry and details in the Discovered log.";
+        case action_e::update:
+            return "Check for an update and download the offered AppImage.";
+        case action_e::close:
+            return "Close the window.";
+        case action_e::back:
+            return "Return to the previous view.";
+        case action_e::add_alongside:
+            return "Keep the existing launchers and add this version alongside them.";
+        case action_e::replace_existing:
+            return "Replace the existing launcher with this version.";
+        case action_e::run_now:
+            return "Run the integrated AppImage now.";
+        case action_e::cancel:
+            return "Stop the running update check or download.";
+        case action_e::report:
+            return "Print the current window state (test hook).";
+    }
+    return {};
+}
+
 std::optional<action_e> action_from_name(const std::string &s_name) {
     if ("run-once" == s_name) {
         return action_e::run_once;
@@ -685,7 +754,9 @@ public:
         : p_application_(p_application), s_tool_(std::move(s_tool)), s_path_(std::move(s_path)) {
         activator_load_description();
         p_window_ = gtk_application_window_new(p_application_);
-        gtk_window_set_title(GTK_WINDOW(p_window_), "AppImage");
+        gtk_window_set_title(GTK_WINDOW(p_window_), "AppImage Activator");
+        accessible_set(GTK_WIDGET(p_window_), "AppImage Activator",
+                       "Inspect, integrate, update, or run an AppImage.");
         activator_build_content();
         activator_watch_geometry();
         activator_show_initial_buttons();
@@ -857,6 +928,35 @@ public:
                              : s_progress_text)
                       : "(none)")
               << (b_progress_visible ? " shown" : " hidden") << " ===\n";
+        // What assistive technology gets: a stable window title and explicit
+        // accessible names/descriptions and associations for the controls.
+        const char *s_window_title = gtk_window_get_title(GTK_WINDOW(p_window_));
+        o_out << "=== window title: "
+              << (nullptr == s_window_title ? "(none)" : s_window_title) << " ===\n";
+        o_out << "=== accessible window: " << accessible_state(GTK_WIDGET(p_window_))
+              << " ===\n";
+        o_out << "=== accessible name label: "
+              << (nullptr != p_name_label_ && nullptr != p_name_entry_
+                          && gtk_label_get_mnemonic_widget(GTK_LABEL(p_name_label_))
+                                 == p_name_entry_
+                      ? "linked"
+                      : "unlinked")
+              << " entry: " << accessible_state(p_name_entry_) << " ===\n";
+        o_out << "=== accessible sandbox: " << accessible_state(p_sandbox_check_) << " ===\n";
+        o_out << "=== accessible progress: " << accessible_state(p_progress_bar_) << " ===\n";
+        o_out << "=== accessible link: " << accessible_state(p_link_) << " ===\n";
+        o_out << "=== accessible about: " << accessible_state(p_about_page_) << " ===\n";
+        o_out << "=== accessible logs: Status[" << accessible_state(p_status_view_)
+              << "] Discovered[" << accessible_state(p_discovered_view_) << "] Actions["
+              << accessible_state(p_actions_view_) << "] ===\n";
+        o_out << "=== accessible buttons:";
+        for (GtkWidget *p_child = gtk_widget_get_first_child(p_button_box_);
+             nullptr != p_child; p_child = gtk_widget_get_next_sibling(p_child)) {
+            const char *s_label = gtk_button_get_label(GTK_BUTTON(p_child));
+            o_out << ' ' << (nullptr == s_label ? "?" : s_label) << '['
+                  << accessible_state(p_child) << ']';
+        }
+        o_out << " ===\n";
         // The specification's reasons for not integrating here, so a test can read both
         // that the block is up and what it says.  It is a warning, never a gate, so the
         // buttons above it are unchanged by it.
@@ -1116,6 +1216,8 @@ private:
         gtk_widget_set_tooltip_text(
             p_sandbox_check_,
             "start the application under firejail, if firejail is installed");
+        accessible_set(p_sandbox_check_, "Run in firejail",
+                       "Start the application under firejail, if firejail is installed.");
         gtk_box_append(GTK_BOX(p_sandbox_box_), p_sandbox_check_);
         // The details above were built before this widget existed, so their pass over the
         // offer found nothing to show.  Ask again now that there is something to show it
@@ -1123,9 +1225,16 @@ private:
         activator_update_sandbox_offer();
 
         p_name_box_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        gtk_box_append(GTK_BOX(p_name_box_), gtk_label_new("Name:"));
+        p_name_label_ = gtk_label_new("Name:");
         p_name_entry_ = gtk_entry_new();
         gtk_editable_set_width_chars(GTK_EDITABLE(p_name_entry_), 28);
+        gtk_label_set_mnemonic_widget(GTK_LABEL(p_name_label_), p_name_entry_);
+        gtk_accessible_update_relation(GTK_ACCESSIBLE(p_name_entry_),
+                                       GTK_ACCESSIBLE_RELATION_LABELLED_BY,
+                                       GTK_ACCESSIBLE(p_name_label_), NULL, -1);
+        accessible_set(p_name_entry_, "Name",
+                       "Name shown in the application menu for the launcher this integration writes.");
+        gtk_box_append(GTK_BOX(p_name_box_), p_name_label_);
         gtk_box_append(GTK_BOX(p_name_box_), p_name_entry_);
         gtk_widget_set_visible(p_name_box_, FALSE);
 
@@ -1143,6 +1252,7 @@ private:
 
         p_progress_bar_ = gtk_progress_bar_new();
         gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(p_progress_bar_), TRUE);
+        accessible_set(p_progress_bar_, "Update progress", "No update is running.");
         gtk_widget_set_visible(p_progress_bar_, FALSE);
         gtk_box_append(GTK_BOX(p_box), p_progress_bar_);
 
@@ -1172,6 +1282,9 @@ private:
     // the browser rather than text a person has to copy out.
     void activator_add_about_page() {
         GtkWidget *p_page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+        p_about_page_ = p_page;
+        accessible_set(p_page, "About AppImage Activator",
+                       "Program name, project, inspector version, and source link.");
         gtk_widget_set_margin_top(p_page, 18);
         gtk_widget_set_margin_bottom(p_page, 18);
         gtk_widget_set_margin_start(p_page, 18);
@@ -1191,12 +1304,18 @@ private:
 
         gtk_box_append(GTK_BOX(p_page), activator_make_label(activator_inspector_version(), false));
 
-        GtkWidget *p_link = gtk_link_button_new_with_label(activator_about_url().c_str(), activator_about_url().c_str());
-        gtk_widget_set_halign(p_link, GTK_ALIGN_START);
-        gtk_widget_set_margin_top(p_link, 6);
-        gtk_box_append(GTK_BOX(p_page), p_link);
+        p_link_ = gtk_link_button_new_with_label(activator_about_url().c_str(), activator_about_url().c_str());
+        gtk_widget_set_halign(p_link_, GTK_ALIGN_START);
+        gtk_widget_set_margin_top(p_link_, 6);
+        accessible_set(p_link_, "Project website",
+                       "Open the gnome-appimage-integration repository on GitHub.");
+        gtk_box_append(GTK_BOX(p_page), p_link_);
 
-        gtk_notebook_append_page(GTK_NOTEBOOK(p_notebook_), p_page, gtk_label_new("About"));
+        GtkWidget *p_tab_label = gtk_label_new("About");
+        gtk_accessible_update_relation(GTK_ACCESSIBLE(p_page),
+                                       GTK_ACCESSIBLE_RELATION_LABELLED_BY,
+                                       GTK_ACCESSIBLE(p_tab_label), NULL, -1);
+        gtk_notebook_append_page(GTK_NOTEBOOK(p_notebook_), p_page, p_tab_label);
     }
 
     void activator_add_text_page(const char *s_title, GtkWidget **p_view, GtkTextBuffer **p_buffer) {
@@ -1211,8 +1330,21 @@ private:
         gtk_text_view_set_left_margin(GTK_TEXT_VIEW(*p_view), 6);
         gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(p_scroller), *p_view);
         *p_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(*p_view));
-        gtk_notebook_append_page(GTK_NOTEBOOK(p_notebook_), p_scroller,
-                                 gtk_label_new(s_title));
+        const std::string s_name = s_title;
+        std::string s_description = "Log written by the activator.";
+        if ("Status" == s_name) {
+            s_description = "Current state of this AppImage, update progress, and results.";
+        } else if ("Discovered" == s_name) {
+            s_description = "Facts read from this AppImage and the existing integrations.";
+        } else if ("Actions" == s_name) {
+            s_description = "Commands that changed the system and their output.";
+        }
+        GtkWidget *p_tab_label = gtk_label_new(s_title);
+        accessible_set(*p_view, s_name + " log", s_description);
+        gtk_accessible_update_relation(GTK_ACCESSIBLE(*p_view),
+                                       GTK_ACCESSIBLE_RELATION_LABELLED_BY,
+                                       GTK_ACCESSIBLE(p_tab_label), NULL, -1);
+        gtk_notebook_append_page(GTK_NOTEBOOK(p_notebook_), p_scroller, p_tab_label);
     }
 
     void activator_clear_container(GtkWidget *p_container) {
@@ -1342,6 +1474,7 @@ private:
         activator_clear_container(p_button_box_);
         for (const button_spec_o &o_spec : o_specs) {
             GtkWidget *p_button = gtk_button_new_with_label(o_spec.s_label.c_str());
+            accessible_set(p_button, o_spec.s_label, action_description(o_spec.e_action));
             g_signal_connect(p_button, "clicked", G_CALLBACK(activator_on_button_clicked), this);
             g_object_set_data(G_OBJECT(p_button), "activator-action",
                               GINT_TO_POINTER(static_cast<int>(o_spec.e_action)));
@@ -2016,6 +2149,7 @@ private:
         if (b_visible) {
             gtk_progress_bar_set_text(GTK_PROGRESS_BAR(p_progress_bar_),
                                       s_update_phase_text_.c_str());
+            accessible_set(p_progress_bar_, "Update progress", s_update_phase_text_);
             gtk_widget_set_visible(p_progress_bar_, TRUE);
             if (0 == u_progress_timer_) {
                 u_progress_timer_ = g_timeout_add(120, &activator_on_progress_tick, this);
@@ -2023,6 +2157,7 @@ private:
             return;
         }
         gtk_progress_bar_set_text(GTK_PROGRESS_BAR(p_progress_bar_), "");
+        accessible_set(p_progress_bar_, "Update progress", "No update is running.");
         gtk_widget_set_visible(p_progress_bar_, FALSE);
         if (0 != u_progress_timer_) {
             g_source_remove(u_progress_timer_);
@@ -2514,7 +2649,10 @@ private:
     GtkWidget *p_optout_box_ = nullptr;
     GtkWidget *p_optout_label_ = nullptr;
     GtkWidget *p_name_box_ = nullptr;
+    GtkWidget *p_name_label_ = nullptr;
     GtkWidget *p_name_entry_ = nullptr;
+    GtkWidget *p_link_ = nullptr;
+    GtkWidget *p_about_page_ = nullptr;
     GtkWidget *p_button_box_ = nullptr;
     GtkWidget *p_notebook_ = nullptr;
     GtkWidget *p_status_view_ = nullptr;
