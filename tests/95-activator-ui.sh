@@ -289,7 +289,8 @@ if [ "$1" = "explain" ]; then
     fi
     printf ',"can_run":%s,"run_problem":"%s"' "${STUB_CAN_RUN:-true}" "${STUB_RUN_PROBLEM:-}"
     emit_warnings
-    printf ',"firejail_available":%s,"sandbox":"none"}\n' "${STUB_FIREJAIL:-false}"
+    printf ',"firejail_available":%s,"sandbox":"%s","extract_and_run":%s}\n' \
+        "${STUB_FIREJAIL:-false}" "${STUB_SANDBOX_MODE:-none}" "${STUB_EXTRACT_AND_RUN:-false}"
     exit 0
 fi
 exit 0
@@ -325,6 +326,8 @@ run_driven() {
         STUB_UPDATE_PROBLEM="${STUB_UPDATE_PROBLEM:-}" \
         STUB_UPDATE_INSTALLED_VERSION="${STUB_UPDATE_INSTALLED_VERSION:-}" \
         STUB_UPDATE_NOTES="${STUB_UPDATE_NOTES:-}" \
+        STUB_SANDBOX_MODE="${STUB_SANDBOX_MODE:-}" \
+        STUB_EXTRACT_AND_RUN="${STUB_EXTRACT_AND_RUN:-}" \
         STUB_WARNINGS="${STUB_WARNINGS:-}" \
         STUB_OPTOUT="${STUB_OPTOUT:-}" \
         STUB_OPTOUT_CONDITION="${STUB_OPTOUT_CONDITION:-}" \
@@ -789,6 +792,20 @@ grep -q '^=== buttons: Integrate\* Run once Inspect Close ===$' "$DIRECTORY_TEMP
     || fail_test "Escape in the prompt did not go Back to the first view: $(grep -m1 '=== buttons' "$DIRECTORY_TEMP/escape-back.txt")"
 grep -q '^=== name field: (hidden) ===$' "$DIRECTORY_TEMP/escape-back.txt" \
     || fail_test "the Name field stayed visible after Escape went Back"
+
+echo "=== the window shows the run mode the launcher will carry ==="
+STUB_SANDBOX_MODE=firejail STUB_EXTRACT_AND_RUN=true run_driven --activate report \
+    > "$DIRECTORY_TEMP/run-mode.txt" 2>&1
+grep -q '^=== run mode: firejail extract-and-run ===$' "$DIRECTORY_TEMP/run-mode.txt" \
+    || fail_test "the run mode is not reported: $(grep '=== run mode' "$DIRECTORY_TEMP/run-mode.txt")"
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/run-mode.txt" \
+    | grep -q 'will run the AppImage under firejail' \
+    || fail_test "the Status tab does not show the firejail mode"
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/run-mode.txt" \
+    | grep -q 'extract and run (APPIMAGE_EXTRACT_AND_RUN=1)' \
+    || fail_test "the Status tab does not show the extract-and-run mode"
+grep -q '^=== run mode: direct mounted ===$' "$DIRECTORY_TEMP/driven.txt" \
+    || fail_test "the default run mode is not reported as direct mounted"
 
 # 2. The same version, a different file: integrate it.
 expect_row "same version, different file" " Integrate* Run once Inspect Close" same 1 back

@@ -407,7 +407,7 @@ These extract the payload to a temporary directory and run it from there.
 They are slower and use more temporary disk, so they are a fallback, not the default.
 
 `appimage-integrate install --extract-and-run` persists the fallback in the launcher: the manifest records `extract_and_run=true`, and `Exec` becomes `env APPIMAGE_EXTRACT_AND_RUN=1 <AppImage> ...` (with `firejail --appimage` still between `env` and the AppImage when both modes are chosen).
-`refresh` and update re-renders read the mode from the record and keep it there.
+`refresh` and update re-renders read the mode from the record and keep it there.  The activator states the mode the launcher will carry — the sandbox and extract-and-run — in its Status before Integrate is clicked, so the owner sees what the launcher would write.
 Installing the AppImage again without `--extract-and-run` writes the direct launcher and drops the manifest field, and `run --extract-and-run` remains a one-off override that changes no record.
 
 ## Security

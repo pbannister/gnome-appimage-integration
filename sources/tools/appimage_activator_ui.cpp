@@ -1051,6 +1051,14 @@ public:
         for (const std::string &s_warning : o_tool_warnings) {
             o_out << "  warning: " << s_warning << "\n";
         }
+        // The run mode the launcher will carry, so a test can read what the window
+        // shows before Integrate is clicked.
+        const std::string s_run_sandbox = o_data_.value_string_or("sandbox");
+        o_out << "=== run mode: "
+              << (s_run_sandbox.empty() || "none" == s_run_sandbox ? "direct" : s_run_sandbox)
+              << (o_data_.value_boolean_or("extract_and_run", false) ? " extract-and-run"
+                                                                     : " mounted")
+              << " ===\n";
         // The Name field, so a test can read what an action prefilled.
         o_out << "=== name field: "
               << (gtk_widget_get_visible(p_name_box_)
@@ -1869,6 +1877,16 @@ private:
         o_text << "State:     " << (s_mode.empty() ? "unknown" : s_mode) << '\n';
         o_text << "Launcher:  " << (s_desktop_id.empty() ? "(none yet)" : s_desktop_id) << '\n';
         o_text << "File:      " << s_path_ << (activator_is_missing() ? "  [MISSING]" : "") << '\n';
+        // What the launcher will carry: the sandbox and the extract-and-run mode
+        // decide how the application starts, so they are stated before Integrate
+        // is clicked, not after.
+        const std::string s_run_sandbox = o_data_.value_string_or("sandbox");
+        if (!s_run_sandbox.empty() && "none" != s_run_sandbox) {
+            o_text << "The launcher will run the AppImage under " << s_run_sandbox << ".\n";
+        }
+        if (o_data_.value_boolean_or("extract_and_run", false)) {
+            o_text << "The launcher will extract and run (APPIMAGE_EXTRACT_AND_RUN=1).\n";
+        }
         if (!activator_can_run_here()) {
             o_text << "\nIntegrate and Run are unavailable: "
                    << (activator_run_problem().empty() ? "this AppImage cannot run on this machine"
