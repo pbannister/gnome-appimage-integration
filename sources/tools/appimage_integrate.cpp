@@ -1523,6 +1523,8 @@ struct update_check_o {
     std::string identity;  // "same", "different", or empty when not compared
     std::vector<std::string> identity_differences;
     bool b_update_available = false;
+    // True when the check never asked: the local cache answered every request.
+    bool b_served_from_cache = false;
     // Where the offered file would come from, and where its published digest sits when
     // the release publishes one.
     std::string download_url;
@@ -1601,6 +1603,8 @@ struct http_response_o {
     long i_status = 200;
     std::string s_headers;
     std::string s_body;
+    // True when the answer came from the local cache instead of the network.
+    bool b_from_cache = false;
 };
 
 bool http_status_ok(const http_response_o &o_response) {
@@ -1617,6 +1621,114 @@ std::string github_token() {
         }
     }
     return {};
+}
+
+// One cached GitHub API answer: when it was stored, the ETag it carries, and
+// the response headers and body, which is what a later check reports.
+struct github_cache_entry_o {
+    std::time_t i_time = 0;
+    std::string s_etag;
+    std::string s_headers;
+    std::string s_body;
+};
+
+// How long a cached GitHub answer answers without asking again.  A quarter of
+// an hour keeps repeated checks off the API's rate limit; GITHUB_CACHE_SECONDS
+// overrides the window, and zero always revalidates.
+constexpr long GITHUB_CACHE_DEFAULT_SECONDS = 900;
+
+// The cache directory: $XDG_CACHE_HOME, or $HOME/.cache when it is unset.
+// Empty when neither exists, which disables caching.
+std::string github_cache_directory() {
+    const char *p_cache_home = std::getenv("XDG_CACHE_HOME");
+    std::string s_base = (nullptr != p_cache_home && '\0' != p_cache_home[0])
+                             ? std::string(p_cache_home)
+                             : std::string();
+    if (s_base.empty()) {
+        const char *p_home = std::getenv("HOME");
+        if (nullptr == p_home || '\0' == p_home[0]) {
+            return {};
+        }
+        s_base = std::string(p_home) + "/.cache";
+    }
+    return s_base + "/gnome-appimage-integration/github";
+}
+
+long github_cache_seconds() {
+    const char *p_value = std::getenv("GITHUB_CACHE_SECONDS");
+    if (nullptr == p_value || '\0' == p_value[0]) {
+        return GITHUB_CACHE_DEFAULT_SECONDS;
+    }
+    const long i_value = std::atoll(p_value);
+    return 0 > i_value ? GITHUB_CACHE_DEFAULT_SECONDS : i_value;
+}
+
+std::string github_cache_path(const std::string &s_url) {
+    const std::string s_directory = github_cache_directory();
+    if (s_directory.empty()) {
+        return {};
+    }
+    return s_directory + "/" + gnome_appimage::crypto::sha256_hex(s_url) + ".cache";
+}
+
+// Read one cache file: the stored time, the ETag, and the length-prefixed
+// headers and body.  Anything malformed is a miss, never an error: a cache is
+// an optimization, and the request behind it always works.
+bool github_cache_read(const std::string &s_path, github_cache_entry_o &o_entry) {
+    std::ifstream o_stream(s_path, std::ios::binary);
+    if (!o_stream) {
+        return false;
+    }
+    std::string s_line;
+    if (!std::getline(o_stream, s_line)) {
+        return false;
+    }
+    o_entry.i_time = static_cast<std::time_t>(std::atoll(s_line.c_str()));
+    if (!std::getline(o_stream, o_entry.s_etag) || !std::getline(o_stream, s_line)) {
+        return false;
+    }
+    const std::streamsize i_headers = std::atoll(s_line.c_str());
+    if (0 > i_headers) {
+        return false;
+    }
+    o_entry.s_headers.resize(static_cast<std::size_t>(i_headers));
+    if (0 < i_headers) {
+        o_stream.read(&o_entry.s_headers[0], i_headers);
+        if (o_stream.gcount() != i_headers) {
+            return false;
+        }
+    }
+    if (!std::getline(o_stream, s_line)) {
+        return false;
+    }
+    const std::streamsize i_body = std::atoll(s_line.c_str());
+    if (0 > i_body) {
+        return false;
+    }
+    o_entry.s_body.resize(static_cast<std::size_t>(i_body));
+    if (0 < i_body) {
+        o_stream.read(&o_entry.s_body[0], i_body);
+        if (o_stream.gcount() != i_body) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void github_cache_write(const std::string &s_path, const http_response_o &o_response,
+                        const std::string &s_etag) {
+    if (s_path.empty()) {
+        return;
+    }
+    std::error_code o_error;
+    fs::create_directories(fs::path(s_path).parent_path(), o_error);
+    std::ofstream o_stream(s_path, std::ios::binary | std::ios::trunc);
+    if (!o_stream) {
+        return;
+    }
+    o_stream << std::to_string(static_cast<long long>(std::time(nullptr))) << '\n' << s_etag
+             << '\n' << o_response.s_headers.size() << '\n' << o_response.s_headers
+             << o_response.s_body.size() << '\n' << o_response.s_body;
 }
 
 bool is_github_url(const std::string &s_url) {
@@ -1721,7 +1833,8 @@ std::string next_link_from_headers(const std::string &s_headers) {
 // of a .zsync file needs.  `-D -` puts the response headers ahead of the body, so the
 // caller can see the status, rate-limit headers and pagination links.
 bool http_get(const std::string &s_url, const std::string &s_accept, bool b_first_block,
-              bool b_github_auth, http_response_o &o_response, std::string &s_error) {
+              bool b_github_auth, http_response_o &o_response, std::string &s_error,
+              const std::string &s_if_none_match = std::string()) {
     if (!command_exists("curl")) {
         s_error = "curl is not installed, so no update check can be made";
         return false;
@@ -1732,6 +1845,10 @@ bool http_get(const std::string &s_url, const std::string &s_accept, bool b_firs
     if (!s_accept.empty()) {
         o_command.push_back("-H");
         o_command.push_back("Accept: " + s_accept);
+    }
+    if (!s_if_none_match.empty()) {
+        o_command.push_back("-H");
+        o_command.push_back("If-None-Match: " + s_if_none_match);
     }
     if (b_github_auth) {
         const std::string s_token = github_token();
@@ -1807,12 +1924,43 @@ std::string api_message(const std::string &s_body) {
 }
 
 // Call the GitHub API and turn its HTTP errors into a reason a person can act on.
+// A cached answer answers without asking again while it is fresh, and a stale
+// one revalidates with its ETag, so repeated checks cost the API nothing but a
+// 304, and within the window nothing at all.
 bool github_api_get(const std::string &s_url, http_response_o &o_response,
                     std::string &s_error) {
-    if (!http_get(s_url, "application/vnd.github+json", false, true, o_response, s_error)) {
+    const std::string s_cache_path = github_cache_path(s_url);
+    github_cache_entry_o o_cached;
+    const bool b_have_cache = !s_cache_path.empty() && github_cache_read(s_cache_path, o_cached);
+    const long i_cache_seconds = github_cache_seconds();
+    if (b_have_cache && 0 < i_cache_seconds
+        && o_cached.i_time + i_cache_seconds >= std::time(nullptr)) {
+        o_response.i_status = 200;
+        o_response.s_headers = o_cached.s_headers;
+        o_response.s_body = o_cached.s_body;
+        o_response.b_from_cache = true;
+        return true;
+    }
+    if (!http_get(s_url, "application/vnd.github+json", false, true, o_response, s_error,
+                  b_have_cache ? o_cached.s_etag : std::string())) {
         return false;
     }
+    if (304 == o_response.i_status && b_have_cache) {
+        // Unchanged: serve the cached answer and refresh its window.
+        o_response.i_status = 200;
+        o_response.s_headers = o_cached.s_headers;
+        o_response.s_body = o_cached.s_body;
+        o_response.b_from_cache = true;
+        github_cache_write(s_cache_path, o_response, o_cached.s_etag);
+        return true;
+    }
     if (http_status_ok(o_response)) {
+        // Only an answer with an ETag is cached: without one a later check could
+        // only revalidate by fetching everything again.
+        const std::string s_etag = header_value(o_response.s_headers, "etag");
+        if (!s_etag.empty()) {
+            github_cache_write(s_cache_path, o_response, s_etag);
+        }
         return true;
     }
     const std::string s_message = api_message(o_response.s_body);
@@ -2218,6 +2366,7 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
                 o_result.problem = s_error;
                 return;
             }
+            o_result.b_served_from_cache = o_response.b_from_cache;
             std::vector<update_release_o> o_releases;
             bool b_array_empty = false;
             if (!releases_from_response(o_response.s_body, false, o_releases, b_array_empty,
@@ -2230,11 +2379,15 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
             const bool b_want_prerelease = "latest-pre" == o_update.release;
             std::string s_page_url = o_update.request_url;
             bool b_found = false;
+            bool b_all_cached = true;
             for (int i_page = 0; i_page < 10 && !b_found; i_page++) {
                 http_response_o o_response;
                 if (!github_api_get(s_page_url, o_response, s_error)) {
                     o_result.problem = s_error;
                     return;
+                }
+                if (!o_response.b_from_cache) {
+                    b_all_cached = false;
                 }
                 std::vector<update_release_o> o_releases;
                 bool b_array_empty = false;
@@ -2261,6 +2414,7 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
                 o_result.problem = "the API answered with no release that fits";
                 return;
             }
+            o_result.b_served_from_cache = b_all_cached;
         }
         o_result.latest_version = release_version(o_release.tag);
         o_result.release_notes = o_release.body;
@@ -2492,6 +2646,9 @@ void print_update_check_text(const update_check_o &o_check) {
     std::cout << "  result: " << update_check_sentence(o_check) << '\n';
     if (!o_check.warning.empty()) {
         std::cout << "  warning: " << o_check.warning << '\n';
+    }
+    if (o_check.b_served_from_cache) {
+        std::cout << "  cached: the answer came from the local cache\n";
     }
     if (!o_check.release_notes.empty()) {
         std::cout << "  release-notes:\n";
@@ -3620,7 +3777,8 @@ int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_no
                           << "\",\"zsync_mtime\":\"" << json_escape(o_check.zsync_mtime)
                           << "\",\"zsync_identity\":\"" << json_escape(o_check.identity)
                           << "\",\"download_url\":\"" << json_escape(o_check.download_url)
-                          << "\",\"warning\":\"" << json_escape(o_check.warning)
+                          << "\",\"cached\":" << (o_check.b_served_from_cache ? "true" : "false")
+                          << ",\"warning\":\"" << json_escape(o_check.warning)
                           << "\",\"problem\":\"" << json_escape(o_check.problem) << "\"}";
             }
             std::cout << "]}\n";

@@ -282,9 +282,10 @@ cat > "$DIRECTORY_FAKE_CURL/curl" <<'FAKECURL'
 #!/bin/sh
 url=
 header=
+ALL_HEADERS=
 while [ $# -gt 0 ]; do
     case "$1" in
-        -H) header=$2; [ -n "${FAKE_CURL_LOG:-}" ] && printf '%s\n' "$header" >> "$FAKE_CURL_LOG"; shift ;;
+        -H) header=$2; ALL_HEADERS="$ALL_HEADERS $header"; [ -n "${FAKE_CURL_LOG:-}" ] && printf '%s\n' "$header" >> "$FAKE_CURL_LOG"; shift ;;
         -D|-r|-o|--max-time) shift ;;
         http://*|https://*) url=$1 ;;
     esac
@@ -317,6 +318,14 @@ case "$url" in
     "https://api.github.com/repos/NotesOwner/NotesRepo/releases/latest")
         emit_json "HTTP/1.1 200 OK" '' \
             '{"tag_name":"v5.0.0","prerelease":false,"draft":false,"body":"Note line 1\nNote line 2\nNote line 3\nNote line 4\nNote line 5\nNote line 6\nNote line 7\nNote line 8\nNote line 9\nNote line 10\nNote line 11\nNote line 12\nNote line 13\nNote line 14\nNote line 15\nNote line 16\nNote line 17\nNote line 18\nNote line 19\nNote line 20\nNote line 21\nNote line 22\nNote line 23\nNote line 24\nNote line 25","assets":[{"name":"Probe-5.0.0-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/Probe-5.0.0-x86_64.AppImage.zsync"},{"name":"Probe-5.0.0-x86_64.AppImage","size":123456,"browser_download_url":"https://example.invalid/Probe-5.0.0-x86_64.AppImage"}]}' ;;
+    "https://api.github.com/repos/CacheOwner/CacheRepo/releases/latest")
+        case "$ALL_HEADERS" in
+            *"If-None-Match:"*)
+                emit_json "HTTP/1.1 304 Not Modified" 'ETag: W/"cache-1"' '' ;;
+            *)
+                emit_json "HTTP/1.1 200 OK" 'ETag: W/"cache-1"' \
+                    '{"tag_name":"v7.0.0","prerelease":false,"draft":false,"assets":[{"name":"Probe-7.0.0-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/Probe-7.0.0-x86_64.AppImage.zsync"},{"name":"Probe-7.0.0-x86_64.AppImage","size":123456,"browser_download_url":"https://example.invalid/Probe-7.0.0-x86_64.AppImage"}]}' ;;
+        esac ;;
     *) printf 'fake curl: unexpected URL %s\n' "$url" >&2; exit 22 ;;
 esac
 FAKECURL
@@ -491,6 +500,59 @@ grep -q '"latest_release_notes"' "$DIRECTORY_TEMP/notes.json" \
     || fail_test "the JSON carried no latest_release_notes: $(cat "$DIRECTORY_TEMP/notes.json")"
 grep -qF 'Note line 21' "$DIRECTORY_TEMP/notes.json" \
     || fail_test "the JSON did not carry the whole release body"
+
+echo "=== GitHub answers are cached, and a stale cache revalidates with the ETag ==="
+DIRECTORY_CACHE="$DIRECTORY_TEMP/cache"
+mkdir -p "$DIRECTORY_CACHE"
+cat > "$DIRECTORY_TEMP/upd_info_cache" <<'VALUE'
+gh-releases-zsync|CacheOwner|CacheRepo|latest|Probe*x86_64*.AppImage.zsync
+VALUE
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_cache" "$DIRECTORY_TEMP/Cache.AppImage"
+CACHE_LOG="$DIRECTORY_TEMP/fake-curl-cache.log"
+cache_check() { # <extra env assignments> -> stdout, one check per call
+    env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+        FAKE_CURL_LOG="$CACHE_LOG" XDG_CACHE_HOME="$DIRECTORY_CACHE" "$@" \
+        "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Cache.AppImage"
+}
+
+# The first check asks, and its answer with an ETag is cached.
+: > "$CACHE_LOG"
+cache_check > "$DIRECTORY_TEMP/cache1.txt" 2>&1
+grep -q 'an update is available: 7.0.0' "$DIRECTORY_TEMP/cache1.txt" \
+    || fail_test "the first check failed: $(cat "$DIRECTORY_TEMP/cache1.txt")"
+if grep -q 'cached:' "$DIRECTORY_TEMP/cache1.txt"; then
+    fail_test "the first check claimed a cached answer: $(cat "$DIRECTORY_TEMP/cache1.txt")"
+fi
+find "$DIRECTORY_CACHE" -name '*.cache' | grep -q . \
+    || fail_test "no cache file was written under XDG_CACHE_HOME"
+
+# Inside the window the cached answer answers without a request at all.
+: > "$CACHE_LOG"
+cache_check > "$DIRECTORY_TEMP/cache2.txt" 2>&1
+grep -q 'an update is available: 7.0.0' "$DIRECTORY_TEMP/cache2.txt" \
+    || fail_test "the cached check failed: $(cat "$DIRECTORY_TEMP/cache2.txt")"
+grep -q 'cached: the answer came from the local cache' "$DIRECTORY_TEMP/cache2.txt" \
+    || fail_test "the cached check did not say so: $(cat "$DIRECTORY_TEMP/cache2.txt")"
+if [ -s "$CACHE_LOG" ]; then
+    fail_test "the fresh cache re-hit the API: $(cat "$CACHE_LOG")"
+fi
+
+# A window of zero revalidates with the ETag, and the 304 serves the cache.
+: > "$CACHE_LOG"
+cache_check GITHUB_CACHE_SECONDS=0 > "$DIRECTORY_TEMP/cache3.txt" 2>&1
+grep -q 'an update is available: 7.0.0' "$DIRECTORY_TEMP/cache3.txt" \
+    || fail_test "the revalidated check failed: $(cat "$DIRECTORY_TEMP/cache3.txt")"
+grep -q 'If-None-Match' "$CACHE_LOG" \
+    || fail_test "the stale cache did not revalidate with the ETag: $(cat "$CACHE_LOG")"
+grep -q 'cached: the answer came from the local cache' "$DIRECTORY_TEMP/cache3.txt" \
+    || fail_test "the 304 answer was not reported as cached: $(cat "$DIRECTORY_TEMP/cache3.txt")"
+
+env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+    FAKE_CURL_LOG="$CACHE_LOG" XDG_CACHE_HOME="$DIRECTORY_CACHE" \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check --json \
+    "$DIRECTORY_TEMP/Cache.AppImage" > "$DIRECTORY_TEMP/cache.json" 2>&1
+grep -q '"cached":true' "$DIRECTORY_TEMP/cache.json" \
+    || fail_test "the JSON did not carry the cached flag: $(cat "$DIRECTORY_TEMP/cache.json")"
 
 echo "=== the launcher gets an Update item, because the file carries update information ==="
 DIRECTORY_XDG="$DIRECTORY_TEMP/xdg"
