@@ -514,6 +514,11 @@ grep -q 'Updated to' "$DIRECTORY_TEMP/update-run.txt" \
     || fail_test "the window did not report the update: $(sed -n '/=== Status ===/,/=== Discovered ===/p' "$DIRECTORY_TEMP/update-run.txt" | head -6)"
 grep -q 'Probe-2.0.0-x86_64.AppImage' "$DIRECTORY_TEMP/update-run.txt" \
     || fail_test "the window did not switch to the file it downloaded"
+grep -Fq '"update_available": false' "$DIRECTORY_TEMP/update-run.txt" \
+    || fail_test "the Actions tab did not format the JSON output for reading: $(sed -n '/=== Actions ===/,$p' "$DIRECTORY_TEMP/update-run.txt" | head -8)"
+if grep -Fq '{"checks":[{' "$DIRECTORY_TEMP/update-run.txt"; then
+    fail_test "the Actions tab still logs the JSON output on one line"
+fi
 grep -Fxq '=== disabled ===' "$DIRECTORY_TEMP/update-run.txt" \
     || fail_test "the Update button stayed disabled after an update"
 

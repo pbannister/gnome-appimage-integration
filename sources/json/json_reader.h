@@ -59,6 +59,10 @@ public:
     // activator has always written.
     std::string value_to_text() const;
 
+    // Serialise with two-space indentation, preserving member order, for showing
+    // a document to a person without reshuffling its fields.
+    std::string value_to_readable_text() const;
+
 private:
     kind_e e_kind_ = kind_e::null_value;
     bool b_boolean_ = false;

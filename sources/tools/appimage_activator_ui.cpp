@@ -1758,6 +1758,31 @@ private:
         activator_set_tab(tab_e::discovered, activator_compose_discovered());
     }
 
+    // A JSON document in an action's output is shown formatted for reading (two
+    // spaces per level, fields kept in the tool's order); other text is unchanged.
+    static std::string activator_format_json_output(const std::string &s_output) {
+        const std::string s_trimmed = trim_spaces(s_output);
+        if (s_trimmed.empty()) {
+            return s_output;
+        }
+        const std::string s_marker = "\n\n--- error output ---\n";
+        const std::size_t i_marker = s_trimmed.find(s_marker);
+        const std::string s_body =
+            std::string::npos == i_marker ? s_trimmed : s_trimmed.substr(0, i_marker);
+        const std::string s_rest =
+            std::string::npos == i_marker ? std::string() : s_trimmed.substr(i_marker);
+        std::string s_error;
+        const value_c o_parsed = value_c::value_parse(s_body, s_error);
+        if (s_error.empty() && (o_parsed.value_is_object() || o_parsed.value_is_array())) {
+            std::string s_pretty = o_parsed.value_to_readable_text();
+            while (!s_pretty.empty() && '\n' == s_pretty.back()) {
+                s_pretty.pop_back();
+            }
+            return s_pretty + s_rest;
+        }
+        return s_output;
+    }
+
     // Every entry in the Actions tab is a command that changed the system.
     void activator_log_action(const std::string &s_command, const std::string &s_output) {
         if (b_actions_empty_) {
@@ -1766,7 +1791,7 @@ private:
         }
         std::ostringstream o_entry;
         o_entry << activator_timestamp_now() << "  " << s_command << '\n';
-        const std::string s_trimmed = trim_spaces(s_output);
+        const std::string s_trimmed = trim_spaces(activator_format_json_output(s_output));
         if (!s_trimmed.empty()) {
             std::istringstream o_lines(s_trimmed);
             std::string s_line;

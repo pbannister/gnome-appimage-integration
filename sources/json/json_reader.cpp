@@ -317,7 +317,8 @@ void write_indent(std::ostringstream &o_out, int i_depth) {
     }
 }
 
-void write_value(std::ostringstream &o_out, const value_c &o_value, int i_depth) {
+void write_value(std::ostringstream &o_out, const value_c &o_value, int i_depth,
+                 bool b_sort_members) {
     switch (o_value.value_kind()) {
         case value_c::kind_e::null_value:
             o_out << "null";
@@ -364,7 +365,7 @@ void write_value(std::ostringstream &o_out, const value_c &o_value, int i_depth)
             o_out << "[\n";
             for (std::size_t i_index = 0; i_index < o_items.size(); i_index++) {
                 write_indent(o_out, i_depth + 1);
-                write_value(o_out, o_items[i_index], i_depth + 1);
+                write_value(o_out, o_items[i_index], i_depth + 1, b_sort_members);
                 if (i_index + 1 < o_items.size()) {
                     o_out << ',';
                 }
@@ -375,27 +376,29 @@ void write_value(std::ostringstream &o_out, const value_c &o_value, int i_depth)
             return;
         }
         case value_c::kind_e::object: {
-            // Members are sorted on the way out, so the file is stable however it
-            // was built up.
-            std::vector<std::pair<std::string, const value_c *>> o_sorted;
+            std::vector<std::pair<std::string, const value_c *>> o_members;
             for (const std::pair<std::string, value_c> &o_member : o_value.value_members()) {
-                o_sorted.emplace_back(o_member.first, &o_member.second);
+                o_members.emplace_back(o_member.first, &o_member.second);
             }
-            std::sort(o_sorted.begin(), o_sorted.end(),
-                      [](const std::pair<std::string, const value_c *> &o_left,
-                         const std::pair<std::string, const value_c *> &o_right) {
-                          return o_left.first < o_right.first;
-                      });
-            if (o_sorted.empty()) {
+            if (b_sort_members) {
+                // Members are sorted on the way out, so the file is stable however it
+                // was built up.
+                std::sort(o_members.begin(), o_members.end(),
+                          [](const std::pair<std::string, const value_c *> &o_left,
+                             const std::pair<std::string, const value_c *> &o_right) {
+                              return o_left.first < o_right.first;
+                          });
+            }
+            if (o_members.empty()) {
                 o_out << "{}";
                 return;
             }
             o_out << "{\n";
-            for (std::size_t i_index = 0; i_index < o_sorted.size(); i_index++) {
+            for (std::size_t i_index = 0; i_index < o_members.size(); i_index++) {
                 write_indent(o_out, i_depth + 1);
-                o_out << '"' << o_sorted[i_index].first << "\": ";
-                write_value(o_out, *o_sorted[i_index].second, i_depth + 1);
-                if (i_index + 1 < o_sorted.size()) {
+                o_out << '"' << o_members[i_index].first << "\": ";
+                write_value(o_out, *o_members[i_index].second, i_depth + 1, b_sort_members);
+                if (i_index + 1 < o_members.size()) {
                     o_out << ',';
                 }
                 o_out << '\n';
@@ -572,7 +575,14 @@ std::vector<value_c> value_c::value_array_or_empty(const std::string &s_key) con
 
 std::string value_c::value_to_text() const {
     std::ostringstream o_out;
-    write_value(o_out, *this, 0);
+    write_value(o_out, *this, 0, true);
+    o_out << '\n';
+    return o_out.str();
+}
+
+std::string value_c::value_to_readable_text() const {
+    std::ostringstream o_out;
+    write_value(o_out, *this, 0, false);
     o_out << '\n';
     return o_out.str();
 }
