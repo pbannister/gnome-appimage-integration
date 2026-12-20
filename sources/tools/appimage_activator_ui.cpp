@@ -2316,6 +2316,7 @@ private:
         std::string s_relation;
         std::string s_installed_version;
         std::string s_notes;
+        std::string s_warning;
         std::string s_note;
         bool b_needs_force = false;
         bool b_failed = false;
@@ -2346,6 +2347,7 @@ private:
         o_offer.s_relation = o_check.value_string_or("relation");
         o_offer.s_installed_version = o_check.value_string_or("installed_version");
         o_offer.s_notes = o_check.value_string_or("latest_release_notes");
+        o_offer.s_warning = o_check.value_string_or("warning");
         const std::string s_url = o_check.value_string_or("download_url");
         if (o_check.value_boolean_or("update_available", false)) {
             o_offer.s_url = s_url;
@@ -2535,6 +2537,12 @@ private:
         s_status_note_ = "Downloading " + s_update_latest_version_
                          + (o_offer.b_needs_force ? s_force_reason : "")
                          + ".\nThe window stays open; the download can take a while.";
+        s_update_detail_ = o_offer.s_warning.empty()
+                               ? std::string()
+                               : "Warning: " + o_offer.s_warning;
+        if (!o_offer.s_warning.empty()) {
+            activator_log_action("update check warning", o_offer.s_warning);
+        }
         activator_update_progress();
         activator_refresh_status();
         activator_show_tab(tab_e::status);
@@ -2660,6 +2668,12 @@ private:
                                + "\n  latest:    "
                                + (o_offer.s_latest_version.empty() ? std::string("(unknown)")
                                                                    : o_offer.s_latest_version);
+        }
+        if (!o_offer.s_warning.empty()) {
+            if (!s_update_detail_.empty()) {
+                s_update_detail_ += "\n\n";
+            }
+            s_update_detail_ += "Warning: " + o_offer.s_warning;
         }
         if (!o_offer.s_notes.empty()) {
             if (!s_update_detail_.empty()) {

@@ -235,11 +235,11 @@ if [ "$1" = "update" ] && [ "$2" = "--check" ]; then
     if [ -n "${STUB_CHECK_DELAY:-}" ]; then
         sleep "$STUB_CHECK_DELAY"
     fi
-    printf '{"checks":[{"appimage":"%s","relation":"%s","update_available":%s,"download_url":"%s","latest_version":"%s","installed_version":"%s","latest_release_notes":"%s","appimage_asset":"%s","problem":"%s"}]}\n' \
+    printf '{"checks":[{"appimage":"%s","relation":"%s","update_available":%s,"download_url":"%s","latest_version":"%s","installed_version":"%s","latest_release_notes":"%s","warning":"%s","appimage_asset":"%s","problem":"%s"}]}\n' \
         "$STUB_TARGET" "${STUB_UPDATE_RELATION:-newer}" "${STUB_UPDATE_AVAILABLE:-true}" \
         "${STUB_UPDATE_URL:-https://example.invalid/Probe-2.0.0.AppImage}" \
         "${STUB_UPDATE_LATEST:-2.0.0}" "${STUB_UPDATE_INSTALLED_VERSION:-1.0.0}" \
-        "${STUB_UPDATE_NOTES:-}" "${STUB_UPDATE_ASSET:-Probe-2.0.0.AppImage}" \
+        "${STUB_UPDATE_NOTES:-}" "${STUB_UPDATE_WARNING:-}" "${STUB_UPDATE_ASSET:-Probe-2.0.0.AppImage}" \
         "${STUB_UPDATE_PROBLEM:-}"
     exit 0
 fi
@@ -329,6 +329,7 @@ run_driven() {
         STUB_UPDATE_PROBLEM="${STUB_UPDATE_PROBLEM:-}" \
         STUB_UPDATE_INSTALLED_VERSION="${STUB_UPDATE_INSTALLED_VERSION:-}" \
         STUB_UPDATE_NOTES="${STUB_UPDATE_NOTES:-}" \
+        STUB_UPDATE_WARNING="${STUB_UPDATE_WARNING:-}" \
         STUB_SANDBOX_MODE="${STUB_SANDBOX_MODE:-}" \
         STUB_EXTRACT_AND_RUN="${STUB_EXTRACT_AND_RUN:-}" \
         STUB_INSPECT_DELAY="${STUB_INSPECT_DELAY:-}" \
@@ -767,6 +768,21 @@ sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/update-both
 if grep -q 'nothing to update' "$DIRECTORY_TEMP/update-both.txt"; then
     fail_test "the up-to-date check leaked its raw relation"
 fi
+
+STUB_UPDATE_USABLE=true STUB_UPDATE_RELATION=older STUB_UPDATE_AVAILABLE=false \
+    STUB_UPDATE_LATEST=1.0.0 STUB_UPDATE_INSTALLED_VERSION=2.0.0 \
+    STUB_UPDATE_WARNING='the transport is plain HTTP, so the check and the download are not encrypted' \
+    run_driven --activate update > "$DIRECTORY_TEMP/update-warning.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/update-warning.txt" \
+    | grep -q '^Warning: the transport is plain HTTP, so the check and the download are not encrypted$' \
+    || fail_test "the update-check warning was not shown in Status: $(sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/update-warning.txt")"
+STUB_UPDATE_USABLE=true STUB_UPDATE_RELATION=newer STUB_UPDATE_AVAILABLE=true \
+    STUB_UPDATE_DELAY=1 \
+    STUB_UPDATE_WARNING='the transport is plain HTTP, so the check and the download are not encrypted' \
+    run_driven --cancel-download --activate update > "$DIRECTORY_TEMP/update-warning-dl.txt" 2>&1
+grep -q 'the transport is plain HTTP, so the check and the download are not encrypted' \
+    "$DIRECTORY_TEMP/update-warning-dl.txt" \
+    || fail_test "the update-check warning was not recorded while downloading"
 
 echo "=== keyboard focus follows the suggested action ==="
 run_driven --activate report > "$DIRECTORY_TEMP/focus-start.txt" 2>&1
