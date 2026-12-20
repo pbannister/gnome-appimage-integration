@@ -303,6 +303,12 @@ case "$url" in
             '{"message":"API rate limit exceeded for 127.0.0.1."}' ;;
     "https://api.github.com/repos/NotFoundOwner/NotFoundRepo/releases/latest")
         emit_json "HTTP/1.1 404 Not Found" '' '{"message":"Not Found"}' ;;
+    "https://api.github.com/repos/SkipOwner/SkipRepo/releases?per_page=20")
+        emit_json "HTTP/1.1 200 OK" '' \
+            '[{"tag_name":"v3.0.0-beta","prerelease":true,"draft":false,"assets":[{"name":"Other-3.0.0-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/Other-3.0.0-x86_64.AppImage.zsync"},{"name":"Other-3.0.0-x86_64.AppImage","size":100,"browser_download_url":"https://example.invalid/Other-3.0.0-x86_64.AppImage"}]},{"tag_name":"v2.0.0","prerelease":false,"draft":false,"assets":[{"name":"Probe-2.0.0-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/Probe-2.0.0-x86_64.AppImage.zsync"},{"name":"Probe-2.0.0-x86_64.AppImage","size":123456,"browser_download_url":"https://example.invalid/Probe-2.0.0-x86_64.AppImage"}]}]' ;;
+    "https://api.github.com/repos/PreOwner/PreRepo/releases?per_page=20")
+        emit_json "HTTP/1.1 200 OK" '' \
+            '[{"tag_name":"v3.0.0-beta1","prerelease":true,"draft":false,"assets":[{"name":"Other-3.0.0-beta1-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/Other.zsync"},{"name":"Other-3.0.0-beta1-x86_64.AppImage","size":100,"browser_download_url":"https://example.invalid/Other.AppImage"}]},{"tag_name":"v3.0.0-beta2","prerelease":true,"draft":false,"assets":[{"name":"Probe-3.0.0-beta2-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/Probe-3.0.0-beta2-x86_64.AppImage.zsync"},{"name":"Probe-3.0.0-beta2-x86_64.AppImage","size":123456,"browser_download_url":"https://example.invalid/Probe-3.0.0-beta2-x86_64.AppImage"}]}]' ;;
     *) printf 'fake curl: unexpected URL %s\n' "$url" >&2; exit 22 ;;
 esac
 FAKECURL
@@ -420,6 +426,31 @@ if env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
 fi
 grep -q 'GitHub API answered HTTP 404: Not Found' "$DIRECTORY_TEMP/notfound.txt" \
     || fail_test "the GitHub API error was not reported clearly: $(cat "$DIRECTORY_TEMP/notfound.txt")"
+
+echo "=== latest-all falls past a release that lacks the named assets ==="
+cat > "$DIRECTORY_TEMP/upd_info_skip" <<'VALUE'
+gh-releases-zsync|SkipOwner|SkipRepo|latest-all|Probe*x86_64*.AppImage.zsync
+VALUE
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_skip" "$DIRECTORY_TEMP/Skip.AppImage"
+env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Skip.AppImage" \
+    > "$DIRECTORY_TEMP/skip.txt" 2>&1
+grep -q 'an update is available: 2.0.0' "$DIRECTORY_TEMP/skip.txt" \
+    || fail_test "the newest release without the named assets was not skipped: $(cat "$DIRECTORY_TEMP/skip.txt")"
+if grep -q 'has no asset matching' "$DIRECTORY_TEMP/skip.txt"; then
+    fail_test "the check refused on the first release's missing assets: $(cat "$DIRECTORY_TEMP/skip.txt")"
+fi
+
+echo "=== latest-pre falls past a prerelease that lacks the named assets ==="
+cat > "$DIRECTORY_TEMP/upd_info_pre" <<'VALUE'
+gh-releases-zsync|PreOwner|PreRepo|latest-pre|Probe*x86_64*.AppImage.zsync
+VALUE
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_pre" "$DIRECTORY_TEMP/Pre.AppImage"
+env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Pre.AppImage" \
+    > "$DIRECTORY_TEMP/pre.txt" 2>&1
+grep -q 'an update is available: 3.0.0-beta2' "$DIRECTORY_TEMP/pre.txt" \
+    || fail_test "the prerelease without the named assets was not skipped: $(cat "$DIRECTORY_TEMP/pre.txt")"
 
 echo "=== the launcher gets an Update item, because the file carries update information ==="
 DIRECTORY_XDG="$DIRECTORY_TEMP/xdg"

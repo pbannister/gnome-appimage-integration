@@ -1941,18 +1941,6 @@ bool releases_from_response(const std::string &s_body, bool b_is_list,
     return true;
 }
 
-// Take the first release that fits from parsed entries, newest first.
-bool take_fitting_release(const std::vector<update_release_o> &o_releases,
-                          bool b_want_prerelease, update_release_o &o_release) {
-    for (const update_release_o &o_candidate : o_releases) {
-        if (!b_want_prerelease || o_candidate.b_prerelease) {
-            o_release = o_candidate;
-            return true;
-        }
-    }
-    return false;
-}
-
 const update_asset_o *find_asset(const update_release_o &o_release,
                                  const std::string &s_pattern) {
     for (const update_asset_o &o_asset : o_release.o_assets) {
@@ -1961,6 +1949,32 @@ const update_asset_o *find_asset(const update_release_o &o_release,
         }
     }
     return nullptr;
+}
+
+// Take the first release that fits from parsed entries, newest first: it must fit
+// the prerelease condition and carry both assets the update information names.  A
+// release that fits the condition but lacks an asset is skipped, so a repository
+// whose newest build ships none of the named file still updates from the newest
+// build that does.
+bool take_fitting_release(const std::vector<update_release_o> &o_releases,
+                          bool b_want_prerelease,
+                          const gnome_appimage::appimage::update_information_o &o_update,
+                          update_release_o &o_release) {
+    for (const update_release_o &o_candidate : o_releases) {
+        if (b_want_prerelease && !o_candidate.b_prerelease) {
+            continue;
+        }
+        if (nullptr == find_asset(o_candidate, o_update.zsync_pattern)) {
+            continue;
+        }
+        if (!o_update.image_pattern.empty()
+            && nullptr == find_asset(o_candidate, o_update.image_pattern)) {
+            continue;
+        }
+        o_release = o_candidate;
+        return true;
+    }
+    return false;
 }
 
 // The version a release tag names: a leading v or V in front of a digit is how people
@@ -2219,7 +2233,7 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
                     o_result.problem = "the API answered with no releases";
                     return;
                 }
-                if (take_fitting_release(o_releases, b_want_prerelease, o_release)) {
+                if (take_fitting_release(o_releases, b_want_prerelease, o_update, o_release)) {
                     b_found = true;
                     break;
                 }
