@@ -395,8 +395,13 @@ env -u DESKTOPINTEGRATION HOME="$DIRECTORY_XDG/home" \
 if grep -q 'has no update information' "$DIRECTORY_TEMP/audit.txt"; then
     fail_test "audit reported a missing value for an AppImage that carries one"
 fi
-grep -q 'ProbeUpdate.AppImage' "$DIRECTORY_TEMP/audit.txt" && \
-    fail_test "audit complained about a usable update information value"
+if grep -q 'ProbeUpdate.AppImage' "$DIRECTORY_TEMP/audit.txt"; then
+    UNEXPECTED_AUDIT=$(grep 'ProbeUpdate.AppImage' "$DIRECTORY_TEMP/audit.txt" \
+        | grep -v 'AppDir conformance:' || true)
+    if [ -n "$UNEXPECTED_AUDIT" ]; then
+        fail_test "audit complained about a usable update information value"
+    fi
+fi
 
 echo "=== the manifest, list, and audit carry the installed version and provenance ==="
 FILE_MANIFEST=$(find "$DIRECTORY_XDG/home/.local/share/gnome-appimage-integration" \

@@ -1,0 +1,173 @@
+#!/bin/sh
+#
+# Tool-gated test: AppDir conformance findings in inspect, plan, and audit.
+# Missing or malformed top-level AppDir items are reported as warnings without
+# refusing a readable AppImage.
+# Prerequisites: mksquashfs, od, and a 64-bit little-endian host ELF.
+# The type 1 case also needs genisoimage or mkisofs and is skipped without it.
+set -eu
+
+. "$(dirname -- "$0")/lib/test_helpers.sh"
+
+if ! command -v mksquashfs >/dev/null 2>&1 || ! command -v od >/dev/null 2>&1; then
+    echo "SKIP: mksquashfs or od is not available (tool-gated)"
+    exit 0
+fi
+
+FILE_ELF=
+for candidate_elf in /bin/true /bin/false /usr/bin/env; do
+    if [ -f "$candidate_elf" ]; then
+        FILE_ELF=$candidate_elf
+        break
+    fi
+done
+if [ -z "$FILE_ELF" ] || [ "$(od -An -tu1 -j 4 -N 1 "$FILE_ELF" | tr -d ' \n')" != "2" ]; then
+    echo "SKIP: no 64-bit host ELF executable found"
+    exit 0
+fi
+
+build_program
+
+DIRECTORY_TEMP=$(test_output_directory)
+trap 'code_scratch=$?; [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECTORY_TEMP"' EXIT
+
+# A conforming payload: all required top-level items are present and usable.
+DIRECTORY_CLEAN="$DIRECTORY_TEMP/clean"
+mkdir -p "$DIRECTORY_CLEAN"
+printf '#!/bin/sh\n' > "$DIRECTORY_CLEAN/AppRun"
+chmod 0755 "$DIRECTORY_CLEAN/AppRun"
+printf 'diricon' > "$DIRECTORY_CLEAN/.DirIcon"
+printf '[Desktop Entry]\nType=Application\nName=Clean App\nExec=AppRun %%U\nIcon=clean\nStartupWMClass=Clean\n' \
+    > "$DIRECTORY_CLEAN/clean.desktop"
+build_synthetic_appimage "$FILE_ELF" "$DIRECTORY_CLEAN" "$DIRECTORY_TEMP/Clean.AppImage" gzip
+
+echo "=== a conforming AppImage has no conformance findings ==="
+INSPECT_CLEAN=$("$DIRECTORY_BUILD/appimage-inspect" "$DIRECTORY_TEMP/Clean.AppImage" 2>&1)
+if printf '%s\n' "$INSPECT_CLEAN" | grep -q '^conformance:'; then
+    fail_test "inspect reported conformance findings for a clean payload"
+fi
+"$DIRECTORY_BUILD/appimage-inspect" --json "$DIRECTORY_TEMP/Clean.AppImage" \
+    | grep -q '"conformance":\[\]' \
+    || fail_test "inspect --json did not emit an empty conformance list"
+PLAN_CLEAN=$("$DIRECTORY_BUILD/appimage-integrate" plan "$DIRECTORY_TEMP/Clean.AppImage" 2>&1)
+if printf '%s\n' "$PLAN_CLEAN" | grep -q 'AppDir conformance:'; then
+    fail_test "plan warned about conformance for a clean payload"
+fi
+
+# Missing AppRun, a malformed .DirIcon, and a desktop entry missing Name.
+DIRECTORY_BROKEN="$DIRECTORY_TEMP/broken"
+mkdir -p "$DIRECTORY_BROKEN/.DirIcon"
+printf '[Desktop Entry]\nType=Application\nExec=AppRun %%U\n' \
+    > "$DIRECTORY_BROKEN/broken.desktop"
+build_synthetic_appimage "$FILE_ELF" "$DIRECTORY_BROKEN" "$DIRECTORY_TEMP/Broken.AppImage" gzip
+
+echo "=== inspect lists missing and malformed top-level items ==="
+INSPECT_BROKEN=$("$DIRECTORY_BUILD/appimage-inspect" "$DIRECTORY_TEMP/Broken.AppImage" 2>&1) \
+    || fail_test "inspect refused a readable AppImage with conformance findings"
+printf '%s\n' "$INSPECT_BROKEN" | grep -q '^conformance: /AppRun is missing$' \
+    || fail_test "inspect did not report the missing AppRun"
+printf '%s\n' "$INSPECT_BROKEN" | grep -q '^conformance: /.DirIcon is not a regular file (found directory)$' \
+    || fail_test "inspect did not report the malformed .DirIcon"
+printf '%s\n' "$INSPECT_BROKEN" \
+    | grep -q '^conformance: /broken.desktop has a malformed desktop entry at line 1: missing required key: Name$' \
+    || fail_test "inspect did not report the malformed desktop entry"
+INSPECT_BROKEN_JSON=$("$DIRECTORY_BUILD/appimage-inspect" --json \
+    "$DIRECTORY_TEMP/Broken.AppImage" 2>&1)
+printf '%s\n' "$INSPECT_BROKEN_JSON" | grep -q '"item":"/AppRun","problem":"is missing"' \
+    || fail_test "inspect --json did not carry the conformance finding"
+
+echo "=== plan warns about the findings and still succeeds ==="
+PLAN_BROKEN=$("$DIRECTORY_BUILD/appimage-integrate" plan "$DIRECTORY_TEMP/Broken.AppImage" 2>&1) \
+    || fail_test "plan refused a readable AppImage because of conformance findings"
+printf '%s\n' "$PLAN_BROKEN" | grep -q '^warning: AppDir conformance: /AppRun is missing$' \
+    || fail_test "plan did not warn about the missing AppRun"
+printf '%s\n' "$PLAN_BROKEN" | grep -q '^warning: AppDir conformance: /.DirIcon is not a regular file' \
+    || fail_test "plan did not warn about the malformed .DirIcon"
+printf '%s\n' "$PLAN_BROKEN" | grep -q '^warning: AppDir conformance: /broken.desktop has a malformed desktop entry' \
+    || fail_test "plan did not warn about the malformed desktop entry"
+
+echo "=== audit reports the findings for an installed AppImage ==="
+DIRECTORY_XDG="$DIRECTORY_TEMP/xdg"
+mkdir -p "$DIRECTORY_XDG/home" "$DIRECTORY_XDG/share" "$DIRECTORY_XDG/etc"
+run_in_sandbox() {
+    env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+        HOME="$DIRECTORY_XDG/home" \
+        XDG_DATA_HOME="$DIRECTORY_XDG/home/.local/share" \
+        XDG_DATA_DIRS="$DIRECTORY_XDG/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_XDG/home/.config" \
+        XDG_CONFIG_DIRS="$DIRECTORY_XDG/etc" \
+        "$@"
+}
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --yes --no-move \
+    "$DIRECTORY_TEMP/Broken.AppImage" > "$DIRECTORY_TEMP/install-broken.txt" 2>&1 \
+    || fail_test "install refused a readable AppImage because of conformance findings"
+AUDIT_BROKEN=$(run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" audit 2>&1 || true)
+printf '%s\n' "$AUDIT_BROKEN" \
+    | grep -q '^warning: Broken.AppImage: AppDir conformance: /AppRun is missing$' \
+    || fail_test "audit did not report the missing AppRun"
+printf '%s\n' "$AUDIT_BROKEN" \
+    | grep -q '^warning: Broken.AppImage: AppDir conformance: /.DirIcon is not a regular file' \
+    || fail_test "audit did not report the malformed .DirIcon"
+printf '%s\n' "$AUDIT_BROKEN" \
+    | grep -q '^warning: Broken.AppImage: AppDir conformance: /broken.desktop has a malformed desktop entry' \
+    || fail_test "audit did not report the malformed desktop entry"
+
+echo "=== a non-executable AppRun is reported ==="
+DIRECTORY_NOEXEC="$DIRECTORY_TEMP/noexec"
+mkdir -p "$DIRECTORY_NOEXEC"
+printf '#!/bin/sh\n' > "$DIRECTORY_NOEXEC/AppRun"
+chmod 0644 "$DIRECTORY_NOEXEC/AppRun"
+printf 'diricon' > "$DIRECTORY_NOEXEC/.DirIcon"
+printf '[Desktop Entry]\nType=Application\nName=NoExec App\nExec=AppRun %%U\nIcon=noexec\nStartupWMClass=NoExec\n' \
+    > "$DIRECTORY_NOEXEC/noexec.desktop"
+build_synthetic_appimage "$FILE_ELF" "$DIRECTORY_NOEXEC" "$DIRECTORY_TEMP/NoExec.AppImage" gzip
+INSPECT_NOEXEC=$("$DIRECTORY_BUILD/appimage-inspect" "$DIRECTORY_TEMP/NoExec.AppImage" 2>&1)
+printf '%s\n' "$INSPECT_NOEXEC" | grep -q '^conformance: /AppRun is not executable$' \
+    || fail_test "inspect did not report the non-executable AppRun"
+PLAN_NOEXEC=$("$DIRECTORY_BUILD/appimage-integrate" plan "$DIRECTORY_TEMP/NoExec.AppImage" 2>&1) \
+    || fail_test "plan refused the AppImage with a non-executable AppRun"
+printf '%s\n' "$PLAN_NOEXEC" | grep -q '^warning: AppDir conformance: /AppRun is not executable$' \
+    || fail_test "plan did not warn about the non-executable AppRun"
+
+echo "=== several root desktop entries are reported as ambiguous ==="
+DIRECTORY_MULTI="$DIRECTORY_TEMP/multi"
+mkdir -p "$DIRECTORY_MULTI"
+printf '#!/bin/sh\n' > "$DIRECTORY_MULTI/AppRun"
+chmod 0755 "$DIRECTORY_MULTI/AppRun"
+printf 'diricon' > "$DIRECTORY_MULTI/.DirIcon"
+printf '[Desktop Entry]\nType=Application\nName=One\nExec=AppRun %%U\nIcon=one\n' \
+    > "$DIRECTORY_MULTI/one.desktop"
+printf '[Desktop Entry]\nType=Application\nName=Two\nExec=AppRun %%U\nIcon=two\n' \
+    > "$DIRECTORY_MULTI/two.desktop"
+build_synthetic_appimage "$FILE_ELF" "$DIRECTORY_MULTI" "$DIRECTORY_TEMP/Multi.AppImage" gzip
+INSPECT_MULTI=$("$DIRECTORY_BUILD/appimage-inspect" "$DIRECTORY_TEMP/Multi.AppImage" 2>&1)
+printf '%s\n' "$INSPECT_MULTI" \
+    | grep -q '^conformance: root desktop entry is ambiguous: several entries exist: one.desktop, two.desktop$' \
+    || fail_test "inspect did not report the ambiguous root desktop entries"
+PLAN_MULTI=$("$DIRECTORY_BUILD/appimage-integrate" plan "$DIRECTORY_TEMP/Multi.AppImage" 2>&1) \
+    || fail_test "plan refused the AppImage with several root desktop entries"
+printf '%s\n' "$PLAN_MULTI" | grep -q '^warning: AppDir conformance: root desktop entry is ambiguous' \
+    || fail_test "plan did not warn about the ambiguous root desktop entries"
+
+if ! command -v genisoimage >/dev/null 2>&1 && ! command -v mkisofs >/dev/null 2>&1; then
+    echo "SKIP: missing tool: genisoimage/mkisofs (type 1 conformance case)"
+else
+    echo "=== a type 1 payload reports its non-executable AppRun from Rock Ridge mode ==="
+    DIRECTORY_TYPEONE="$DIRECTORY_TEMP/typeone"
+    mkdir -p "$DIRECTORY_TYPEONE"
+    printf '#!/bin/sh\n' > "$DIRECTORY_TYPEONE/AppRun"
+    chmod 0644 "$DIRECTORY_TYPEONE/AppRun"
+    printf 'diricon' > "$DIRECTORY_TYPEONE/.DirIcon"
+    printf '[Desktop Entry]\nType=Application\nName=Type One\nExec=AppRun %%U\nIcon=typeone\nStartupWMClass=TypeOne\n' \
+        > "$DIRECTORY_TYPEONE/typeone.desktop"
+    build_type1_appimage "$FILE_ELF" "$DIRECTORY_TYPEONE" "$DIRECTORY_TEMP/TypeOne.AppImage"
+    INSPECT_TYPEONE=$("$DIRECTORY_BUILD/appimage-inspect" "$DIRECTORY_TEMP/TypeOne.AppImage" 2>&1)
+    printf '%s\n' "$INSPECT_TYPEONE" | grep -q '^conformance: /AppRun is not executable$' \
+        || fail_test "inspect did not report the type 1 non-executable AppRun"
+    PLAN_TYPEONE=$("$DIRECTORY_BUILD/appimage-integrate" plan "$DIRECTORY_TEMP/TypeOne.AppImage" 2>&1) \
+        || fail_test "plan refused the type 1 AppImage with a non-executable AppRun"
+    printf '%s\n' "$PLAN_TYPEONE" | grep -q '^warning: AppDir conformance: /AppRun is not executable$' \
+        || fail_test "plan did not warn about the type 1 non-executable AppRun"
+fi
+
+pass_test "appdir conformance findings"

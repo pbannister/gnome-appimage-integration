@@ -18,6 +18,8 @@ struct iso_dir_record_o {
     std::uint32_t data_length = 0;
     std::string name;
     std::string symlink_target;
+    std::uint32_t mode = 0;
+    bool has_mode = false;
     bool is_directory = false;
     bool is_symlink = false;
 };
@@ -56,11 +58,12 @@ bool read_at(FILE *p_file, std::uint64_t u_offset, void *p_buffer, std::size_t i
     return true;
 }
 
-// Parse the Rock Ridge System Use area, extracting the POSIX name (NM) and the
-// symlink target (SL).  A CE continuation is read from the image by the caller;
-// here it is reported so the name can be marked incomplete rather than wrong.
+// Parse the Rock Ridge System Use area, extracting the POSIX name (NM), the
+// symlink target (SL), and the POSIX mode (PX).  A CE continuation is read from
+// the image by the caller; here it is reported so the name can be marked
+// incomplete rather than wrong.
 void parse_system_use(const std::uint8_t *p_data, std::size_t i_size, std::string &o_name,
-                      std::string &o_symlink) {
+                      std::string &o_symlink, std::uint32_t &o_mode, bool &o_has_mode) {
     std::size_t i_index = 0;
     while (i_index + 4 <= i_size) {
         const char c_signature_0 = static_cast<char>(p_data[i_index]);
@@ -75,6 +78,11 @@ void parse_system_use(const std::uint8_t *p_data, std::size_t i_size, std::strin
         if ('N' == c_signature_0 && 'M' == c_signature_1) {
             if (0 < i_entry_data) {
                 o_name.append(reinterpret_cast<const char *>(p_entry_data + 1), i_entry_data - 1);
+            }
+        } else if ('P' == c_signature_0 && 'X' == c_signature_1) {
+            if (8 <= i_entry_data) {
+                o_mode = read_u32_le(p_entry_data);
+                o_has_mode = true;
             }
         } else if ('S' == c_signature_0 && 'L' == c_signature_1) {
             // Component records: one flag byte, one length byte, then the bytes.
@@ -130,11 +138,16 @@ bool parse_directory_record(const std::uint8_t *p_data, std::size_t i_remaining,
     const std::size_t i_system_use = 33 + u_name_length + (u_name_length % 2 == 0 ? 1 : 0);
     std::string s_rock_name;
     std::string s_symlink;
+    std::uint32_t u_mode = 0;
+    bool b_has_mode = false;
     if (i_system_use < u_length) {
-        parse_system_use(p_data + i_system_use, u_length - i_system_use, s_rock_name, s_symlink);
+        parse_system_use(p_data + i_system_use, u_length - i_system_use, s_rock_name, s_symlink,
+                         u_mode, b_has_mode);
     }
     o_record.name = s_rock_name.empty() ? s_iso_name : s_rock_name;
     o_record.symlink_target = s_symlink;
+    o_record.mode = u_mode;
+    o_record.has_mode = b_has_mode;
     o_record.is_symlink = !s_symlink.empty();
     return true;
 }
@@ -564,7 +577,9 @@ bool iso9660_reader_c::payload_reader_stat(const std::string &s_path, squashfs_s
     if (!resolve_path(*p_state_, s_path, o_record, s_error)) {
         return false;
     }
+    o_stat = squashfs_stat_o{};
     o_stat.type = node_type_of(o_record);
+    o_stat.mode = o_record.has_mode ? static_cast<std::uint16_t>(o_record.mode & 0xffffU) : 0;
     return file_size_resolve(*p_state_, o_record, o_stat.size, s_error);
 }
 

@@ -1,5 +1,7 @@
 #include "integration/appimage_integrator.h"
 
+#include "integration/appdir_conformance.h"
+
 #include "appimage/appimage_update_information.h"
 #include "version/version_compare.h"
 
@@ -1266,6 +1268,21 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
         if (!p_reader) {
             o_plan.error = s_error;
             return false;
+        }
+
+        // AppDir conformance is advisory: a readable AppImage is still planned and
+        // installed when a top-level item is missing or malformed, but the plan says
+        // what an AppDir consumer would find wrong.
+        std::vector<appdir_conformance_finding_o> o_conformance;
+        std::string s_conformance_error;
+        if (!appdir_conformance_check(*p_reader, o_conformance, s_conformance_error)) {
+            o_plan.warnings.push_back("AppDir conformance could not be checked: "
+                                      + s_conformance_error);
+        } else {
+            for (const appdir_conformance_finding_o &o_finding : o_conformance) {
+                o_plan.warnings.push_back(
+                    "AppDir conformance: " + appdir_conformance_finding_sentence(o_finding));
+            }
         }
 
         std::vector<squashfs_entry_o> o_desktop_entries;
@@ -2792,6 +2809,36 @@ std::vector<audit_finding_o> appimage_integrator_c::appimage_integrator_audit() 
                 continue;
             }
             const std::string s_subject = fs::path(o_entry.appimage_path).filename().string();
+            if (has_readable_payload(o_info)) {
+                std::string s_payload_error;
+                auto p_reader = open_payload_reader(o_info, o_entry.appimage_path,
+                                                    s_payload_error);
+                if (!p_reader) {
+                    o_findings.push_back(
+                        {audit_finding_o::severity_e::warning, s_subject,
+                         "cannot open the payload to check AppDir conformance: "
+                             + s_payload_error,
+                         "re-download or repair the AppImage"});
+                } else {
+                    std::vector<appdir_conformance_finding_o> o_conformance;
+                    std::string s_conformance_error;
+                    if (!appdir_conformance_check(*p_reader, o_conformance,
+                                                  s_conformance_error)) {
+                        o_findings.push_back(
+                            {audit_finding_o::severity_e::warning, s_subject,
+                             "cannot check AppDir conformance: " + s_conformance_error,
+                             "re-download or repair the AppImage"});
+                    }
+                    for (const appdir_conformance_finding_o &o_finding : o_conformance) {
+                        o_findings.push_back(
+                            {audit_finding_o::severity_e::warning, s_subject,
+                             "AppDir conformance: "
+                                 + appdir_conformance_finding_sentence(o_finding),
+                             "repair the AppImage payload or use a build that includes its "
+                             "required top-level items"});
+                    }
+                }
+            }
             const update_information_o o_update =
                 understand_update_information(o_info.update_information);
             if (update_transport_e::absent == o_update.transport) {

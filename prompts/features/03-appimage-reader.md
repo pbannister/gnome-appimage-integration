@@ -38,6 +38,7 @@ The format requirements implemented here are recorded in `documents/07-appimage-
 - `APPIMAGE-READER-R026` — The reader must compare the ELF machine, class, and byte order with the host and report whether the image can run here, naming both machines when it cannot.
 - `APPIMAGE-READER-R027` — For a type 1 image, the reader must recognize zisofs-compressed files by their header signature, decompress their zlib-compressed blocks to the declared contents, and report the uncompressed size in entries and stat results.
 - `APPIMAGE-READER-R028` — The reader must refuse a zisofs file whose declared uncompressed size exceeds `MAX_FILE_SIZE` before allocating its output buffer, and must report malformed headers, invalid block pointers, trailing data, or corrupt blocks as errors rather than returning partial data.
+- `APPIMAGE-READER-R029` — For a type 1 image, the reader must parse Rock Ridge `PX` mode entries and expose the permission bits in stat results so callers can check whether `AppRun` is executable.
 
 ## Behavior
 

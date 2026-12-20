@@ -15,7 +15,7 @@ These filenames are canonical.
 Do not rename or duplicate one without an explicit task.
 
 - `06-project-pages.md` — the project-pages summary, customized for this project below `## How this project does it`.
-- `07-appimage-format.md` — the AppImage specification, payload offset algorithm, and SquashFS superblock.
+- `07-appimage-format.md` — the AppImage specification, payload offset algorithm, zisofs extents, AppDir top-level members, and SquashFS superblock.
 - `08-desktop-entry-format.md` — the `*.desktop` format: groups, keys, values, locales, actions, and `Exec`.
 - `09-desktop-file-search-paths.md` — where GNOME looks for `*.desktop` files, and the observed host values.
 - `10-appimage-desktop-integration.md` — best practice for using and integrating an AppImage, and what integration writes.

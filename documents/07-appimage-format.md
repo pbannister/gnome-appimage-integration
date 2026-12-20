@@ -85,6 +85,8 @@ The payload filesystem is an AppDir and carries a fixed set of members.
 - Icons below `usr/share/icons/hicolor` take preference over a root icon file when both match the identifier.
 - `AppRun` may be an ELF binary or an interpreted script.
 - `AppRun` should pass its arguments and environment to the payload application.
+- Missing or malformed top-level members are reported as advisory conformance findings; a readable AppImage is not refused because of them.
+- A type 1 payload carries the POSIX mode in the Rock Ridge `PX` entry, which is how the executable bit of `AppRun` is checked there.
 
 ## Embedded Metadata
 
@@ -256,7 +258,7 @@ The AppImage reader in this project parses the container natively and does not d
 - Traverse the SquashFS payload enough to list the root directory and read the embedded `*.desktop` file and `.DirIcon`.
 - Read uncompressed, gzip, lzma, lzo, lz4, xz, and zstd metadata and data blocks, including files stored in fragments.
 - lzo, lz4, and zstd are optional: the reader decompresses each when its decoder library is present at build time, and reports the compression as unsupported otherwise.
-- For a type 1 image, read the ISO 9660 primary volume descriptor, traverse directories with Rock Ridge names (`NM`) and symlinks (`SL`), and read the embedded `*.desktop` file and `.DirIcon` the same way.
+- For a type 1 image, read the ISO 9660 primary volume descriptor, traverse directories with Rock Ridge names (`NM`), symlinks (`SL`), and POSIX modes (`PX`), and read the embedded `*.desktop` file and `.DirIcon` the same way.
 - For a type 1 image, decompress zisofs files block by block after validating the header and pointer table, and report the uncompressed length in directory entries and stat results.
 - Refuse a zisofs file whose declared uncompressed length exceeds `MAX_FILE_SIZE` before allocating its output buffer, and report malformed headers, bad pointers, trailing extent data, and corrupt blocks as errors.
 - For a type 1 image, read update information from the ISO 9660 primary volume descriptor's Application Use field (512 bytes at offset 33651 from the payload).

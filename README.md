@@ -94,6 +94,8 @@ An AppImage whose `.sha256_sig` section holds a digest or a signature is checked
 
 `run` reads the ELF header before it starts anything. An AppImage built for another machine, or with the other byte order, is refused with both machine names, and the activator disables Integrate, Run once, and Run now; a 32-bit build on a 64-bit machine of the same family is allowed with a note, because the kernel may carry 32-bit support. `appimage-inspect`, `explain`, and `plan` report the same verdict.
 
+AppDir conformance is reported as advisory findings rather than a refusal: `appimage-inspect` prints `conformance:` lines and a JSON `conformance` array, while `plan`, `explain`, and `audit` report the findings as warnings. They list a missing, non-executable, or non-file `/AppRun`; a missing, ambiguous, unreadable, non-file, or malformed root `*.desktop` entry; and a missing, non-file, or unreadable `/.DirIcon`. A readable AppImage is still inspected, planned, installed, and audited when any of these holds.
+
 `refresh` is for launchers written by an older version of this tool: it re-renders each one from the AppImage's embedded entry, so new keys appear in one command, and preserves what the embedded entry does not carry (the `Name=` you chose, the desktop id, the icon name, the window class, and the launcher's own record). `--wm-class CLASS` uses that class for every launcher it rewrites; `--wm-class-from-window` reads the class from each running application instead. A recorded AppImage that is no longer at its path is named and skipped, and makes the command exit non-zero.
 
 `update --check` reads the AppImage's `.upd_info` section and asks the transport it names what it has, then compares that with the installed version: `gh-releases-zsync` through the GitHub API (release, prerelease or a specific tag, with the asset matched by the specification's file-name pattern), and `zsync` by reading the `Filename:` header of the zsync file. It downloads nothing. A value that is absent, not a transport the specification defines (Cura's `guess` is an `appimagetool` option), or one this tool cannot follow (`pling-v1-zsync`, `bintray-zsync`) is reported as such, and makes the command exit non-zero. `appimage-inspect --update-url` resolves the same field offline, so the pipe-separated string can be read without a network.
@@ -207,7 +209,7 @@ The project does not modify an AppImage; it moves or copies it, and it never req
 
 The format research that the readers implement is recorded in `documents/`.
 
-- `documents/07-appimage-format.md` — the AppImage specification, the payload offset algorithm, the SquashFS superblock, and zisofs extents.
+- `documents/07-appimage-format.md` — the AppImage specification, the payload offset algorithm, the SquashFS superblock, zisofs extents, and AppDir top-level members.
 - `documents/08-desktop-entry-format.md` — the Desktop Entry Specification version 1.5.
 - `documents/09-desktop-file-search-paths.md` — where GNOME looks for `*.desktop` files, with the observed host values.
 - `documents/10-appimage-desktop-integration.md` — best practice for using and integrating an AppImage, and what integration writes.

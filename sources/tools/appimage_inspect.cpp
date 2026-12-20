@@ -6,6 +6,7 @@
 #include "appimage/iso9660_reader.h"
 #include "appimage/payload_reader.h"
 #include "desktop/desktop_entry_reader.h"
+#include "integration/appdir_conformance.h"
 #include "tools/desktop_entry_output.h"
 #include "version/version.h"
 
@@ -35,6 +36,9 @@ using gnome_appimage::appimage::update_information_o;
 using gnome_appimage::desktop::desktop_entry_diagnostic_o;
 using gnome_appimage::desktop::desktop_entry_file_o;
 using gnome_appimage::desktop::desktop_entry_reader_c;
+using gnome_appimage::integration::appdir_conformance_check;
+using gnome_appimage::integration::appdir_conformance_finding_o;
+using gnome_appimage::integration::appdir_conformance_finding_sentence;
 
 constexpr int EXIT_OK = 0;
 constexpr int EXIT_ERROR = 1;
@@ -109,6 +113,7 @@ void print_summary(const appimage_info_o &o_info,
                    const std::string &s_payload_error,
                    const std::optional<std::string> &s_desktop_path,
                    const desktop_entry_file_o &o_desktop_file,
+                   const std::vector<appdir_conformance_finding_o> &o_conformance,
                    bool b_update_details) {
     std::cout << "path: " << o_info.path << '\n';
     std::cout << "detection: " << gnome_appimage::appimage::appimage_detection_name(o_info.detection)
@@ -186,6 +191,9 @@ void print_summary(const appimage_info_o &o_info,
         }
     }
 
+    for (const appdir_conformance_finding_o &o_finding : o_conformance) {
+        std::cout << "conformance: " << appdir_conformance_finding_sentence(o_finding) << '\n';
+    }
     if (s_desktop_path.has_value()) {
         std::cout << "embedded-desktop: " << *s_desktop_path << '\n';
         gnome_appimage::tools::print_desktop_entry_text(o_desktop_file, std::cout);
@@ -199,7 +207,8 @@ void print_json(const appimage_info_o &o_info,
                 const std::string &s_payload_error,
                 const std::optional<std::string> &s_desktop_path,
                 const desktop_entry_file_o &o_desktop_file,
-                const std::vector<desktop_entry_diagnostic_o> &o_diagnostics) {
+                const std::vector<desktop_entry_diagnostic_o> &o_diagnostics,
+                const std::vector<appdir_conformance_finding_o> &o_conformance) {
     using gnome_appimage::tools::json_escape;
     std::cout << "{\"path\":\"" << json_escape(o_info.path) << "\"";
     std::cout << ",\"detection\":\""
@@ -276,7 +285,17 @@ void print_json(const appimage_info_o &o_info,
         gnome_appimage::tools::print_diagnostics_json(o_diagnostics, std::cout);
         std::cout << '}';
     }
-    std::cout << "}\n";
+    std::cout << ",\"conformance\":[";
+    bool b_first_conformance = true;
+    for (const appdir_conformance_finding_o &o_finding : o_conformance) {
+        if (!b_first_conformance) {
+            std::cout << ',';
+        }
+        b_first_conformance = false;
+        std::cout << "{\"item\":\"" << json_escape(o_finding.item)
+                  << "\",\"problem\":\"" << json_escape(o_finding.problem) << "\"}";
+    }
+    std::cout << "]}\n";
 }
 
 }  // namespace
@@ -346,6 +365,7 @@ int main(int i_argument_count, char **p_arguments) {
     std::optional<std::string> s_desktop_path;
     desktop_entry_file_o o_desktop_file;
     std::vector<desktop_entry_diagnostic_o> o_desktop_diagnostics;
+    std::vector<appdir_conformance_finding_o> o_conformance_findings;
     std::string s_payload_error = o_info.payload_error;
 
     if (appimage_detection_e::type1 == o_info.detection
@@ -357,6 +377,12 @@ int main(int i_argument_count, char **p_arguments) {
         } else {
             if (!p_reader->payload_reader_list_root(o_entries, s_error)) {
                 s_payload_error = s_error;
+            }
+            std::string s_conformance_error;
+            if (!appdir_conformance_check(*p_reader, o_conformance_findings,
+                                          s_conformance_error)
+                && s_payload_error.empty()) {
+                s_payload_error = s_conformance_error;
             }
             std::vector<squashfs_entry_o> o_desktop_entries;
             if (p_reader->payload_reader_list_root_files_with_extension(".desktop", o_desktop_entries, s_error)
@@ -393,11 +419,11 @@ int main(int i_argument_count, char **p_arguments) {
     }
     if (b_json) {
         print_json(o_info, o_entries, s_payload_error, s_desktop_path, o_desktop_file,
-                   o_desktop_diagnostics);
+                   o_desktop_diagnostics, o_conformance_findings);
         return EXIT_OK;
     }
 
     print_summary(o_info, o_entries, s_payload_error, s_desktop_path, o_desktop_file,
-                  b_update_url);
+                  o_conformance_findings, b_update_url);
     return EXIT_OK;
 }

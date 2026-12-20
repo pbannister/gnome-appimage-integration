@@ -81,14 +81,15 @@ add_library(json_value STATIC json/json_reader.cpp)
 target_include_directories(json_value PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 
 add_library(integration STATIC
-    integration/appimage_integrator.cpp)
+    integration/appimage_integrator.cpp
+    integration/appdir_conformance.cpp)
 target_include_directories(integration PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 # dlopen is asked whether a runtime's FUSE library can be loaded, which is what the
 # runtime itself will do; on older glibc that lives in a separate library.
 target_link_libraries(integration PUBLIC appimage_reader desktop_entry version_info ${CMAKE_DL_LIBS})
 
 add_executable(appimage-inspect tools/appimage_inspect.cpp)
-target_link_libraries(appimage-inspect PRIVATE appimage_reader desktop_entry version_info)
+target_link_libraries(appimage-inspect PRIVATE integration appimage_reader desktop_entry version_info)
 
 add_executable(appimage-integrate tools/appimage_integrate.cpp)
 target_link_libraries(appimage-integrate PRIVATE integration appimage_reader desktop_entry json_value version_info)
