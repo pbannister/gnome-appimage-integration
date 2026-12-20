@@ -393,6 +393,11 @@ if run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --force --yes \
 fi
 grep -q 'cannot be read as an AppImage' "$DIRECTORY_TEMP/broken.txt" \
     || fail_test "the refusal does not say the download is not an AppImage"
+grep -q 'attempted:' "$DIRECTORY_TEMP/broken.txt" \
+    || fail_test "the refusal does not say what was attempted: $(cat "$DIRECTORY_TEMP/broken.txt")"
+grep -q 'verification failed: the downloaded file cannot be read as an AppImage' \
+    "$DIRECTORY_TEMP/broken.txt" \
+    || fail_test "the refusal does not record the failed verification step: $(cat "$DIRECTORY_TEMP/broken.txt")"
 if [ ! -f "$FILE_BROKEN" ]; then
     fail_test "the refused download removed the working file"
 fi
@@ -485,7 +490,7 @@ fi
 if [ "$(version_of "$FILE_FALLBACK_NEW")" != "2.0.0" ]; then
     fail_test "the fallback-installed file is not the offered build"
 fi
-grep -q 'the zsync client (zsync) could not fetch a delta; downloaded from' \
+grep -q 'the zsync client (zsync) could not fetch a delta (exit status 1); downloaded from' \
     "$DIRECTORY_TEMP/fallback.txt" \
     || fail_test "the update did not say it fell back to the full download: $(cat "$DIRECTORY_TEMP/fallback.txt")"
 grep -q -- '-i ' "$DIRECTORY_TEMP/zsync-args.txt" \
@@ -576,6 +581,10 @@ grep -qF "digest matches the published $HASH_DIGEST_OFFERED" "$DIRECTORY_TEMP/di
 if grep -q 'no published digest' "$DIRECTORY_TEMP/digest.txt"; then
     fail_test "the update claimed nothing was published to verify against"
 fi
+grep -q 'what was done:' "$DIRECTORY_TEMP/digest.txt" \
+    || fail_test "the update does not explain what was done: $(cat "$DIRECTORY_TEMP/digest.txt")"
+grep -q 'verified: the digest matches the published' "$DIRECTORY_TEMP/digest.txt" \
+    || fail_test "the update does not record the verification step: $(cat "$DIRECTORY_TEMP/digest.txt")"
 
 echo "=== a GitHub release asset whose digest does not match is refused ==="
 FILE_BAD_DIGEST="$DIRECTORY_HOME/Applications/BadDigest.AppImage"

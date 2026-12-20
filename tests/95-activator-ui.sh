@@ -213,7 +213,7 @@ if [ "$1" = "update" ]; then
         mkdir -p "$(dirname "$STUB_INSTALLED")"
         : > "$STUB_INSTALLED"
     fi
-    printf '{"updates":[{"appimage":"%s","applied":%s,"installed":"%s","detail":"downloaded it","problem":"%s"}],"written":1}\n' \
+    printf '{"updates":[{"appimage":"%s","applied":%s,"installed":"%s","detail":"downloaded it","attempt":["tried the zsync client (zsync) with https://example.invalid/x.zsync","the download failed: the downloaded file is not an AppImage"],"problem":"%s"}],"written":1}\n' \
         "$STUB_TARGET" "${STUB_UPDATE_APPLIED:-true}" "$STUB_INSTALLED" \
         "${STUB_UPDATE_FAILURE:-}"
     exit 0
@@ -553,6 +553,10 @@ STUB_UPDATE_USABLE=true STUB_UPDATE_INFORMATION="zsync|https://example.invalid/x
     run_driven --activate update > "$DIRECTORY_TEMP/update-refused.txt" 2>&1
 grep -q 'The update did not complete' "$DIRECTORY_TEMP/update-refused.txt" \
     || fail_test "a refused update is not reported"
+grep -q 'What was tried:' "$DIRECTORY_TEMP/update-refused.txt" \
+    || fail_test "a refused update does not say what was tried: $(cat "$DIRECTORY_TEMP/update-refused.txt")"
+grep -q 'tried the zsync client (zsync)' "$DIRECTORY_TEMP/update-refused.txt" \
+    || fail_test "a refused update does not record the attempted client step"
 
 # 2. The same version, a different file: integrate it.
 expect_row "same version, different file" " Integrate* Run once Inspect Close" same 1 back

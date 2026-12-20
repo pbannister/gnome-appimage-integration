@@ -53,6 +53,7 @@ make every step printable, plannable, and reversible.
 - `APPIMAGE-INTEGRATION-R044` — When an update downloads and a zsync client is installed (`zsync` or `zsync2`), it must fetch the file as a delta through that client into the temporary file using the installed file as the seed; when the client is absent or fails, it must fall back to the full download and say so, and the result is verified the same way.
 - `APPIMAGE-INTEGRATION-R045` — For the plain `zsync` transport, the download URL must be the `.zsync` control file's `URL:` header resolved against the `.zsync` URL, falling back to the `.zsync` URL without its `.zsync` suffix when the header is absent.
 - `APPIMAGE-INTEGRATION-R046` — For a GitHub release, the published digest must be the chosen asset's `digest` field when the API supplies one, or else the sha256 sidecar beside the asset named in any letter case.
+- `APPIMAGE-INTEGRATION-R047` — An update attempt must explain what it did and what was tried when it failed: the client or download source tried, a client or download failure reason, any fallback, the verification performed, and whether the file was installed with the previous file kept or removed; a failed attempt leaves the working file untouched.
 
 ## Behavior
 

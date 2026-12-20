@@ -1494,6 +1494,8 @@ struct update_check_o {
     bool b_used_local_copy = false;
     std::string kept_previous;
     std::string removed_previous;
+    // What the update attempt actually did, one step per line, for the report.
+    std::vector<std::string> o_attempt;
 };
 
 // Run a command and capture its output, keeping the exit status: a network failure
@@ -2209,6 +2211,30 @@ void retarget_records(const appimage_integrator_c &o_integrator,
     }
 }
 
+void add_attempt_step(update_check_o &o_result, const std::string &s_step) {
+    if (!s_step.empty()) {
+        o_result.o_attempt.push_back(s_step);
+    }
+}
+
+// Collapse a tool's multi-line output into one short sentence for a step.
+std::string compact_message(const std::string &s_text) {
+    std::istringstream o_lines(s_text);
+    std::string s_result;
+    std::string s_line;
+    while (std::getline(o_lines, s_line)) {
+        const std::string s_trimmed = trim_spaces(s_line);
+        if (s_trimmed.empty()) {
+            continue;
+        }
+        if (!s_result.empty()) {
+            s_result += "; ";
+        }
+        s_result += s_trimmed;
+    }
+    return s_result;
+}
+
 // Replace an installed AppImage with a verified download of the file a transport
 // offered.  The offered file keeps its own name, every record that ran the old file is
 // pointed at the new one, and the old file is kept beside it as `<name>.previous`.
@@ -2241,16 +2267,21 @@ bool apply_update(const appimage_integrator_c &o_integrator,
     update_verification_o o_verification;
     std::string s_fetch_note;
     if (b_local_copy) {
+        add_attempt_step(o_result, "used the local copy already at " + s_destination);
         if (!verify_download(s_destination, o_check.digest_url, o_check.published_digest,
                              o_verification, s_error)) {
+            add_attempt_step(o_result, "verification could not run: " + s_error);
             return false;
         }
         if (o_verification.b_refused) {
+            add_attempt_step(o_result,
+                             "verification refused the file: " + o_verification.problem);
             s_error = "the file already here is not usable: " + o_verification.problem
                       + " (remove " + s_destination + " to download the offered file)";
             return false;
         }
         if (!make_executable_file(s_destination, s_error)) {
+            add_attempt_step(o_result, "could not make the file executable: " + s_error);
             return false;
         }
     } else {
@@ -2258,40 +2289,76 @@ bool apply_update(const appimage_integrator_c &o_integrator,
         const std::string s_zsync_client =
             o_check.zsync_url.empty() ? std::string() : find_zsync_client();
         if (!s_zsync_client.empty()) {
+            add_attempt_step(o_result, "tried the zsync client (" + s_zsync_client + ") from "
+                                           + o_check.zsync_url);
+            std::string s_zsync_output;
             int i_status_zsync = 0;
-            const bool b_ran_zsync =
-                run_inherit({s_zsync_client, "-i", s_old, "-o", s_part, o_check.zsync_url},
-                            i_status_zsync);
+            const bool b_ran_zsync = run_capture(
+                {s_zsync_client, "-i", s_old, "-o", s_part, o_check.zsync_url}, s_zsync_output,
+                i_status_zsync);
             if (b_ran_zsync && 0 == i_status_zsync && fs::is_regular_file(s_part, o_error)
                 && 0 < fs::file_size(s_part, o_error)) {
                 b_fetched_delta = true;
+                add_attempt_step(o_result, "the zsync client fetched a delta");
                 s_fetch_note = "fetched a delta with " + s_zsync_client + " from "
                                + o_check.zsync_url;
             } else {
                 fs::remove(s_part, o_error);
+                std::string s_reason = compact_message(s_zsync_output);
+                if (s_reason.empty()) {
+                    s_reason = b_ran_zsync ? "exit status " + std::to_string(i_status_zsync)
+                                           : "could not run";
+                }
+                add_attempt_step(o_result, "the zsync client failed: " + s_reason);
+                add_attempt_step(o_result,
+                                 "falling back to the full download from "
+                                     + o_check.download_url);
                 s_fetch_note = "the zsync client (" + s_zsync_client
-                               + ") could not fetch a delta; downloaded from "
-                               + o_check.download_url;
+                               + ") could not fetch a delta (" + s_reason
+                               + "); downloaded from " + o_check.download_url;
             }
-        } else {
-            s_fetch_note = "downloaded from " + o_check.download_url;
+        } else if (!o_check.zsync_url.empty()) {
+            add_attempt_step(o_result,
+                             "no zsync client is installed; downloading the full file from "
+                                 + o_check.download_url);
         }
         if (!b_fetched_delta) {
             if (!download_file(o_check.download_url, s_part, s_error)) {
+                add_attempt_step(o_result, "the download failed: " + s_error);
                 fs::remove(s_part, o_error);
                 return false;
+            }
+            add_attempt_step(o_result, "downloaded the full file from " + o_check.download_url);
+            if (s_fetch_note.empty()) {
+                s_fetch_note = "downloaded from " + o_check.download_url;
             }
         }
         if (!verify_download(s_part, o_check.digest_url, o_check.published_digest,
                              o_verification, s_error)) {
+            add_attempt_step(o_result, "verification could not run: " + s_error);
             fs::remove(s_part, o_error);
             return false;
         }
         if (o_verification.b_refused) {
+            add_attempt_step(o_result, "verification failed: " + o_verification.problem);
             fs::remove(s_part, o_error);
             s_error = o_verification.problem;
             return false;
         }
+    }
+    if (o_verification.b_digest_published) {
+        add_attempt_step(o_result, "verified: the digest matches the published "
+                                       + o_verification.digest);
+    } else if (!o_verification.signature.empty()
+               && "present (empty padding)" != o_verification.signature) {
+        add_attempt_step(o_result,
+                         "verified: the file's own signature is " + o_verification.signature);
+    } else {
+        add_attempt_step(o_result,
+                         "not verified: no published digest or signature to check against");
+    }
+    if (!o_verification.problem.empty()) {
+        add_attempt_step(o_result, o_verification.problem);
     }
 
     // The old file gives way first, so the new one can take its name when it has the
@@ -2304,6 +2371,7 @@ bool apply_update(const appimage_integrator_c &o_integrator,
             if (o_error) {
                 fs::remove(s_part, o_error);
                 s_error = "cannot keep the previous file: " + o_error.message();
+                add_attempt_step(o_result, "could not keep the previous file: " + s_error);
                 return false;
             }
             o_result.kept_previous = s_previous;
@@ -2316,9 +2384,11 @@ bool apply_update(const appimage_integrator_c &o_integrator,
         fs::rename(s_part, s_destination, o_error);
         if (o_error) {
             s_error = "cannot put the download in place: " + o_error.message();
+            add_attempt_step(o_result, "could not put the file in place: " + s_error);
             return false;
         }
         if (!make_executable_file(s_destination, s_error)) {
+            add_attempt_step(o_result, "could not make the file executable: " + s_error);
             return false;
         }
     }
@@ -2346,6 +2416,8 @@ bool apply_update(const appimage_integrator_c &o_integrator,
             fs::rename(s_old, s_previous, o_error);
             if (o_error) {
                 s_note += "; the previous file could not be kept: " + o_error.message();
+                add_attempt_step(o_result,
+                                 "could not keep the previous file: " + o_error.message());
             } else {
                 o_result.kept_previous = s_previous;
             }
@@ -2353,6 +2425,14 @@ bool apply_update(const appimage_integrator_c &o_integrator,
             fs::remove(s_old, o_error);
             o_result.removed_previous = s_old;
         }
+    }
+
+    add_attempt_step(o_result, "installed " + s_destination);
+    if (!o_result.kept_previous.empty()) {
+        add_attempt_step(o_result, "kept the previous file as " + o_result.kept_previous);
+    } else if (!o_result.removed_previous.empty()) {
+        add_attempt_step(o_result,
+                         "removed the previous file " + o_result.removed_previous);
     }
 
     o_result.installed_path = s_destination;
@@ -2580,8 +2660,15 @@ int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_no
         if (!apply_update(o_integrator, o_records, o_check, b_keep_previous, o_applied,
                           s_error)) {
             o_check.problem = s_error;
+            o_check.o_attempt = o_applied.o_attempt;
             b_failed = true;
             std::cerr << "error: " << o_check.appimage << ": " << s_error << '\n';
+            if (!b_json && !o_check.o_attempt.empty()) {
+                std::cerr << "  attempted:\n";
+                for (const std::string &s_step : o_check.o_attempt) {
+                    std::cerr << "    " << s_step << '\n';
+                }
+            }
             continue;
         }
         const std::string s_applied = o_applied.applied;
@@ -2593,6 +2680,7 @@ int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_no
         o_check.b_used_local_copy = o_applied.b_used_local_copy;
         o_check.kept_previous = s_kept;
         o_check.removed_previous = s_removed;
+        o_check.o_attempt = o_applied.o_attempt;
         i_written++;
         if (!b_json) {
             std::cout << "updated: " << s_installed;
@@ -2604,6 +2692,12 @@ int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_no
                 std::cout << "  the previous file is kept as " << s_kept << '\n';
             } else if (!s_removed.empty()) {
                 std::cout << "  the previous file was removed\n";
+            }
+            if (!o_check.o_attempt.empty()) {
+                std::cout << "  what was done:\n";
+                for (const std::string &s_step : o_check.o_attempt) {
+                    std::cout << "    " << s_step << '\n';
+                }
             }
         }
     }
@@ -2626,7 +2720,14 @@ int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_no
                       << "\",\"used_local_copy\":" << (o_check.b_used_local_copy ? "true" : "false")
                       << ",\"kept_previous\":\"" << json_escape(o_check.kept_previous)
                       << "\",\"detail\":\"" << json_escape(o_check.applied)
-                      << "\",\"problem\":\"" << json_escape(o_check.problem) << "\"}";
+                      << "\",\"attempt\":[";
+            for (std::size_t i_step = 0; i_step < o_check.o_attempt.size(); i_step++) {
+                if (0 < i_step) {
+                    std::cout << ',';
+                }
+                std::cout << '"' << json_escape(o_check.o_attempt[i_step]) << '"';
+            }
+            std::cout << "],\"problem\":\"" << json_escape(o_check.problem) << "\"}";
         }
         std::cout << "],\"written\":" << i_written << "}\n";
     } else {

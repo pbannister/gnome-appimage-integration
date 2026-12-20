@@ -2012,12 +2012,21 @@ private:
         std::string s_new_path;
         std::string s_detail;
         std::string s_problem;
+        std::vector<std::string> o_attempt;
         const value_c *p_updates = o_parsed.value_member("updates");
         if (nullptr != p_updates && p_updates->value_is_array() && !p_updates->value_items().empty()) {
             const value_c &o_update = p_updates->value_items().front();
             s_new_path = o_update.value_string_or("installed");
             s_detail = o_update.value_string_or("detail");
             s_problem = o_update.value_string_or("problem");
+            const value_c *p_attempt = o_update.value_member("attempt");
+            if (nullptr != p_attempt && p_attempt->value_is_array()) {
+                for (const value_c &o_step : p_attempt->value_items()) {
+                    if (o_step.value_is_string()) {
+                        o_attempt.push_back(o_step.value_as_string());
+                    }
+                }
+            }
         } else if (nullptr != p_error) {
             s_problem = p_error->message;
         }
@@ -2027,6 +2036,12 @@ private:
         }
         if (!s_detail.empty()) {
             s_log += (s_log.empty() ? "" : "\n") + std::string("detail: ") + s_detail;
+        }
+        if (!o_attempt.empty()) {
+            s_log += (s_log.empty() ? "" : "\n") + std::string("what was done:");
+            for (const std::string &s_step : o_attempt) {
+                s_log += "\n  " + s_step;
+            }
         }
         activator_log_action(activator_command_line("appimage-integrate", o_update_arguments_), s_log);
 
@@ -2048,6 +2063,12 @@ private:
         }
         s_status_note_ = "The update did not complete: "
                          + (s_problem.empty() ? std::string("no file was installed") : s_problem);
+        if (!o_attempt.empty()) {
+            s_status_note_ += "\n\nWhat was tried:";
+            for (const std::string &s_step : o_attempt) {
+                s_status_note_ += "\n  " + s_step;
+            }
+        }
         activator_refresh_status();
         activator_show_initial_buttons();
         activator_show_tab(tab_e::status);
