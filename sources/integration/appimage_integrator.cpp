@@ -2235,6 +2235,25 @@ bool appimage_integrator_c::appimage_integrator_install(const integration_plan_o
                    << "desktop_id=" << o_plan.desktop_id << '\n'
                    << "desktop_entry=" << o_plan.desktop_entry_path << '\n'
                    << "icon_name=" << o_plan.icon_name << '\n';
+        if (!o_plan.version.empty()) {
+            o_manifest << "version=" << o_plan.version << '\n';
+        }
+        if (!o_plan.version_source.empty()) {
+            o_manifest << "version_source=" << o_plan.version_source << '\n';
+        }
+        if (!o_plan.update_information.empty()) {
+            o_manifest << "update_information=" << o_plan.update_information << '\n';
+        }
+        {
+            const std::time_t o_now = std::time(nullptr);
+            std::tm o_utc{};
+            if (nullptr != gmtime_r(&o_now, &o_utc)) {
+                char a_time[32] = {};
+                if (0 < std::strftime(a_time, sizeof(a_time), "%Y-%m-%dT%H:%M:%SZ", &o_utc)) {
+                    o_manifest << "integrated_at=" << a_time << '\n';
+                }
+            }
+        }
         if (integration_sandbox_e::none != o_plan.sandbox) {
             o_manifest << "sandbox=" << integration_sandbox_name(o_plan.sandbox) << '\n';
         }
@@ -2403,6 +2422,10 @@ std::vector<installed_appimage_o> appimage_integrator_c::appimage_integrator_lis
             o_installed.desktop_entry_path = manifest_get(o_lines, "desktop_entry");
             o_installed.desktop_id = manifest_get(o_lines, "desktop_id");
             o_installed.icon_name = manifest_get(o_lines, "icon_name");
+            o_installed.version = manifest_get(o_lines, "version");
+            o_installed.version_source = manifest_get(o_lines, "version_source");
+            o_installed.update_information = manifest_get(o_lines, "update_information");
+            o_installed.integrated_at = manifest_get(o_lines, "integrated_at");
             o_installed.manifest_path = s_manifest;
             o_installed.sandbox = integration_sandbox_e::none;
             integration_sandbox_e e_recorded_sandbox = integration_sandbox_e::none;
@@ -2772,6 +2795,18 @@ std::vector<audit_finding_o> appimage_integrator_c::appimage_integrator_audit() 
                     {audit_finding_o::severity_e::warning, s_subject,
                      "the update information cannot be used: " + o_update.problem,
                      "run: appimage-inspect --update-url " + o_entry.appimage_path});
+            }
+            if (!o_entry.version.empty()) {
+                std::string s_actual_source;
+                const std::string s_actual =
+                    version_of_appimage(o_entry.appimage_path, s_actual_source);
+                if (!s_actual.empty() && s_actual != o_entry.version) {
+                    o_findings.push_back(
+                        {audit_finding_o::severity_e::warning, s_subject,
+                         "the record says version " + o_entry.version
+                             + " but the file states " + s_actual,
+                         "re-integrate the AppImage to refresh its record"});
+                }
             }
         }
 

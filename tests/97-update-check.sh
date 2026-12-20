@@ -240,4 +240,48 @@ fi
 grep -q 'ProbeUpdate.AppImage' "$DIRECTORY_TEMP/audit.txt" && \
     fail_test "audit complained about a usable update information value"
 
+echo "=== the manifest, list, and audit carry the installed version and provenance ==="
+FILE_MANIFEST=$(find "$DIRECTORY_XDG/home/.local/share/gnome-appimage-integration" \
+    -maxdepth 1 -name '*.manifest' | head -1)
+[ -n "$FILE_MANIFEST" ] || fail_test "no manifest was written for the installed Probe AppImage"
+grep -q '^version=1.0.0$' "$FILE_MANIFEST" \
+    || fail_test "the manifest does not record the installed version: $(cat "$FILE_MANIFEST")"
+grep -q '^version_source=X-AppImage-Version$' "$FILE_MANIFEST" \
+    || fail_test "the manifest does not record where the version came from"
+grep -q '^update_information=zsync|http://127.0.0.1:8080/Probe-latest-x86_64.AppImage.zsync$' \
+    "$FILE_MANIFEST" || fail_test "the manifest does not record the update provenance"
+grep -Eq '^integrated_at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' \
+    "$FILE_MANIFEST" || fail_test "the manifest does not record when it was integrated"
+env -u DESKTOPINTEGRATION HOME="$DIRECTORY_XDG/home" \
+    XDG_DATA_HOME="$DIRECTORY_XDG/home/.local/share" \
+    XDG_DATA_DIRS="$DIRECTORY_XDG/share" \
+    XDG_CONFIG_HOME="$DIRECTORY_XDG/home/.config" \
+    XDG_CONFIG_DIRS="$DIRECTORY_XDG/etc" \
+    "$DIRECTORY_BUILD/appimage-integrate" list --json > "$DIRECTORY_TEMP/list.json" 2>&1
+python3 - "$DIRECTORY_TEMP/list.json" <<'PYTHON'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert len(data) == 1, data
+entry = data[0]
+assert entry["version"] == "1.0.0", entry
+assert entry["version_source"] == "X-AppImage-Version", entry
+assert "zsync|http://127.0.0.1:8080/Probe-latest-x86_64.AppImage.zsync" == entry["update_information"], entry
+assert entry["integrated_at"].endswith("Z"), entry
+print("list provenance json ok")
+PYTHON
+cp "$FILE_MANIFEST" "$DIRECTORY_TEMP/manifest.orig"
+sed -i 's/^version=.*/version=0.0.0/' "$FILE_MANIFEST"
+env -u DESKTOPINTEGRATION HOME="$DIRECTORY_XDG/home" \
+    XDG_DATA_HOME="$DIRECTORY_XDG/home/.local/share" \
+    XDG_DATA_DIRS="$DIRECTORY_XDG/share" \
+    XDG_CONFIG_HOME="$DIRECTORY_XDG/home/.config" \
+    XDG_CONFIG_DIRS="$DIRECTORY_XDG/etc" \
+    "$DIRECTORY_BUILD/appimage-integrate" audit > "$DIRECTORY_TEMP/audit-version.txt" 2>&1 || true
+cp "$DIRECTORY_TEMP/manifest.orig" "$FILE_MANIFEST"
+grep -q 'record says version 0.0.0 but the file states 1.0.0' \
+    "$DIRECTORY_TEMP/audit-version.txt" \
+    || fail_test "audit did not report stale version provenance: $(cat "$DIRECTORY_TEMP/audit-version.txt")"
+
 pass_test "update check"

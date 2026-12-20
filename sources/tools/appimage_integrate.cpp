@@ -686,6 +686,14 @@ int command_list(bool b_json) {
                       << gnome_appimage::tools::json_escape(o_entry.appimage_path)
                       << "\",\"desktop_entry\":\""
                       << gnome_appimage::tools::json_escape(o_entry.desktop_entry_path)
+                      << "\",\"version\":\""
+                      << gnome_appimage::tools::json_escape(o_entry.version)
+                      << "\",\"version_source\":\""
+                      << gnome_appimage::tools::json_escape(o_entry.version_source)
+                      << "\",\"update_information\":\""
+                      << gnome_appimage::tools::json_escape(o_entry.update_information)
+                      << "\",\"integrated_at\":\""
+                      << gnome_appimage::tools::json_escape(o_entry.integrated_at)
                       << "\",\"missing\":" << (b_missing ? "true" : "false") << "}";
         } else {
             std::cout << o_entry.identifier << '\t' << o_entry.appimage_path << '\t'

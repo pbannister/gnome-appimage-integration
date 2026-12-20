@@ -277,6 +277,12 @@ struct installed_appimage_o {
     std::string startup_wm_class;
     bool startup_wm_class_is_explicit = false;
     integration_sandbox_e sandbox = integration_sandbox_e::none;
+    // What the file stated when it was integrated, where that came from, the
+    // update provenance the file carried, and when the integration was written.
+    std::string version;
+    std::string version_source;
+    std::string update_information;
+    std::string integrated_at;
 };
 
 // One audit finding about the real desktop.
