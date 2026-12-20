@@ -309,6 +309,9 @@ case "$url" in
     "https://api.github.com/repos/PreOwner/PreRepo/releases?per_page=20")
         emit_json "HTTP/1.1 200 OK" '' \
             '[{"tag_name":"v3.0.0-beta1","prerelease":true,"draft":false,"assets":[{"name":"Other-3.0.0-beta1-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/Other.zsync"},{"name":"Other-3.0.0-beta1-x86_64.AppImage","size":100,"browser_download_url":"https://example.invalid/Other.AppImage"}]},{"tag_name":"v3.0.0-beta2","prerelease":true,"draft":false,"assets":[{"name":"Probe-3.0.0-beta2-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/Probe-3.0.0-beta2-x86_64.AppImage.zsync"},{"name":"Probe-3.0.0-beta2-x86_64.AppImage","size":123456,"browser_download_url":"https://example.invalid/Probe-3.0.0-beta2-x86_64.AppImage"}]}]' ;;
+    "https://api.github.com/repos/NotesOwner/NotesRepo/releases/latest")
+        emit_json "HTTP/1.1 200 OK" '' \
+            '{"tag_name":"v5.0.0","prerelease":false,"draft":false,"body":"Note line 1\nNote line 2\nNote line 3\nNote line 4\nNote line 5\nNote line 6\nNote line 7\nNote line 8\nNote line 9\nNote line 10\nNote line 11\nNote line 12\nNote line 13\nNote line 14\nNote line 15\nNote line 16\nNote line 17\nNote line 18\nNote line 19\nNote line 20\nNote line 21\nNote line 22\nNote line 23\nNote line 24\nNote line 25","assets":[{"name":"Probe-5.0.0-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/Probe-5.0.0-x86_64.AppImage.zsync"},{"name":"Probe-5.0.0-x86_64.AppImage","size":123456,"browser_download_url":"https://example.invalid/Probe-5.0.0-x86_64.AppImage"}]}' ;;
     *) printf 'fake curl: unexpected URL %s\n' "$url" >&2; exit 22 ;;
 esac
 FAKECURL
@@ -451,6 +454,35 @@ env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
     > "$DIRECTORY_TEMP/pre.txt" 2>&1
 grep -q 'an update is available: 3.0.0-beta2' "$DIRECTORY_TEMP/pre.txt" \
     || fail_test "the prerelease without the named assets was not skipped: $(cat "$DIRECTORY_TEMP/pre.txt")"
+
+echo "=== the release notes ride along, truncated in text and whole in JSON ==="
+cat > "$DIRECTORY_TEMP/upd_info_notes" <<'VALUE'
+gh-releases-zsync|NotesOwner|NotesRepo|latest|Probe*x86_64*.AppImage.zsync
+VALUE
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_notes" "$DIRECTORY_TEMP/Notes.AppImage"
+env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Notes.AppImage" \
+    > "$DIRECTORY_TEMP/notes.txt" 2>&1
+grep -q 'an update is available: 5.0.0' "$DIRECTORY_TEMP/notes.txt" \
+    || fail_test "the noted release was not offered: $(cat "$DIRECTORY_TEMP/notes.txt")"
+grep -q '^  release-notes:$' "$DIRECTORY_TEMP/notes.txt" \
+    || fail_test "the text report carried no release notes: $(cat "$DIRECTORY_TEMP/notes.txt")"
+grep -q 'Note line 1$' "$DIRECTORY_TEMP/notes.txt" \
+    || fail_test "the first note line was not printed"
+grep -q 'Note line 20$' "$DIRECTORY_TEMP/notes.txt" \
+    || fail_test "the last kept note line was not printed"
+if grep -q 'Note line 21' "$DIRECTORY_TEMP/notes.txt"; then
+    fail_test "the text report did not truncate the notes: $(cat "$DIRECTORY_TEMP/notes.txt")"
+fi
+grep -q 'truncated' "$DIRECTORY_TEMP/notes.txt" \
+    || fail_test "the truncation was not marked"
+env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check --json "$DIRECTORY_TEMP/Notes.AppImage" \
+    > "$DIRECTORY_TEMP/notes.json" 2>&1
+grep -q '"latest_release_notes"' "$DIRECTORY_TEMP/notes.json" \
+    || fail_test "the JSON carried no latest_release_notes: $(cat "$DIRECTORY_TEMP/notes.json")"
+grep -qF 'Note line 21' "$DIRECTORY_TEMP/notes.json" \
+    || fail_test "the JSON did not carry the whole release body"
 
 echo "=== the launcher gets an Update item, because the file carries update information ==="
 DIRECTORY_XDG="$DIRECTORY_TEMP/xdg"

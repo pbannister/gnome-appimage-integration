@@ -1489,6 +1489,9 @@ struct update_release_o {
     std::string tag;
     bool b_prerelease = false;
     bool b_draft = false;
+    // The release body, the notes a release publishes, empty when the API
+    // supplies none or the transport is not GitHub releases.
+    std::string body;
     std::vector<update_asset_o> o_assets;
 };
 
@@ -1499,6 +1502,9 @@ struct update_check_o {
     std::string installed_version;
     std::string installed_source;
     std::string latest_version;
+    // The release's notes (the GitHub release body) when the transport supplies
+    // them; the text report prints them truncated, the JSON carries them whole.
+    std::string release_notes;
     std::string relation;
     std::string asset_name;
     long long i_asset_size = 0;
@@ -1851,6 +1857,10 @@ bool release_from_object(const gnome_appimage::json::value_c &o_object,
     o_release.b_prerelease = nullptr != p_prerelease && p_prerelease->value_as_boolean();
     const gnome_appimage::json::value_c *p_draft = o_object.value_member("draft");
     o_release.b_draft = nullptr != p_draft && p_draft->value_as_boolean();
+    const gnome_appimage::json::value_c *p_body = o_object.value_member("body");
+    if (nullptr != p_body && p_body->value_is_string()) {
+        o_release.body = p_body->value_as_string();
+    }
     const gnome_appimage::json::value_c *p_assets = o_object.value_member("assets");
     if (nullptr == p_assets || !p_assets->value_is_array()) {
         return true;
@@ -2249,6 +2259,7 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
             }
         }
         o_result.latest_version = release_version(o_release.tag);
+        o_result.release_notes = o_release.body;
         const update_asset_o *p_zsync = find_asset(o_release, o_update.zsync_pattern);
         if (nullptr == p_zsync) {
             o_result.problem = "release " + o_release.tag + " has no asset matching "
@@ -2438,6 +2449,30 @@ std::string update_check_sentence(const update_check_o &o_check) {
            + o_check.latest_version;
 }
 
+// How many lines of a release body the text report prints.  A release body is
+// markdown and can be enormous; the JSON carries the whole text.
+constexpr std::size_t RELEASE_NOTES_MAX_LINES = 20;
+
+// The first u_max_lines of a release body at line boundaries, with a marker
+// when the rest was left out.
+std::string truncate_release_notes(const std::string &s_notes, std::size_t u_max_lines) {
+    std::vector<std::string> o_lines;
+    std::istringstream o_stream(s_notes);
+    std::string s_line;
+    while (std::getline(o_stream, s_line)) {
+        o_lines.push_back(s_line);
+    }
+    if (o_lines.size() <= u_max_lines) {
+        return s_notes;
+    }
+    std::string s_result;
+    for (std::size_t i_index = 0; i_index < u_max_lines; i_index++) {
+        s_result += (s_result.empty() ? std::string() : "\n") + o_lines[i_index];
+    }
+    s_result += "\n... (truncated; the release page has the rest)";
+    return s_result;
+}
+
 void print_update_check_text(const update_check_o &o_check) {
     std::cout << "checking: " << o_check.appimage << '\n';
     std::cout << "  update-information: "
@@ -2450,6 +2485,15 @@ void print_update_check_text(const update_check_o &o_check) {
         std::cout << '\n';
     }
     std::cout << "  result: " << update_check_sentence(o_check) << '\n';
+    if (!o_check.release_notes.empty()) {
+        std::cout << "  release-notes:\n";
+        std::istringstream o_notes(
+            truncate_release_notes(o_check.release_notes, RELEASE_NOTES_MAX_LINES));
+        std::string s_note_line;
+        while (std::getline(o_notes, s_note_line)) {
+            std::cout << "    " << s_note_line << '\n';
+        }
+    }
     if (!o_check.asset_name.empty()) {
         std::cout << "  appimage-asset: " << o_check.asset_name;
         if (0 < o_check.i_asset_size) {
@@ -3554,6 +3598,7 @@ int command_update(const std::string &s_path, bool b_all, bool b_json, bool b_no
                                   ? std::string("null")
                                   : "\"" + json_escape(o_check.installed_source) + "\"")
                           << ",\"latest_version\":\"" << json_escape(o_check.latest_version)
+                          << "\",\"latest_release_notes\":\"" << json_escape(o_check.release_notes)
                           << "\",\"relation\":\"" << json_escape(o_check.relation)
                           << "\",\"update_available\":"
                           << (o_check.b_update_available ? "true" : "false")
