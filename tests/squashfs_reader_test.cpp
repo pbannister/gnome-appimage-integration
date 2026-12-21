@@ -68,6 +68,20 @@ void compare_file(squashfs_reader_c &o_reader,
 }  // namespace
 
 int main(int i_argument_count, char **p_arguments) {
+    if (3 == i_argument_count && std::string("--malformed-symlink") == p_arguments[1]) {
+        squashfs_reader_c o_reader;
+        std::string s_error;
+        CHECK(o_reader.payload_reader_open(p_arguments[2], 0, s_error));
+        squashfs_stat_o o_stat;
+        CHECK(!o_reader.payload_reader_stat("/badlink", o_stat, s_error));
+        CHECK(std::string::npos != s_error.find("symlink target is too large"));
+        if (0 != g_count_failure) {
+            std::fprintf(stderr, "squashfs-reader-test: %d failure(s)\n", g_count_failure);
+            return 1;
+        }
+        std::printf("squashfs-reader-test: malformed symlink refused\n");
+        return 0;
+    }
     if (4 > i_argument_count) {
         std::fprintf(stderr,
                      "usage: squashfs-reader-test <squashfs-image> <source-dir> "

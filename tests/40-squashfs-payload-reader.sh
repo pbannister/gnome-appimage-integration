@@ -30,6 +30,7 @@ printf '[Desktop Entry]\nType=Application\nName=Symlinked\nExec=linked %%F\nStar
     > "$DIRECTORY_SOURCE/share/applications/org.example.Symlinked.desktop"
 ln -s share/applications/org.example.Symlinked.desktop \
     "$DIRECTORY_SOURCE/org.example.Symlinked.desktop"
+ln -s unique-symlink-target-marker "$DIRECTORY_SOURCE/badlink"
 # And a directory link, the `usr -> .` shape, so a path through a link must resolve.
 ln -s usr/share "$DIRECTORY_SOURCE/sharealias"
 
@@ -64,6 +65,28 @@ FILE_IMAGE="$DIRECTORY_TEMP/payload-uncompressed.squashfs"
 mksquashfs "$DIRECTORY_SOURCE" "$FILE_IMAGE" -noI -noD -noF -noX -noappend -quiet >/dev/null
 if ! "$DIRECTORY_BUILD/squashfs-reader-test" "$FILE_IMAGE" "$DIRECTORY_SOURCE" "gzip"; then
     fail_test "squashfs payload reader (uncompressed blocks)"
+fi
+
+if command -v python3 >/dev/null 2>&1; then
+    FILE_MALFORMED="$DIRECTORY_TEMP/malformed-symlink.squashfs"
+    mksquashfs "$DIRECTORY_SOURCE" "$FILE_MALFORMED" -noI -noD -noF -noX -noappend -quiet >/dev/null
+    python3 - "$FILE_MALFORMED" <<'PYTHON'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+data = bytearray(path.read_bytes())
+needle = b"unique-symlink-target-marker"
+index = data.find(needle)
+assert index >= 8, index
+data[index - 4:index] = (0xffffffff).to_bytes(4, "little")
+path.write_bytes(data)
+PYTHON
+    if ! "$DIRECTORY_BUILD/squashfs-reader-test" --malformed-symlink "$FILE_MALFORMED"; then
+        fail_test "malformed squashfs symlink target was not refused"
+    fi
+else
+    echo "SKIP: python3 is not available, so the malformed symlink test was skipped"
 fi
 
 pass_test "squashfs payload reader"

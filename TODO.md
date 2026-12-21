@@ -3,7 +3,7 @@
 ## Pending
 
 * [x] ignore relative XDG base directories: the locators, integrator, and activator fall back to the documented `$HOME` defaults when `XDG_DATA_HOME` or `XDG_CONFIG_HOME` is relative, and an explicit install directory must be absolute, with unit tests and `tests/81-relative-xdg.sh` (2026-12-21).
-* [ ] bound SquashFS symlink targets: a symlink inode declaring a target larger than 64 KiB is refused before allocating storage, with a malformed-image test in `tests/40-squashfs-payload-reader.sh` (2026-12-21).
+* [x] bound SquashFS symlink targets: a symlink inode declaring a target larger than 64 KiB is refused before allocating storage, with a malformed-image test in `tests/40-squashfs-payload-reader.sh` (2026-12-21).
 * [ ] write restored transaction snapshots atomically: `restore_file_snapshots` writes through a temporary file, restores the captured mode before rename, and reports permission failures, with coverage in `tests/99-update-apply.sh` (2026-12-21).
 
 * [x] fix audit icon size parsing overflow: a directory name like `99999999999999999999x48` is classified through a bounded digit check instead of `std::stoi`, so audit keeps reporting every finding, with a test in `tests/70-integration-sandbox.sh` (2026-12-21).

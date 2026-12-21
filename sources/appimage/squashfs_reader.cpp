@@ -34,6 +34,7 @@ constexpr std::uint32_t INVALID_FRAGMENT = 0xffffffffU;
 constexpr std::uint64_t INVALID_TABLE = 0xffffffffffffULL;
 constexpr std::uint32_t MIN_BLOCK_SIZE = 4096;
 constexpr std::uint32_t MAX_BLOCK_SIZE = 1048576;
+constexpr std::uint32_t MAX_SYMLINK_TARGET_SIZE = 64U * 1024U;
 
 constexpr std::uint16_t COMPRESSION_ZLIB = 1;
 constexpr std::uint16_t COMPRESSION_LZMA = 2;
@@ -558,6 +559,10 @@ bool read_inode(squashfs_reader_state_o &o_state,
             return false;
         }
         const std::uint32_t u_target_size = read_u32(u_body + 4);
+        if (u_target_size > MAX_SYMLINK_TARGET_SIZE) {
+            s_error = "symlink target is too large";
+            return false;
+        }
         if (0 < u_target_size) {
             o_inode.symlink_target.resize(u_target_size);
             if (!metadata_read(o_state, o_cursor, &o_inode.symlink_target[0], u_target_size,
