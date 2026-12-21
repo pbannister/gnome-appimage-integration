@@ -2,6 +2,12 @@
 
 ## Pending
 
+* [x] reject unsafe desktop IDs in the MIME association reader: an ID with a path separator, control character, or `..` component is not resolved under an applications directory, and `tests/mime_association_reader_test.cpp` covers the escape (2026-12-21).
+* [ ] finish atomic writes for handler files and activator state: write the handler entry, MIME definition, manifest, and `ui.json` through `mkstemp` temporaries preserving mode, with checks in `tests/91-handler-mime-definition.sh` and `tests/95-activator-ui.sh` (2026-12-21).
+* [ ] trust only an absolute `HOME` when locating the installed tool: `tool_path` skips an empty or relative `HOME` instead of resolving `.local/bin/appimage-integrate` in the current directory, with a test in `tests/79-tool-path.sh` (2026-12-21).
+* [ ] clamp remembered window geometry before integer conversion: huge finite numbers from `ui.json` are bounded before `static_cast<int>` and written back clamped, covered in `tests/95-activator-ui.sh` (2026-12-21).
+* [ ] handle filenames with spaces in `site-condense.sh` trees: the prompt, document, and record loops read `find` output line by line instead of word-splitting, with a spaced filename in `tests/01-site-condense.sh` (2026-12-21).
+
 * [x] harden temporary files for signature verification and zenity reports: an empty `XDG_RUNTIME_DIR` is treated as unset, the directory falls back to `TMPDIR` then `/tmp`, and all bytes are written handling partial writes and `EINTR`, with `tests/92-appimage-signature.sh` covering an empty `XDG_RUNTIME_DIR` and cleanup (2026-12-21).
 * [x] reject malformed and non-finite JSON numbers: the parser requires JSON number grammar, rejects leading zeros, empty fractions or exponents, and overflow to infinity, the writer emits `null` for a non-finite number, and `tests/json_reader_test.cpp` covers the bad shapes (2026-12-21).
 * [x] bound update downloads to the announced size: `download_file` passes `--max-filesize` to curl when the transport announced a size, reports a file larger than announced clearly, and `tests/99-update-apply.sh` covers it (2026-12-21).

@@ -156,6 +156,38 @@ void parse_association_file(const std::string &s_path, const std::string &s_mime
     }
 }
 
+bool is_safe_desktop_id(const std::string &s_desktop_id) {
+    if (s_desktop_id.empty() || "." == s_desktop_id || ".." == s_desktop_id) {
+        return false;
+    }
+    for (const char c_character : s_desktop_id) {
+        const unsigned char u_character = static_cast<unsigned char>(c_character);
+        if ('/' == c_character || '\\' == c_character || 0x20 > u_character
+            || 0x7f == u_character) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool has_parent_path_component(const std::string &s_path) {
+    std::size_t i_start = 0;
+    while (i_start <= s_path.size()) {
+        const std::size_t i_end = s_path.find('/', i_start);
+        const std::string s_component =
+            std::string::npos == i_end ? s_path.substr(i_start)
+                                       : s_path.substr(i_start, i_end - i_start);
+        if (".." == s_component) {
+            return true;
+        }
+        if (std::string::npos == i_end) {
+            break;
+        }
+        i_start = i_end + 1;
+    }
+    return false;
+}
+
 }  // namespace
 
 mime_association_reader_c::mime_association_reader_c() {
@@ -257,7 +289,7 @@ mime_association_reader_c::mime_association_reader_configuration_files() const {
 
 std::string mime_association_reader_c::mime_association_reader_resolve_desktop_id(
     const std::string &s_desktop_id) const {
-    if (s_desktop_id.empty()) {
+    if (!is_safe_desktop_id(s_desktop_id)) {
         return {};
     }
 
@@ -274,6 +306,9 @@ std::string mime_association_reader_c::mime_association_reader_resolve_desktop_i
             }
             std::string s_relative = s_desktop_id;
             s_relative[i_position] = '/';
+            if (has_parent_path_component(s_relative)) {
+                continue;
+            }
             const std::string s_candidate = join_path(s_directory, s_relative);
             if (is_regular_file(s_candidate)) {
                 return s_candidate;
@@ -304,7 +339,8 @@ mime_lookup_o mime_association_reader_c::mime_association_reader_lookup(const st
         const auto o_add_associations = [&](const std::vector<std::string> &o_ids,
                                             const char *s_group) {
             for (const std::string &s_desktop_id : o_ids) {
-                if (0 != o_removed.count(s_desktop_id)) {
+                if (!is_safe_desktop_id(s_desktop_id)
+                    || 0 != o_removed.count(s_desktop_id)) {
                     continue;
                 }
                 mime_association_o o_association;
@@ -369,7 +405,7 @@ mime_lookup_o mime_association_reader_c::mime_association_reader_lookup(const st
                         std::string::npos == i_end
                             ? s_ids.substr(i_start)
                             : s_ids.substr(i_start, i_end - i_start);
-                    if (!s_desktop_id.empty()) {
+                    if (is_safe_desktop_id(s_desktop_id)) {
                         const std::string s_desktop_path = mime_association_reader_resolve_desktop_id(s_desktop_id);
                         if (!s_desktop_path.empty() && !o_result.found) {
                             o_result.default_application.mime_type = s_mime_type;

@@ -61,6 +61,7 @@ int main(int i_argument_count, char **p_arguments) {
                     "[Default Applications]\n"
                     "application/x-test=first.desktop;second.desktop;\n"
                     "application/x-removed=removed.desktop;\n"
+                    "application/x-escape=../escape.desktop;\n"
                     "[Removed Associations]\n"
                     "application/x-test=removed.desktop;\n");
     write_text_file(o_config_directory / "mimeapps.list",
@@ -68,6 +69,8 @@ int main(int i_argument_count, char **p_arguments) {
                     "application/x-other=third.desktop;\n");
 
     write_desktop_file(o_data_home / "applications" / "second.desktop", "Second", "second");
+    // A file one level above applications: an unsafe ID must not resolve to it.
+    write_desktop_file(o_data_home / "escape.desktop", "Escape", "escape");
     write_desktop_file(o_data_directory / "applications" / "third.desktop", "Third", "third");
     write_desktop_file(o_data_directory / "applications" / "kde" / "fourth.desktop", "Fourth",
                        "fourth");
@@ -96,6 +99,13 @@ int main(int i_argument_count, char **p_arguments) {
     CHECK((o_data_directory / "applications" / "kde" / "fourth.desktop").string()
           == o_reader.mime_association_reader_resolve_desktop_id("kde-fourth.desktop"));
     CHECK(o_reader.mime_association_reader_resolve_desktop_id("missing.desktop").empty());
+    CHECK(o_reader.mime_association_reader_resolve_desktop_id("../escape.desktop").empty());
+    CHECK(o_reader.mime_association_reader_resolve_desktop_id("../../escape.desktop").empty());
+    CHECK(o_reader.mime_association_reader_resolve_desktop_id("/etc/passwd").empty());
+    CHECK(o_reader.mime_association_reader_resolve_desktop_id("a/escape.desktop").empty());
+    const mime_lookup_o o_escape = o_reader.mime_association_reader_lookup("application/x-escape");
+    CHECK(!o_escape.found);
+    CHECK(o_escape.associations.empty());
 
     // Only second.desktop exists, so the first ID falls through to the second.
     const mime_lookup_o o_test = o_reader.mime_association_reader_lookup("application/x-test");
