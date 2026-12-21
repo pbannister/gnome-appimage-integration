@@ -27,6 +27,11 @@ cat > "$DIRECTORY_REPOSITORY/records/01-heading.md" <<'MARKDOWN_EOF'
 
 See [the link](https://example.invalid/?a="b"&c=1) and <script>alert(1)</script>.
 MARKDOWN_EOF
+cat > "$DIRECTORY_REPOSITORY/records/02 spaced file.md" <<'MARKDOWN_EOF'
+# Spaced Record
+
+A file whose name has spaces.
+MARKDOWN_EOF
 cat > "$DIRECTORY_TEMP/bin/pandoc" <<'PANDOC_EOF'
 #!/bin/sh
 exit 1
@@ -51,6 +56,15 @@ if grep -q '<script>alert(1)</script>' "$FILE_PAGE"; then
 fi
 grep -q '&lt;script&gt;alert(1)&lt;/script&gt;' "$FILE_PAGE" \
     || fail_test "the script-like text was not escaped"
+
+FILE_SPACED="$DIRECTORY_REPOSITORY/site.out/records-02 spaced file.html"
+if [ ! -f "$FILE_SPACED" ]; then
+    fail_test "site-condense did not write a record whose filename has a space: $(cat "$DIRECTORY_TEMP/build.txt")"
+fi
+grep -q '<title>Spaced Record</title>' "$FILE_SPACED" \
+    || fail_test "the spaced record page has no title"
+grep -qF 'records-02 spaced file.html' "$DIRECTORY_REPOSITORY/site.out/records.html" \
+    || fail_test "the records index did not link the spaced file: $(cat "$DIRECTORY_REPOSITORY/site.out/records.html")"
 
 echo '01-site-condense: ok'
 exit 0

@@ -180,7 +180,10 @@ flat_name() {
 publish_tree() {
     dir=$1
     [ -d "$dir" ] || return 0
-    for file in $(find "$dir" -name '*.md' -type f | sort); do
+    file_list=$(mktemp)
+    find "$dir" -name '*.md' -type f | sort > "$file_list"
+    while IFS= read -r file; do
+        [ -n "$file" ] || continue
         rel=${file#"$REPOSITORY_ROOT"/}
         base=$(flat_name "$rel")
         heading=$(first_heading "$file")
@@ -189,7 +192,8 @@ publish_tree() {
         md_to_html "$file" > "$tmp_page"
         page "$heading" "$tmp_page" "$DIRECTORY_OUTPUT/$base.html"
         rm -f "$tmp_page"
-    done
+    done < "$file_list"
+    rm -f "$file_list"
 }
 
 # map_tree: emit an index page (title) listing DIR's files grouped by
@@ -200,11 +204,18 @@ map_tree() {
     dir=$2
     output=$3
     tmp_index=$(mktemp)
+    file_list=$(mktemp)
+    if [ -d "$dir" ]; then
+        find "$dir" -name '*.md' -type f | sort > "$file_list"
+    else
+        : > "$file_list"
+    fi
     {
         echo "<h1>$title</h1>"
         if [ -d "$dir" ]; then
             prev_dir=""
-            for file in $(find "$dir" -name '*.md' -type f | sort); do
+            while IFS= read -r file; do
+                [ -n "$file" ] || continue
                 rel=${file#"$REPOSITORY_ROOT"/}
                 dir_of=${rel%/*}
                 base=$(flat_name "$rel")
@@ -220,14 +231,14 @@ map_tree() {
                     "$(printf '%s' "$rel" | html_escape)" \
                     "$(printf '%s' "$heading" | html_escape)" \
                     "$base"
-            done
+            done < "$file_list"
             [ -n "$prev_dir" ] && echo '</ul>'
         else
             echo '<p>no directory</p>'
         fi
     } > "$tmp_index"
     page "$title" "$tmp_index" "$output"
-    rm -f "$tmp_index"
+    rm -f "$tmp_index" "$file_list"
 }
 
 FILE_TODO="$REPOSITORY_ROOT/TODO.md"
