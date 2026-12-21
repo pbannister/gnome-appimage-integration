@@ -190,6 +190,13 @@ void test_writer_round_trip() {
           "a non-finite number is written as null");
 }
 
+void test_nesting_limit() {
+    const std::string s_deep = std::string(200, '[') + std::string(200, ']');
+    check_parse_error(s_deep, "an excessively nested document");
+    const value_c o_shallow = parse_ok(std::string(64, '[') + std::string(64, ']'));
+    check(o_shallow.value_is_array(), "a moderately nested document parses");
+}
+
 void test_migration_shape() {
     // The first format stored one size at the top level; the reader must expose it
     // so the caller can migrate it.
@@ -209,6 +216,7 @@ int main() {
     test_other_kinds();
     test_errors();
     test_writer_round_trip();
+    test_nesting_limit();
     test_migration_shape();
     if (0 != i_failures) {
         std::cerr << "json-reader-test: " << i_failures << " checks failed\n";

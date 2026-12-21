@@ -63,10 +63,24 @@ private:
             return parser_fail("unexpected end of input");
         }
         switch (parser_peek()) {
-            case '{':
-                return parser_parse_object(o_result);
-            case '[':
-                return parser_parse_array(o_result);
+            case '{': {
+                if (MAX_NESTING_DEPTH <= i_depth_) {
+                    return parser_fail("nesting is too deep");
+                }
+                i_depth_++;
+                const bool b_ok = parser_parse_object(o_result);
+                i_depth_--;
+                return b_ok;
+            }
+            case '[': {
+                if (MAX_NESTING_DEPTH <= i_depth_) {
+                    return parser_fail("nesting is too deep");
+                }
+                i_depth_++;
+                const bool b_ok = parser_parse_array(o_result);
+                i_depth_--;
+                return b_ok;
+            }
             case '"': {
                 std::string s_text;
                 if (!parser_parse_string(s_text)) {
@@ -342,9 +356,11 @@ private:
         return true;
     }
 
+    static constexpr std::size_t MAX_NESTING_DEPTH = 128;
     const std::string &s_text_;
     std::string &s_error_;
     std::size_t i_index_ = 0;
+    std::size_t i_depth_ = 0;
 };
 
 std::string number_text(double d_value) {
