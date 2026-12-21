@@ -21,11 +21,22 @@ mkdir -p "$DIRECTORY_BIN"
 # Copy to a temporary name and rename it over the destination: writing in place fails
 # with "Text file busy" while the program is running, and a rename leaves any running
 # copy with the file it started from.
+DIRECTORY_TEMPORARY=
+cleanup_temporary() {
+    if [ -n "$DIRECTORY_TEMPORARY" ]; then
+        rm -f "$DIRECTORY_TEMPORARY"
+        DIRECTORY_TEMPORARY=
+    fi
+}
+trap cleanup_temporary EXIT HUP INT TERM
+
 install_program() { # <source> <destination>
-    file_temporary="$2.installing.$$"
+    file_temporary=$(mktemp "$DIRECTORY_BIN/.installing.XXXXXX")
+    DIRECTORY_TEMPORARY=$file_temporary
     cp "$1" "$file_temporary"
     chmod 755 "$file_temporary"
     mv -f "$file_temporary" "$2"
+    DIRECTORY_TEMPORARY=
     echo "program-install: $2"
 }
 
