@@ -166,4 +166,23 @@ if [ "$GOT_MIME_DIR" != "$DIRECTORY_QUOTE/mime" ]; then
     fail_test "update-mime-database received mangled path: $GOT_MIME_DIR"
 fi
 
+echo "=== a state directory that cannot be created is reported ==="
+DIRECTORY_BROKEN="$DIRECTORY_TEMP/broken"
+DIRECTORY_BROKEN_DATA="$DIRECTORY_BROKEN/home/.local/share"
+mkdir -p "$DIRECTORY_BROKEN_DATA" "$DIRECTORY_BROKEN/home/.config"
+printf 'not a directory' > "$DIRECTORY_BROKEN_DATA/gnome-appimage-integration"
+if env -u DESKTOPINTEGRATION HOME="$DIRECTORY_BROKEN/home" \
+        XDG_DATA_HOME="$DIRECTORY_BROKEN_DATA" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_BROKEN/home/.config" \
+        "$DIRECTORY_BUILD/appimage-integrate" handler install \
+        > "$DIRECTORY_TEMP/broken.txt" 2>&1; then
+    fail_test "handler install succeeded with an unusable state directory"
+fi
+grep -q 'cannot create the handler state directory' "$DIRECTORY_TEMP/broken.txt" \
+    || fail_test "the refusal does not name the state directory failure: $(cat "$DIRECTORY_TEMP/broken.txt")"
+if [ -e "$DIRECTORY_BROKEN_DATA/applications/appimage-activator.desktop" ]; then
+    fail_test "handler install wrote its entry before the state directory check"
+fi
+
 pass_test "handler MIME definition"

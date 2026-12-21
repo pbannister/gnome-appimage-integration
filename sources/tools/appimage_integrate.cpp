@@ -5003,7 +5003,13 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
     std::error_code o_error;
     const fs::path o_state_directory(o_integrator.appimage_integrator_state_directory());
     const fs::path o_data_home = o_state_directory.parent_path();
+    o_error.clear();
     fs::create_directories(o_state_directory, o_error);
+    if (o_error) {
+        std::cerr << "error: cannot create the handler state directory "
+                  << o_state_directory.string() << ": " << o_error.message() << '\n';
+        return EXIT_ERROR;
+    }
 
     const std::vector<std::string> o_types = {"application/vnd.appimage",
                                               "application/x-appimage",
@@ -5244,7 +5250,10 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
         o_manifest << "previous_default=" << s_type << '\t' << s_previous << '\n';
     }
     const std::string s_manifest = (o_state_directory / HANDLER_MANIFEST).string();
-    write_text_file(s_manifest, o_manifest.str());
+    if (!write_text_file(s_manifest, o_manifest.str())) {
+        std::cerr << "error: cannot write the handler record " << s_manifest << '\n';
+        return EXIT_ERROR;
+    }
 
     std::vector<std::string> o_command = {"xdg-mime", "default", HANDLER_DESKTOP_ID};
     for (const std::string &s_type : o_types) {
