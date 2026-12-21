@@ -17,6 +17,7 @@
 //
 #include <gtk/gtk.h>
 
+#include <fcntl.h>
 #include <gdk/gdkkeysyms.h>
 
 #include <gio/gio.h>
@@ -516,32 +517,98 @@ unsigned long x11_window_id(GtkWindow *p_window) {
 #endif
 }
 
+// Run xdotool directly, without a shell: its arguments are numbers this window
+// derived, and a direct exec needs no /bin/sh and cannot be shaped by any of
+// them.  Output is captured when p_output is given; stderr is discarded, as the
+// shell form discarded it.
+bool xdotool_run(const std::vector<std::string> &o_arguments, std::string *p_output,
+                 int &i_status) {
+    i_status = -1;
+    if (nullptr != p_output) {
+        p_output->clear();
+    }
+    int i_pipe[2] = {-1, -1};
+    if (nullptr != p_output && 0 != pipe(i_pipe)) {
+        return false;
+    }
+    const pid_t i_child = fork();
+    if (0 > i_child) {
+        if (nullptr != p_output) {
+            close(i_pipe[0]);
+            close(i_pipe[1]);
+        }
+        return false;
+    }
+    if (0 == i_child) {
+        if (nullptr != p_output) {
+            dup2(i_pipe[1], STDOUT_FILENO);
+            close(i_pipe[0]);
+            close(i_pipe[1]);
+        }
+        const int i_null = open("/dev/null", O_WRONLY);
+        if (0 <= i_null) {
+            dup2(i_null, STDERR_FILENO);
+            close(i_null);
+        }
+        std::vector<char *> o_argv;
+        o_argv.reserve(o_arguments.size() + 1);
+        for (const std::string &s_argument : o_arguments) {
+            o_argv.push_back(const_cast<char *>(s_argument.c_str()));
+        }
+        o_argv.push_back(nullptr);
+        execvp(o_argv[0], o_argv.data());
+        _exit(127);
+    }
+    if (nullptr != p_output) {
+        close(i_pipe[1]);
+        char s_buffer[512];
+        ssize_t i_count = 0;
+        while (true) {
+            i_count = read(i_pipe[0], s_buffer, sizeof(s_buffer));
+            if (0 < i_count) {
+                p_output->append(s_buffer, static_cast<std::size_t>(i_count));
+            } else if (0 == i_count || EINTR != errno) {
+                break;
+            }
+        }
+        close(i_pipe[0]);
+    }
+    int i_wait_status = 0;
+    while (0 > waitpid(i_child, &i_wait_status, 0)) {
+        if (EINTR != errno) {
+            return false;
+        }
+    }
+    i_status = WIFEXITED(i_wait_status) ? WEXITSTATUS(i_wait_status) : -1;
+    return true;
+}
+
 std::optional<std::pair<int, int>> x11_position(GtkWindow *p_window) {
     const unsigned long u_window_id = x11_window_id(p_window);
     if (0 == u_window_id || !command_exists("xdotool")) {
         return std::nullopt;
     }
-    std::ostringstream o_command;
-    o_command << "xdotool getwindowgeometry --shell " << u_window_id << " 2>/dev/null";
-    FILE *p_pipe = popen(o_command.str().c_str(), "r");
-    if (nullptr == p_pipe) {
+    std::string s_output;
+    int i_status = -1;
+    if (!xdotool_run({"xdotool", "getwindowgeometry", "--shell",
+                      std::to_string(u_window_id)}, &s_output, i_status)
+        || 0 != i_status) {
         return std::nullopt;
     }
     std::map<std::string, std::string> o_values;
-    char s_line[512];
-    while (nullptr != std::fgets(s_line, sizeof(s_line), p_pipe)) {
-        std::string s_text(s_line);
-        while (!s_text.empty() && ('\n' == s_text.back() || '\r' == s_text.back())) {
-            s_text.pop_back();
+    std::istringstream o_lines(s_output);
+    std::string s_line;
+    while (std::getline(o_lines, s_line)) {
+        while (!s_line.empty() && ('\n' == s_line.back() || '\r' == s_line.back())) {
+            s_line.pop_back();
         }
-        const std::size_t i_equals = s_text.find('=');
+        const std::size_t i_equals = s_line.find('=');
         if (std::string::npos == i_equals) {
             continue;
         }
-        o_values[trim_spaces(s_text.substr(0, i_equals))] =
-            trim_spaces(s_text.substr(i_equals + 1));
+        o_values[trim_spaces(s_line.substr(0, i_equals))] =
+            trim_spaces(s_line.substr(i_equals + 1));
     }
-    pclose(p_pipe);
     const auto o_x = o_values.find("X");
     const auto o_y = o_values.find("Y");
     if (o_values.end() == o_x || o_values.end() == o_y) {
@@ -555,9 +622,11 @@ bool x11_move(GtkWindow *p_window, int i_x, int i_y) {
     if (0 == u_window_id || !command_exists("xdotool")) {
         return false;
     }
-    std::ostringstream o_command;
-    o_command << "xdotool windowmove " << u_window_id << ' ' << i_x << ' ' << i_y << " 2>/dev/null";
-    return 0 == std::system(o_command.str().c_str());
+    int i_status = -1;
+    return xdotool_run({"xdotool", "windowmove", std::to_string(u_window_id),
+                        std::to_string(i_x), std::to_string(i_y)},
+                       nullptr, i_status)
+           && 0 == i_status;
 }
 
 // Centre the window where the platform allows it.  Wayland does not let a client
