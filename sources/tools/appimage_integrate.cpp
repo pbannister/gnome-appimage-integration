@@ -5330,6 +5330,22 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
     return command_handler_status(o_integrator);
 }
 
+// Remove a handler file when present, reporting a failed removal so uninstall
+// does not claim success while a recorded path is still there.
+bool handler_remove_path(const std::string &s_path, const char *s_label) {
+    if (s_path.empty()) {
+        return true;
+    }
+    std::error_code o_error;
+    fs::remove(s_path, o_error);
+    if (o_error) {
+        std::cerr << "error: cannot remove " << s_label << ' ' << s_path << ": "
+                  << o_error.message() << '\n';
+        return false;
+    }
+    return true;
+}
+
 int command_handler_uninstall(const appimage_integrator_c &o_integrator) {
     const fs::path o_state_directory(o_integrator.appimage_integrator_state_directory());
     // Fall back to the pre-rename record, so an install from before the rename can
@@ -5393,33 +5409,41 @@ int command_handler_uninstall(const appimage_integrator_c &o_integrator) {
     // Remove the recorded icons, and both names this handler has used, because the
     // record being reversed may predate the rename.
     for (const std::string &s_icon : o_icons) {
-        fs::remove(s_icon, o_error);
-        o_error.clear();
+        if (!handler_remove_path(s_icon, "icon")) {
+            return EXIT_ERROR;
+        }
     }
     for (const char *s_icon_name : {HANDLER_ICON_NAME, HANDLER_LEGACY_ICON_NAME}) {
-        fs::remove((fs::path(s_icon_directory) / "scalable/apps"
-                    / (std::string(s_icon_name) + ".svg"))
-                       .string(),
-                   o_error);
-        o_error.clear();
+        const std::string s_icon =
+            (fs::path(s_icon_directory) / "scalable/apps"
+             / (std::string(s_icon_name) + ".svg"))
+                .string();
+        if (!handler_remove_path(s_icon, "handler icon")) {
+            return EXIT_ERROR;
+        }
     }
     for (const char *s_size : {"16", "24", "32", "48", "64", "128", "256", "512"}) {
         for (const char *s_icon_name : {HANDLER_ICON_NAME, HANDLER_LEGACY_ICON_NAME}) {
-            fs::remove((fs::path(s_icon_directory) / (std::string(s_size) + "x" + s_size + "/apps")
-                        / (std::string(s_icon_name) + ".png"))
-                           .string(),
-                       o_error);
-            o_error.clear();
+            const std::string s_icon =
+                (fs::path(s_icon_directory)
+                 / (std::string(s_size) + "x" + s_size + "/apps")
+                 / (std::string(s_icon_name) + ".png"))
+                    .string();
+            if (!handler_remove_path(s_icon, "handler icon")) {
+                return EXIT_ERROR;
+            }
         }
     }
     for (const char *s_mime_icon :
          {"application-vnd.appimage", "application-x-appimage",
           "application-x-iso9660-appimage"}) {
-        fs::remove((fs::path(s_icon_directory) / "scalable/mimetypes"
-                    / (std::string(s_mime_icon) + ".svg"))
-                       .string(),
-                   o_error);
-        o_error.clear();
+        const std::string s_icon =
+            (fs::path(s_icon_directory) / "scalable/mimetypes"
+             / (std::string(s_mime_icon) + ".svg"))
+                .string();
+        if (!handler_remove_path(s_icon, "MIME icon")) {
+            return EXIT_ERROR;
+        }
     }
     refresh_icon_cache(s_icon_directory);
     if (!s_mime_package.empty() && !s_mime_backup.empty()
@@ -5427,7 +5451,13 @@ int command_handler_uninstall(const appimage_integrator_c &o_integrator) {
         std::error_code o_restore_error;
         fs::copy_file(s_mime_backup, s_mime_package, fs::copy_options::overwrite_existing,
                       o_restore_error);
-        if (!o_restore_error && command_exists("update-mime-database")) {
+        if (o_restore_error) {
+            std::cerr << "error: cannot restore the MIME definition from "
+                      << s_mime_backup << " to " << s_mime_package << ": "
+                      << o_restore_error.message() << '\n';
+            return EXIT_ERROR;
+        }
+        if (command_exists("update-mime-database")) {
             const std::string s_mime_directory =
                 fs::path(s_mime_package).parent_path().parent_path().string();
             const std::string s_result = capture_command({"update-mime-database", s_mime_directory});
@@ -5436,9 +5466,10 @@ int command_handler_uninstall(const appimage_integrator_c &o_integrator) {
     } else if (b_mime_created && !s_mime_package.empty()) {
         // The definition was this tool's own, so there is no earlier one to restore:
         // removing it is what putting the machine back as it was means.
-        std::error_code o_remove_error;
-        if (fs::remove(s_mime_package, o_remove_error)
-            && command_exists("update-mime-database")) {
+        if (!handler_remove_path(s_mime_package, "MIME definition")) {
+            return EXIT_ERROR;
+        }
+        if (command_exists("update-mime-database")) {
             const std::string s_mime_directory =
                 fs::path(s_mime_package).parent_path().parent_path().string();
             const std::string s_result = capture_command({"update-mime-database", s_mime_directory});
@@ -5446,10 +5477,15 @@ int command_handler_uninstall(const appimage_integrator_c &o_integrator) {
         }
     }
     for (const std::string &s_path : {handler_desktop_path(o_integrator),
-                                      handler_legacy_desktop_path(o_integrator), s_manifest,
-                                      s_legacy_manifest}) {
-        fs::remove(s_path, o_error);
-        o_error.clear();
+                                      handler_legacy_desktop_path(o_integrator)}) {
+        if (!handler_remove_path(s_path, "handler entry")) {
+            return EXIT_ERROR;
+        }
+    }
+    for (const std::string &s_path : {s_manifest, s_legacy_manifest}) {
+        if (!handler_remove_path(s_path, "handler record")) {
+            return EXIT_ERROR;
+        }
     }
     std::cout << HANDLER_NAME << " removed and previous defaults restored\n";
     return command_handler_status(o_integrator);

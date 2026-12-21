@@ -215,4 +215,61 @@ grep -q 'application-x-executable' \
     "$DIRECTORY_NOBACKUP_DATA/mime/packages/appimage.xml" \
     || fail_test "the MIME definition was rewritten although its backup failed"
 
+echo "=== a handler file that cannot be removed is reported ==="
+DIRECTORY_UNLINK="$DIRECTORY_TEMP/unlink"
+DIRECTORY_UNLINK_DATA="$DIRECTORY_UNLINK/home/.local/share"
+mkdir -p "$DIRECTORY_UNLINK/home/.config"
+env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+    HOME="$DIRECTORY_UNLINK/home" \
+    XDG_DATA_HOME="$DIRECTORY_UNLINK_DATA" \
+    XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
+    XDG_CONFIG_HOME="$DIRECTORY_UNLINK/home/.config" \
+    "$DIRECTORY_BUILD/appimage-integrate" handler install \
+    > "$DIRECTORY_TEMP/unlink-install.txt" 2>&1 \
+    || fail_test "handler install failed in the unlink sandbox: $(cat "$DIRECTORY_TEMP/unlink-install.txt")"
+FILE_UNLINK_ICON="$DIRECTORY_UNLINK_DATA/icons/hicolor/scalable/apps/appimage-activator.svg"
+FILE_UNLINK_ENTRY="$DIRECTORY_UNLINK_DATA/applications/appimage-activator.desktop"
+FILE_UNLINK_MANIFEST="$DIRECTORY_UNLINK_DATA/gnome-appimage-integration/appimage-activator.manifest"
+if [ ! -f "$FILE_UNLINK_ICON" ]; then
+    fail_test "handler install did not write the icon in the unlink sandbox"
+fi
+rm -f "$FILE_UNLINK_ICON"
+mkdir "$FILE_UNLINK_ICON"
+printf 'keep' > "$FILE_UNLINK_ICON/keep"
+if env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+        HOME="$DIRECTORY_UNLINK/home" \
+        XDG_DATA_HOME="$DIRECTORY_UNLINK_DATA" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_UNLINK/home/.config" \
+        "$DIRECTORY_BUILD/appimage-integrate" handler uninstall \
+        > "$DIRECTORY_TEMP/unlink-icon.txt" 2>&1; then
+    fail_test "handler uninstall reported success although an icon could not be removed"
+fi
+grep -q 'cannot remove icon' "$DIRECTORY_TEMP/unlink-icon.txt" \
+    || fail_test "the refusal does not name the icon failure: $(cat "$DIRECTORY_TEMP/unlink-icon.txt")"
+if [ ! -f "$FILE_UNLINK_MANIFEST" ]; then
+    fail_test "handler uninstall removed its record although an icon could not be removed"
+fi
+if [ ! -f "$FILE_UNLINK_ENTRY" ]; then
+    fail_test "handler uninstall removed its entry although an icon could not be removed"
+fi
+rm -rf "$FILE_UNLINK_ICON"
+rm -f "$FILE_UNLINK_ENTRY"
+mkdir "$FILE_UNLINK_ENTRY"
+printf 'keep' > "$FILE_UNLINK_ENTRY/keep"
+if env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+        HOME="$DIRECTORY_UNLINK/home" \
+        XDG_DATA_HOME="$DIRECTORY_UNLINK_DATA" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_UNLINK/home/.config" \
+        "$DIRECTORY_BUILD/appimage-integrate" handler uninstall \
+        > "$DIRECTORY_TEMP/unlink-entry.txt" 2>&1; then
+    fail_test "handler uninstall reported success although its entry could not be removed"
+fi
+grep -q 'cannot remove handler entry' "$DIRECTORY_TEMP/unlink-entry.txt" \
+    || fail_test "the refusal does not name the handler entry failure: $(cat "$DIRECTORY_TEMP/unlink-entry.txt")"
+if [ ! -f "$FILE_UNLINK_MANIFEST" ]; then
+    fail_test "handler uninstall removed its record although its entry could not be removed"
+fi
+
 pass_test "handler MIME definition"
