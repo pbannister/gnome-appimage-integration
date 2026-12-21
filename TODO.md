@@ -2,6 +2,12 @@
 
 ## Pending
 
+* [ ] escape desktop entry values when writing launchers: encode backslashes and control characters in preserved and replacement values, so an embedded `\n` cannot inject keys into the launcher and localized values round-trip, with a launcher test (2026-12-21).
+* [ ] reject unsafe path components in CLI overrides and uninstall identifiers: `--desktop-file-name`, `--icon-name`, and identifiers must be single path components with no separators or `..`, so an override cannot escape the applications, icons, or state directory (2026-12-21).
+* [ ] validate UTF-8 strictly in the desktop entry reader: reject overlong encodings, UTF-16 surrogates, and code points above U+10FFFF, with unit tests for each shape (2026-12-21).
+* [ ] escape live-state values and page titles in `site-build.sh`: HTML-escape substituted state values and titles before template insertion, and cover both in `tests/01-site-build.sh` (2026-12-21).
+* [ ] refuse unsafe paths in the installer tarball: list the archive before extraction and reject absolute or parent-relative member names, with a malicious-tarball test in `tests/03-release-install.sh` (2026-12-21).
+
 * [x] fail closed when the installer has no SHA-256 tool: `scripts/install.sh` refuses an unverified download when neither `sha256sum` nor `shasum` is installed, unless `APPIMAGE_INTEGRATION_SKIP_VERIFY=1` asks for the skip, and `tests/03-release-install.sh` covers both outcomes (2026-12-21).
 * [x] include the raster activator icons in the release tarball: `scripts/release-package.sh` copies the `appimage-activator-<size>.png` files into `bin/icons/` and `share/icons/hicolor/<size>x<size>/apps/` as `program-install.sh` and `handler install` expect, and `tests/03-release-install.sh` checks the archive, prefix, and handler theme copies (2026-12-21).
 * [x] send the GitHub token only over HTTPS and require HTTPS pagination links: `http_get` and `download_file` attach the bearer token only to `https://` URLs, and a GitHub API next page over plain `http://` is refused, with tests in `tests/97-update-check.sh` and `tests/99-update-apply.sh` (2026-12-21).
