@@ -62,6 +62,11 @@ done
 # unable to install the handler's own icon at all.
 grep -qxF './bin/icons/appimage-activator.svg' "$DIRECTORY_TEMP/listing.txt" \
     || fail_test "the tarball has no ./bin/icons/appimage-activator.svg: $(cat "$DIRECTORY_TEMP/listing.txt")"
+for file_icon_expected in ./bin/icons/appimage-activator-48.png \
+    ./share/icons/hicolor/48x48/apps/appimage-activator.png; do
+    grep -qxF "$file_icon_expected" "$DIRECTORY_TEMP/listing.txt" \
+        || fail_test "the tarball has no $file_icon_expected: $(cat "$DIRECTORY_TEMP/listing.txt")"
+done
 if [ -x "$DIRECTORY_BUILD/appimage-activator" ]; then
     grep -qxF './bin/appimage-activator' "$DIRECTORY_TEMP/listing.txt" \
         || fail_test "the tarball has no activator although one was built"
@@ -101,6 +106,12 @@ done
 if [ ! -f "$DIRECTORY_PREFIX/share/icons/hicolor/scalable/apps/appimage-activator.svg" ]; then
     fail_test "the installer did not install the activator icon"
 fi
+for file_icon_installed in "$DIRECTORY_PREFIX/bin/icons/appimage-activator-48.png" \
+    "$DIRECTORY_PREFIX/share/icons/hicolor/48x48/apps/appimage-activator.png"; do
+    if [ ! -f "$file_icon_installed" ]; then
+        fail_test "the installer did not install the raster icon $file_icon_installed"
+    fi
+done
 if [ ! -f "$DIRECTORY_PREFIX/VERSION" ]; then
     fail_test "the installer did not install the version file"
 fi
@@ -120,6 +131,9 @@ if command -v xdg-mime >/dev/null 2>&1; then
     # The handler's own icon, which needs the icon source the tarball must carry.
     if [ ! -f "$DIRECTORY_HOME/.local/share/icons/hicolor/scalable/apps/appimage-activator.svg" ]; then
         fail_test "the installer did not install the handler icon from the release layout"
+    fi
+    if [ ! -f "$DIRECTORY_HOME/.local/share/icons/hicolor/48x48/apps/appimage-activator.png" ]; then
+        fail_test "the installer did not install a raster handler icon from the release layout"
     fi
     # A machine that never had an AppImage MIME definition gets one.
     FILE_MIME_DEFINITION="$DIRECTORY_HOME/.local/share/mime/packages/appimage.xml"

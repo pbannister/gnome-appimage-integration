@@ -86,6 +86,19 @@ if [ -f "$FILE_ICON" ]; then
     # handler's icon at all from a release.
     mkdir -p "$DIRECTORY_STAGE/bin/icons"
     cp "$FILE_ICON" "$DIRECTORY_STAGE/bin/icons/appimage-activator.svg"
+    # The raster copies travel beside the tool and in the theme, matching
+    # program-install.sh and the sizes `handler install` looks for.
+    directory_icon=$(dirname -- "$FILE_ICON")
+    for size_icon in 16 24 32 48 64 128 256 512; do
+        FILE_PNG_SOURCE="$directory_icon/appimage-activator-$size_icon.png"
+        if [ -f "$FILE_PNG_SOURCE" ]; then
+            cp "$FILE_PNG_SOURCE" \
+                "$DIRECTORY_STAGE/bin/icons/appimage-activator-$size_icon.png"
+            directory_png="$DIRECTORY_STAGE/share/icons/hicolor/${size_icon}x${size_icon}/apps"
+            mkdir -p "$directory_png"
+            cp "$FILE_PNG_SOURCE" "$directory_png/appimage-activator.png"
+        fi
+    done
 fi
 
 cp "$REPOSITORY_ROOT/README.md" "$DIRECTORY_STAGE/README.md"
@@ -139,7 +152,9 @@ tools without that step, and \`appimage-integrate handler uninstall\` reverses i
 | \`bin/appimage-integrate\` | plan, install, uninstall, list, refresh, migrate, update, windows, audit |
 | \`bin/appimage-activator\` | the GTK4 window the launchers and the handler open |
 | \`bin/icons/appimage-activator.svg\` | the activator icon, beside the tool |
+| \`bin/icons/appimage-activator-<size>.png\` | raster copies of the activator icon, beside the tool |
 | \`share/icons/hicolor/scalable/apps/appimage-activator.svg\` | the activator icon, in the prefix's icon theme |
+| \`share/icons/hicolor/<size>x<size>/apps/appimage-activator.png\` | raster copies of the activator icon, in the theme |
 | \`VERSION\` | the version these binaries report |
 
 $ACTIVATOR_LINE
