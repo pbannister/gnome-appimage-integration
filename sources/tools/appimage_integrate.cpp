@@ -2031,6 +2031,17 @@ std::string next_link_from_headers(const std::string &s_headers) {
     return {};
 }
 
+// The directory for scratch files: the runtime directory, then TMPDIR, then /tmp.
+std::string temporary_directory() {
+    for (const char *s_name : {"XDG_RUNTIME_DIR", "TMPDIR"}) {
+        const char *s_value = std::getenv(s_name);
+        if (nullptr != s_value && '\0' != s_value[0]) {
+            return s_value;
+        }
+    }
+    return "/tmp";
+}
+
 // Hold a curl config file containing the GitHub Authorization header with mode
 // 0600 so the bearer token never appears in curl's process arguments.
 class curl_header_config_c {
@@ -2039,10 +2050,7 @@ public:
         if (s_token.empty()) {
             return;
         }
-        const char *p_runtime = std::getenv("XDG_RUNTIME_DIR");
-        const std::string s_base =
-            (nullptr != p_runtime && '\0' != p_runtime[0]) ? p_runtime : "/tmp";
-        std::string s_template = s_base + "/gnome-appimage-curl-XXXXXX";
+        std::string s_template = temporary_directory() + "/gnome-appimage-curl-XXXXXX";
         std::vector<char> o_buffer(s_template.begin(), s_template.end());
         o_buffer.push_back('\0');
         const int i_descriptor = mkstemp(o_buffer.data());
@@ -5251,9 +5259,7 @@ bool has_display() {
 
 // Write a report to a private temporary file for `zenity --text-info --filename`.
 std::string write_temp_report(const std::string &s_text) {
-    const char *s_runtime = std::getenv("XDG_RUNTIME_DIR");
-    std::string s_template =
-        std::string(nullptr == s_runtime ? "/tmp" : s_runtime) + "/appimage-report-XXXXXX";
+    std::string s_template = temporary_directory() + "/appimage-report-XXXXXX";
     std::vector<char> o_buffer(s_template.begin(), s_template.end());
     o_buffer.push_back('\0');
     const int i_descriptor = mkstemp(o_buffer.data());
@@ -5261,9 +5267,29 @@ std::string write_temp_report(const std::string &s_text) {
         return {};
     }
     const std::string s_path = o_buffer.data();
-    const ssize_t i_written = write(i_descriptor, s_text.data(), s_text.size());
-    close(i_descriptor);
-    if (0 > i_written || static_cast<std::size_t>(i_written) != s_text.size()) {
+    bool b_ok = true;
+    const char *p_data = s_text.data();
+    std::size_t u_remaining = s_text.size();
+    while (0 < u_remaining) {
+        const ssize_t i_written = write(i_descriptor, p_data, u_remaining);
+        if (0 > i_written) {
+            if (EINTR == errno) {
+                continue;
+            }
+            b_ok = false;
+            break;
+        }
+        if (0 == i_written) {
+            b_ok = false;
+            break;
+        }
+        p_data += i_written;
+        u_remaining -= static_cast<std::size_t>(i_written);
+    }
+    if (0 != close(i_descriptor)) {
+        b_ok = false;
+    }
+    if (!b_ok) {
         unlink(s_path.c_str());
         return {};
     }

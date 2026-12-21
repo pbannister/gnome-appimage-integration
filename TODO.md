@@ -2,6 +2,12 @@
 
 ## Pending
 
+* [x] harden temporary files for signature verification and zenity reports: an empty `XDG_RUNTIME_DIR` is treated as unset, the directory falls back to `TMPDIR` then `/tmp`, and all bytes are written handling partial writes and `EINTR`, with `tests/92-appimage-signature.sh` covering an empty `XDG_RUNTIME_DIR` and cleanup (2026-12-21).
+* [ ] reject malformed and non-finite JSON numbers: require JSON number grammar, reject overflow to infinity, and cover the bad shapes in `tests/json_reader_test.cpp` (2026-12-21).
+* [ ] bound update downloads to the announced size: pass `--max-filesize` to curl in `download_file` when the transport announced a size, report a file larger than announced clearly, and cover it in `tests/99-update-apply.sh` (2026-12-21).
+* [ ] handle names with spaces in the live-state reset sweep: read `find` output line by line instead of word-splitting, and cover a displaced launcher whose name has a space in `tests/06-live-state.sh` (2026-12-21).
+* [ ] write integration files atomically: replace `write_file_bytes` with a `mkstemp` temporary in the same directory, write all bytes, preserve an existing file's mode, and rename it over the target so a failed write cannot truncate a launcher, icon, or manifest (2026-12-21).
+
 * [x] escape desktop entry values when writing launchers: backslashes and control characters in preserved and replacement values are encoded, so an embedded `\n` cannot inject keys into the launcher and localized values round-trip, with `tests/77-launcher-escaping.sh` covering the launcher (2026-12-21).
 * [x] reject unsafe path components in CLI overrides and uninstall identifiers: `--desktop-file-name`, `--icon-name`, and identifiers must be single path components with no separators or `..`, so an override cannot escape the applications, icons, or state directory, covered by `tests/78-override-paths.sh` (2026-12-21).
 * [x] validate UTF-8 strictly in the desktop entry reader: overlong encodings, UTF-16 surrogates, truncated sequences, and code points above U+10FFFF are rejected, with unit tests for each shape and a valid four-byte sequence in `tests/desktop_entry_reader_test.cpp` (2026-12-21).

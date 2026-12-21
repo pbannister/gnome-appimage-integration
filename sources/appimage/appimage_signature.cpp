@@ -133,6 +133,16 @@ bool capture_process(const std::vector<std::string> &o_arguments, std::string &s
     return false;
 }
 
+std::string temp_directory() {
+    for (const char *s_name : {"XDG_RUNTIME_DIR", "TMPDIR"}) {
+        const char *s_value = std::getenv(s_name);
+        if (nullptr != s_value && '\0' != s_value[0]) {
+            return s_value;
+        }
+    }
+    return "/tmp";
+}
+
 // A temporary file that removes itself.
 class temp_file_c {
 public:
@@ -146,9 +156,7 @@ public:
     temp_file_c &operator=(const temp_file_c &) = delete;
 
     bool temp_file_write_text(const std::string &s_content) {
-        const char *s_runtime = std::getenv("XDG_RUNTIME_DIR");
-        std::string s_template =
-            std::string(nullptr == s_runtime ? "/tmp" : s_runtime) + "/appimage-signature-XXXXXX";
+        std::string s_template = temp_directory() + "/appimage-signature-XXXXXX";
         std::vector<char> o_buffer(s_template.begin(), s_template.end());
         o_buffer.push_back('\0');
         const int i_descriptor = mkstemp(o_buffer.data());
@@ -156,10 +164,33 @@ public:
             return false;
         }
         s_path_ = o_buffer.data();
-        const ssize_t i_written =
-            ::write(i_descriptor, s_content.data(), s_content.size());
-        close(i_descriptor);
-        return i_written == static_cast<ssize_t>(s_content.size());
+        bool b_ok = true;
+        const char *p_data = s_content.data();
+        std::size_t u_remaining = s_content.size();
+        while (0 < u_remaining) {
+            const ssize_t i_written = ::write(i_descriptor, p_data, u_remaining);
+            if (0 > i_written) {
+                if (EINTR == errno) {
+                    continue;
+                }
+                b_ok = false;
+                break;
+            }
+            if (0 == i_written) {
+                b_ok = false;
+                break;
+            }
+            p_data += i_written;
+            u_remaining -= static_cast<std::size_t>(i_written);
+        }
+        if (0 != close(i_descriptor)) {
+            b_ok = false;
+        }
+        if (!b_ok) {
+            std::remove(s_path_.c_str());
+            s_path_.clear();
+        }
+        return b_ok;
     }
 
     const std::string &temp_file_path() const {
