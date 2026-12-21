@@ -16,8 +16,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -186,15 +188,62 @@ bool is_single_path_component(const std::string &s_value) {
 
 bool write_file_bytes(const std::string &s_path, const std::string &s_data, std::string &s_error) {
     std::error_code o_error;
-    fs::create_directories(fs::path(s_path).parent_path(), o_error);
-    std::ofstream o_output(s_path, std::ios::binary | std::ios::trunc);
-    if (!o_output) {
-        s_error = "cannot write " + s_path;
+    const fs::path o_path(s_path);
+    const fs::path o_directory = o_path.parent_path();
+    if (!o_directory.empty()) {
+        fs::create_directories(o_directory, o_error);
+        if (o_error) {
+            s_error = "cannot create the directory for " + s_path;
+            return false;
+        }
+    }
+    mode_t u_mode = S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH;
+    struct stat o_status = {};
+    if (0 == stat(s_path.c_str(), &o_status) && S_ISREG(o_status.st_mode)) {
+        u_mode = o_status.st_mode & 07777;
+    }
+    std::string s_template = s_path + ".tmp.XXXXXX";
+    std::vector<char> o_template(s_template.begin(), s_template.end());
+    o_template.push_back('\0');
+    const int i_descriptor = mkstemp(o_template.data());
+    if (0 > i_descriptor) {
+        s_error = "cannot create a temporary file for " + s_path;
         return false;
     }
-    o_output.write(s_data.data(), static_cast<std::streamsize>(s_data.size()));
-    if (!o_output.good()) {
+    const std::string s_temp = o_template.data();
+    bool b_ok = 0 == fchmod(i_descriptor, u_mode);
+    const char *p_data = s_data.data();
+    std::size_t u_remaining = s_data.size();
+    while (b_ok && 0 < u_remaining) {
+        const ssize_t i_written = write(i_descriptor, p_data, u_remaining);
+        if (0 > i_written) {
+            if (EINTR == errno) {
+                continue;
+            }
+            b_ok = false;
+            break;
+        }
+        if (0 == i_written) {
+            b_ok = false;
+            break;
+        }
+        p_data += i_written;
+        u_remaining -= static_cast<std::size_t>(i_written);
+    }
+    if (0 != close(i_descriptor)) {
+        b_ok = false;
+    }
+    if (!b_ok) {
+        std::error_code o_remove_error;
+        fs::remove(s_temp, o_remove_error);
         s_error = "failed while writing " + s_path;
+        return false;
+    }
+    fs::rename(s_temp, s_path, o_error);
+    if (o_error) {
+        std::error_code o_remove_error;
+        fs::remove(s_temp, o_remove_error);
+        s_error = "cannot replace " + s_path + ": " + o_error.message();
         return false;
     }
     return true;

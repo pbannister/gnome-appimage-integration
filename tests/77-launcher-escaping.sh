@@ -84,5 +84,18 @@ if [ "$(grep -c '^Hidden=true$' "$FILE_LAUNCHER" || true)" -ne 0 ]; then
     fail_test "the window class injected a key into the launcher"
 fi
 
+echo "=== rewriting keeps the file mode and leaves no temporary file ==="
+chmod 640 "$FILE_LAUNCHER"
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --yes --no-move \
+    --wm-class EscapeClass "$DIRECTORY_TEMP/Escape.AppImage" \
+    > "$DIRECTORY_TEMP/reinstall.txt" 2>&1 \
+    || fail_test "re-install after chmod failed: $(cat "$DIRECTORY_TEMP/reinstall.txt")"
+if [ "$(stat -c %a "$FILE_LAUNCHER" 2>/dev/null)" != "640" ]; then
+    fail_test "the rewritten launcher did not keep its mode: $(stat -c %a "$FILE_LAUNCHER" 2>/dev/null)"
+fi
+if find "$DIRECTORY_DATA" -name '*.tmp.*' | grep -q .; then
+    fail_test "an atomic write left a temporary file behind"
+fi
+
 pass_test "launcher escaping"
 exit 0
