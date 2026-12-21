@@ -159,6 +159,11 @@ members_bundle=$(tar -tzf "$FILE_BUNDLE") || fail 'cannot list the bundle archiv
 if printf '%s\n' "$members_bundle" | grep -Eq '(^|/)\.\.(/|$)|^/'; then
     fail 'the bundle archive contains an unsafe path'
 fi
+verbose_members=$(tar -tvzf "$FILE_BUNDLE") || fail 'cannot list the bundle archive'
+if printf '%s\n' "$verbose_members" \
+    | awk '$1 !~ /^[-d]/ { found = 1 } END { exit found ? 0 : 1 }'; then
+    fail 'the bundle archive contains an unsafe member type'
+fi
 tar -xzf "$FILE_BUNDLE" -C "$DIRECTORY_UNPACK"
 
 [ -f "$DIRECTORY_UNPACK/VERSION" ] || fail 'bundle archive has no VERSION file'

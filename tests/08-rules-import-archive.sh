@@ -67,6 +67,42 @@ if [ -d "$DIRECTORY_PROJECT_EVIL/common.in" ]; then
     fail_test "the unsafe archive was imported"
 fi
 
+FILE_LINK="$DIRECTORY_TEMP/link.tar.gz"
+python3 - "$FILE_LINK" "$DIRECTORY_TEMP/manifest.sha" <<'PYTHON'
+import hashlib
+import io
+import sys
+import tarfile
+
+bundle_path, hash_path = sys.argv[1], sys.argv[2]
+ok_data = b"ok\n"
+manifest = (hashlib.sha256(ok_data).hexdigest() + "  ok.txt\n").encode()
+open(hash_path, "w").write(hashlib.sha256(manifest).hexdigest())
+with tarfile.open(bundle_path, "w:gz") as archive:
+    for name, data in [("VERSION", b"2026-12-21.1\n"),
+                       ("MANIFEST.sha256", manifest), ("ok.txt", ok_data)]:
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        archive.addfile(info, io.BytesIO(data))
+    link = tarfile.TarInfo("evil-link")
+    link.type = tarfile.SYMTYPE
+    link.linkname = "/etc/passwd"
+    archive.addfile(link)
+PYTHON
+DIRECTORY_PROJECT_LINK="$DIRECTORY_TEMP/project-link"
+write_lock "$DIRECTORY_PROJECT_LINK" "$FILE_LINK"
+if env RULES_BUNDLE="$FILE_LINK" RULES_CACHE_DIR="$DIRECTORY_TEMP/cache" \
+        RULES_STORE_DIR="$DIRECTORY_TEMP/store" TMPDIR="$DIRECTORY_TEMP/tmp" \
+        sh "$REPOSITORY_ROOT/scripts/rules-import.sh" "$DIRECTORY_PROJECT_LINK" \
+        > "$DIRECTORY_TEMP/link.txt" 2>&1; then
+    fail_test "rules-import accepted an archive containing a symlink"
+fi
+grep -q 'unsafe member type' "$DIRECTORY_TEMP/link.txt" \
+    || fail_test "the refusal does not name the unsafe member type: $(cat "$DIRECTORY_TEMP/link.txt")"
+if [ -d "$DIRECTORY_PROJECT_LINK/common.in" ]; then
+    fail_test "the archive containing a symlink was imported"
+fi
+
 FILE_GOOD="$DIRECTORY_TEMP/good.tar.gz"
 make_bundle "$FILE_GOOD" "$DIRECTORY_TEMP/manifest.sha" no
 DIRECTORY_PROJECT_FETCH="$DIRECTORY_TEMP/project-fetch"
