@@ -243,6 +243,9 @@ check_identity_mismatch Mtime Probe.AppImage \
 check_identity_mismatch BadMtime Probe.AppImage \
     'MTime is not a date this tool can parse: Fri, 32 Jan 2027 00:00:00 +0000' \
     'MTime: Fri, 32 Jan 2027 00:00:00 +0000'
+check_identity_mismatch WrongDay Probe.AppImage \
+    'MTime is not a date this tool can parse: Mon, 01 Jan 2027 00:00:00 +0000' \
+    'MTime: Mon, 01 Jan 2027 00:00:00 +0000'
 check_identity_mismatch Filename ProbeCopy.AppImage \
     'Filename differs: offered ProbeCopy.AppImage' ''
 

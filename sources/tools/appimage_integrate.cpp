@@ -2649,6 +2649,27 @@ bool parse_zsync_mtime(const std::string &s_text, std::time_t &o_time) {
             || o_round.tm_min != o_tm.tm_min || o_round.tm_sec != o_tm.tm_sec) {
             continue;
         }
+        if (std::string::npos != std::string(s_format).find("%a")) {
+            static const char *WEEKDAYS[] = {"Sun", "Mon", "Tue", "Wed",
+                                             "Thu", "Fri", "Sat"};
+            if (3 > s_text.size()) {
+                continue;
+            }
+            bool b_weekday_matches = 0 <= o_round.tm_wday && 6 >= o_round.tm_wday;
+            if (b_weekday_matches) {
+                for (int i_index = 0; i_index < 3; i_index++) {
+                    if (std::tolower(static_cast<unsigned char>(s_text[i_index]))
+                        != std::tolower(static_cast<unsigned char>(
+                               WEEKDAYS[o_round.tm_wday][i_index]))) {
+                        b_weekday_matches = false;
+                        break;
+                    }
+                }
+            }
+            if (!b_weekday_matches) {
+                continue;
+            }
+        }
         std::time_t o_value = o_local;
         if (std::string::npos != std::string(s_format).find("%z")) {
             o_value -= o_tm.tm_gmtoff;
