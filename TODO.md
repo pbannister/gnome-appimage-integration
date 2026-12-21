@@ -4,7 +4,7 @@
 
 * [x] stop double-escaping live-state values: `site-state-fetch.sh` sanitizes home paths but leaves HTML escaping to `site-build.sh`, and `tests/01-site-state-fetch.sh` checks the fetched value renders once in the built page (2026-12-21).
 * [x] harden rules import: `scripts/rules-import.sh` restricts curl to HTTP(S) and lists the bundle archive before extraction to reject unsafe member paths, with a test in `tests/08-rules-import-archive.sh` (2026-12-21).
-* [ ] fail on unreadable transaction snapshots: `snapshot_file` reports a read failure instead of recording empty content, so an update or rollback stops before writing and cannot restore a launcher or manifest as empty, with a test in `tests/99-update-apply.sh` (2026-12-21).
+* [x] fail on unreadable transaction snapshots: `snapshot_file` reports a read failure instead of recording empty content, so an update or rollback stops before writing and cannot restore a launcher or manifest as empty, with a test in `tests/99-update-apply.sh` (2026-12-21).
 
 * [x] validate zsync `MTime:` dates strictly: a date that normalizes to another day (such as `32 Jan`) is rejected instead of accepted as a valid timestamp, with `tests/97-update-check.sh` covering it (2026-12-21).
 * [x] bound ELF section header parsing: section header entries smaller than the ELF class requires, offsets and counts that overflow or pass the file end, and oversized section name tables are rejected before allocation, with tests in `tests/appimage_reader_test.cpp` (2026-12-21).

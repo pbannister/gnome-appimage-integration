@@ -94,6 +94,8 @@ make_payload "$DIRECTORY_TEMP/insecure" 1.0.0 Insecure "Insecure App" insecure-o
 make_payload "$DIRECTORY_TEMP/insecure-new" 2.0.0 Insecure "Insecure App" insecure-new-and-longer
 make_payload "$DIRECTORY_TEMP/toolarge" 1.0.0 TooLarge "Too Large App" toolarge-old
 make_payload "$DIRECTORY_TEMP/toolarge-new" 2.0.0 TooLarge "Too Large App" toolarge-new-and-longer
+make_payload "$DIRECTORY_TEMP/unreadable" 1.0.0 Unreadable "Unreadable App" unreadable-old
+make_payload "$DIRECTORY_TEMP/unreadable-new" 2.0.0 Unreadable "Unreadable App" unreadable-new-and-longer
 
 DIRECTORY_WWW="$DIRECTORY_TEMP/www"
 mkdir -p "$DIRECTORY_WWW"
@@ -188,6 +190,18 @@ FILE_TOOLARGE_LEN=$(wc -c < "$DIRECTORY_WWW/TooLarge-2.0.0-x86_64.AppImage" | tr
 printf 'zsync: 0.6.2\nFilename: TooLarge-2.0.0-x86_64.AppImage\nURL: TooLarge-2.0.0-x86_64.AppImage\nLength: %s\n' \
     "$((FILE_TOOLARGE_LEN - 1000))" \
     > "$DIRECTORY_WWW/TooLarge-latest-x86_64.AppImage.zsync"
+
+# A simple update used to exercise a snapshot failure on an unreadable launcher.
+build_appimage_with_upd "$DIRECTORY_TEMP/unreadable" "$DIRECTORY_TEMP/Unreadable.AppImage" \
+    "$BASE_URL/Unreadable-latest-x86_64.AppImage.zsync"
+build_appimage_with_upd "$DIRECTORY_TEMP/unreadable-new" \
+    "$DIRECTORY_WWW/Unreadable-2.0.0-x86_64.AppImage" \
+    "$BASE_URL/Unreadable-latest-x86_64.AppImage.zsync"
+cat > "$DIRECTORY_WWW/Unreadable-latest-x86_64.AppImage.zsync" <<'ZSYNC'
+zsync: 0.6.2
+Filename: Unreadable-2.0.0-x86_64.AppImage
+URL: Unreadable-2.0.0-x86_64.AppImage
+ZSYNC
 
 # A valid AppImage whose own .sha256_sig does not match it, which is what a corrupted or
 # substituted download looks like.
@@ -499,6 +513,33 @@ fi
 if [ -f "$FILE_TOO_LARGE.part" ] \
         || [ -f "$DIRECTORY_HOME/Applications/TooLarge-2.0.0-x86_64.AppImage" ]; then
     fail_test "the refused oversized download was left behind"
+fi
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "=== an unreadable launcher stops the update before writing ==="
+    FILE_UNREADABLE="$DIRECTORY_HOME/Applications/Unreadable.AppImage"
+    run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes \
+        "$DIRECTORY_TEMP/Unreadable.AppImage" > /dev/null 2>&1
+    FILE_UNREADABLE_LAUNCHER="$DIRECTORY_APPLICATIONS/org.example.Unreadable.desktop"
+    HASH_UNREADABLE=$(hash_of "$FILE_UNREADABLE")
+    HASH_UNREADABLE_LAUNCHER=$(hash_of "$FILE_UNREADABLE_LAUNCHER")
+    chmod 000 "$FILE_UNREADABLE_LAUNCHER"
+    if run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --force --yes \
+            "$FILE_UNREADABLE" > "$DIRECTORY_TEMP/unreadable.txt" 2>&1; then
+        chmod 644 "$FILE_UNREADABLE_LAUNCHER"
+        fail_test "an update with an unreadable launcher succeeded"
+    fi
+    chmod 644 "$FILE_UNREADABLE_LAUNCHER"
+    grep -q 'cannot read' "$DIRECTORY_TEMP/unreadable.txt" \
+        || fail_test "the refusal does not say the launcher could not be read: $(cat "$DIRECTORY_TEMP/unreadable.txt")"
+    if [ "$(hash_of "$FILE_UNREADABLE")" != "$HASH_UNREADABLE" ] \
+            || [ "$(hash_of "$FILE_UNREADABLE_LAUNCHER")" != "$HASH_UNREADABLE_LAUNCHER" ]; then
+        fail_test "the refused update changed the working file or launcher"
+    fi
+    if [ -f "$DIRECTORY_HOME/Applications/Unreadable-2.0.0-x86_64.AppImage" ] \
+            || [ -f "$FILE_UNREADABLE.part" ]; then
+        fail_test "the refused update left a new file or part file behind"
+    fi
 fi
 
 echo "=== a mismatch in the file's own signature is refused ==="

@@ -3380,13 +3380,14 @@ struct file_snapshot_o {
     std::string s_content;
 };
 
-void snapshot_file(std::vector<file_snapshot_o> &o_snapshots, const std::string &s_path) {
+bool snapshot_file(std::vector<file_snapshot_o> &o_snapshots, const std::string &s_path,
+                   std::string &s_error) {
     if (s_path.empty()) {
-        return;
+        return true;
     }
     for (const file_snapshot_o &o_existing : o_snapshots) {
         if (o_existing.path == s_path) {
-            return;
+            return true;
         }
     }
     file_snapshot_o o_snapshot;
@@ -3400,15 +3401,22 @@ void snapshot_file(std::vector<file_snapshot_o> &o_snapshots, const std::string 
             o_snapshot.o_permissions = o_status.permissions();
         }
         std::ifstream o_input(s_path, std::ios::binary);
-        if (o_input) {
-            std::ostringstream o_data;
-            o_data << o_input.rdbuf();
-            o_snapshot.s_content = o_data.str();
+        if (!o_input) {
+            s_error = "cannot read " + s_path;
+            return false;
         }
+        std::ostringstream o_data;
+        o_data << o_input.rdbuf();
+        if (o_input.bad()) {
+            s_error = "failed while reading " + s_path;
+            return false;
+        }
+        o_snapshot.s_content = o_data.str();
     } else {
         o_snapshot.b_existed = fs::exists(s_path, o_error);
     }
     o_snapshots.push_back(std::move(o_snapshot));
+    return true;
 }
 
 bool restore_file_snapshots(const std::vector<file_snapshot_o> &o_snapshots) {
@@ -3450,29 +3458,41 @@ bool restore_file_snapshots(const std::vector<file_snapshot_o> &o_snapshots) {
     return b_ok;
 }
 
-void snapshot_plan_files(const appimage_integrator_c &o_integrator,
+bool snapshot_plan_files(const appimage_integrator_c &o_integrator,
                          const integration_plan_o &o_plan,
-                         std::vector<file_snapshot_o> &o_snapshots) {
-    snapshot_file(o_snapshots, o_plan.manifest_path);
-    snapshot_file(o_snapshots, o_plan.desktop_entry_path);
+                         std::vector<file_snapshot_o> &o_snapshots, std::string &s_error) {
+    if (!snapshot_file(o_snapshots, o_plan.manifest_path, s_error)
+        || !snapshot_file(o_snapshots, o_plan.desktop_entry_path, s_error)) {
+        return false;
+    }
     const std::string &s_icon_directory = o_integrator.appimage_integrator_icon_directory();
     for (const integration_icon_o &o_icon : o_plan.icons) {
-        snapshot_file(o_snapshots,
-                      (fs::path(s_icon_directory) / o_icon.size_directory / "apps"
-                       / (o_plan.icon_name + o_icon.extension))
-                          .string());
+        if (!snapshot_file(o_snapshots,
+                           (fs::path(s_icon_directory) / o_icon.size_directory / "apps"
+                            / (o_plan.icon_name + o_icon.extension))
+                               .string(),
+                           s_error)) {
+            return false;
+        }
     }
     const std::string &s_mime_directory = o_integrator.appimage_integrator_mime_directory();
     for (const integration_mime_package_o &o_package : o_plan.mime_package_files) {
-        snapshot_file(o_snapshots,
-                      (fs::path(s_mime_directory) / o_package.installed_name).string());
+        if (!snapshot_file(o_snapshots,
+                           (fs::path(s_mime_directory) / o_package.installed_name).string(),
+                           s_error)) {
+            return false;
+        }
     }
     const std::string &s_appstream_directory =
         o_integrator.appimage_integrator_appstream_directory();
     for (const integration_appstream_package_o &o_package : o_plan.appstream_package_files) {
-        snapshot_file(o_snapshots,
-                      (fs::path(s_appstream_directory) / o_package.installed_name).string());
+        if (!snapshot_file(o_snapshots,
+                           (fs::path(s_appstream_directory) / o_package.installed_name).string(),
+                           s_error)) {
+            return false;
+        }
     }
+    return true;
 }
 
 std::set<std::string> directory_entry_names(const std::string &s_directory) {
@@ -3777,11 +3797,19 @@ bool apply_update(const appimage_integrator_c &o_integrator,
 
     std::vector<file_snapshot_o> o_snapshots;
     for (const installed_appimage_o &o_entry : o_matching) {
-        snapshot_file(o_snapshots, o_entry.manifest_path);
-        snapshot_file(o_snapshots, o_entry.desktop_entry_path);
+        if (!snapshot_file(o_snapshots, o_entry.manifest_path, s_error)
+            || !snapshot_file(o_snapshots, o_entry.desktop_entry_path, s_error)) {
+            add_attempt_step(o_result, "could not snapshot a launcher or record: " + s_error);
+            undo_prepared_file();
+            return false;
+        }
     }
     for (const integration_plan_o &o_plan : o_plans) {
-        snapshot_plan_files(o_integrator, o_plan, o_snapshots);
+        if (!snapshot_plan_files(o_integrator, o_plan, o_snapshots, s_error)) {
+            add_attempt_step(o_result, "could not snapshot a launcher or record: " + s_error);
+            undo_prepared_file();
+            return false;
+        }
     }
     const std::string s_backup_directory =
         (fs::path(o_integrator.appimage_integrator_state_directory()) / "backup").string();
@@ -4043,12 +4071,23 @@ int command_update_rollback(const appimage_integrator_c &o_integrator,
     }
 
     std::vector<file_snapshot_o> o_snapshots;
+    std::string s_snapshot_error;
     for (const installed_appimage_o &o_entry : o_records) {
-        snapshot_file(o_snapshots, o_entry.manifest_path);
-        snapshot_file(o_snapshots, o_entry.desktop_entry_path);
+        if (!snapshot_file(o_snapshots, o_entry.manifest_path, s_snapshot_error)
+            || !snapshot_file(o_snapshots, o_entry.desktop_entry_path, s_snapshot_error)) {
+            undo_file_rollback();
+            std::cerr << "error: cannot snapshot a launcher or record: " << s_snapshot_error
+                      << '\n';
+            return EXIT_ERROR;
+        }
     }
     for (const integration_plan_o &o_plan : o_plans) {
-        snapshot_plan_files(o_integrator, o_plan, o_snapshots);
+        if (!snapshot_plan_files(o_integrator, o_plan, o_snapshots, s_snapshot_error)) {
+            undo_file_rollback();
+            std::cerr << "error: cannot snapshot a launcher or record: " << s_snapshot_error
+                      << '\n';
+            return EXIT_ERROR;
+        }
     }
     const std::string s_backup_directory =
         (fs::path(o_integrator.appimage_integrator_state_directory()) / "backup").string();
