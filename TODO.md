@@ -4,7 +4,7 @@
 
 * [x] reject icon theme path traversal: theme names from `Inherits` and directory entries from `Directories` must stay inside the icons directory, with unit tests in `tests/icon_theme_locator_test.cpp` (2026-12-21).
 * [x] reject unusable offered file names: a transport filename that is `.`, `..`, empty, or contains a control character is refused instead of used for the update destination, with a test in `tests/97-update-check.sh` (2026-12-21).
-* [ ] validate desktop entry locale suffixes: a localized key with a locale containing whitespace or path punctuation is rejected by the reader, with tests in `tests/desktop_entry_reader_test.cpp` (2026-12-21).
+* [x] validate desktop entry locale suffixes: a localized key with a locale containing whitespace or path punctuation is rejected by the reader, with tests in `tests/desktop_entry_reader_test.cpp` (2026-12-21).
 * [ ] bound gpg output during signature checks: `capture_process` stops and kills gpg after 1 MiB and reports that it produced too much output, with a fake-gpg test in `tests/92-appimage-signature.sh` (2026-12-21).
 
 * [x] stop double-escaping live-state values: `site-state-fetch.sh` sanitizes home paths but leaves HTML escaping to `site-build.sh`, and `tests/01-site-state-fetch.sh` checks the fetched value renders once in the built page (2026-12-21).

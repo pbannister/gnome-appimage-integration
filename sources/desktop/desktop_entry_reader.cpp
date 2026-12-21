@@ -178,6 +178,22 @@ void decode_value(const std::string &s_raw, std::string &s_decoded,
     }
 }
 
+bool is_valid_locale(const std::string &s_locale) {
+    if (s_locale.empty()) {
+        return false;
+    }
+    for (const char c_character : s_locale) {
+        const unsigned char u_character = static_cast<unsigned char>(c_character);
+        const bool b_allowed = std::isalnum(u_character) || '@' == c_character
+                               || '_' == c_character || '.' == c_character
+                               || '-' == c_character;
+        if (!b_allowed) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // Split Key[locale] into its base name and optional locale postfix.
 bool split_localized_key(const std::string &s_key, std::string &s_name, std::string &s_locale) {
     const std::size_t i_open = s_key.find('[');
@@ -191,7 +207,7 @@ bool split_localized_key(const std::string &s_key, std::string &s_name, std::str
         }
         s_name = s_key.substr(0, i_open);
         s_locale = s_key.substr(i_open + 1, i_close - i_open - 1);
-        if (s_locale.empty()) {
+        if (!is_valid_locale(s_locale)) {
             return false;
         }
     }

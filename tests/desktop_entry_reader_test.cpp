@@ -192,6 +192,10 @@ void test_malformed_input() {
     CHECK(!desktop_entry_reader_c::desktop_entry_reader_parse_text(
         std::string("[Desktop Entry]\nName=\xff\xfe\n"), o_file, o_diagnostics));
     CHECK(!desktop_entry_reader_c::desktop_entry_reader_parse_text(
+        "[Desktop Entry]\nName[bad locale]=X\nExec=x\n", o_file, o_diagnostics));
+    CHECK(!desktop_entry_reader_c::desktop_entry_reader_parse_text(
+        "[Desktop Entry]\nName[bad/locale]=X\nExec=x\n", o_file, o_diagnostics));
+    CHECK(!desktop_entry_reader_c::desktop_entry_reader_parse_text(
         std::string("[Desktop Entry]\nName=\xc0\xaf\n"), o_file, o_diagnostics));
     CHECK(!desktop_entry_reader_c::desktop_entry_reader_parse_text(
         std::string("[Desktop Entry]\nName=\xe0\x80\x80\n"), o_file, o_diagnostics));
