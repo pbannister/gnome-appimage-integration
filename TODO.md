@@ -2,6 +2,11 @@
 
 ## Pending
 
+* [x] validate zsync `MTime:` dates strictly: a date that normalizes to another day (such as `32 Jan`) is rejected instead of accepted as a valid timestamp, with `tests/97-update-check.sh` covering it (2026-12-21).
+* [ ] bound ELF section header parsing: reject section header entries smaller than the ELF class requires, offsets and counts that overflow or pass the file end, and oversized section name tables before allocating them, with tests in `tests/appimage_reader_test.cpp` (2026-12-21).
+* [ ] bound corpus downloads: `scripts/corpus-fetch.sh` passes curl the HTTP(S) protocol allowlist and `--max-filesize` for the list's size, with a fake-curl test in `tests/07-corpus-fetch.sh` (2026-12-21).
+* [ ] restrict installer download protocols: `scripts/install.sh` passes curl `--proto =http,https` and `--proto-redir =http,https`, with a logging wrapper test in `tests/03-release-install.sh` (2026-12-21).
+
 * [x] reject unsafe desktop IDs in the MIME association reader: an ID with a path separator, control character, or `..` component is not resolved under an applications directory, and `tests/mime_association_reader_test.cpp` covers the escape (2026-12-21).
 * [x] finish atomic writes for handler files and activator state: the handler entry, MIME definition, manifest, and `ui.json` are written through `mkstemp` temporaries preserving mode, with checks in `tests/91-handler-mime-definition.sh` and `tests/95-activator-ui.sh` (2026-12-21).
 * [x] trust only an absolute `HOME` when locating the installed tool: `tool_path` skips an empty or relative `HOME` instead of resolving `.local/bin/appimage-integrate` in the current directory, falls back to its own executable, and `explain --json` uses the same path as install; `tests/79-tool-path.sh` covers relative and absolute homes (2026-12-21).

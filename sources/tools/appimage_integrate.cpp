@@ -2627,7 +2627,8 @@ bool sha1_of_file(const std::string &s_path, std::string &s_digest, std::string 
 }
 
 // The time a zsync control file's MTime names.  The format is an HTTP-style date,
-// either with a numeric zone or the word GMT.
+// either with a numeric zone or the word GMT.  A date whose fields normalize to a
+// different day, such as 32 January, is not a date this tool accepts.
 bool parse_zsync_mtime(const std::string &s_text, std::time_t &o_time) {
     const char *FORMATS[] = {"%a, %d %b %Y %H:%M:%S %z", "%a, %d %b %Y %H:%M:%S GMT",
                              "%a, %d %b %Y %H:%M:%S UTC", "%a, %d %b %Y %H:%M:%S",
@@ -2639,12 +2640,19 @@ bool parse_zsync_mtime(const std::string &s_text, std::time_t &o_time) {
             continue;
         }
         o_tm.tm_isdst = 0;
-        std::time_t o_value = timegm(&o_tm);
+        const std::time_t o_local = timegm(&o_tm);
+        std::tm o_round{};
+        if (nullptr == gmtime_r(&o_local, &o_round)
+            || o_round.tm_year != o_tm.tm_year || o_round.tm_mon != o_tm.tm_mon
+            || o_round.tm_mday != o_tm.tm_mday || o_round.tm_hour != o_tm.tm_hour
+            || o_round.tm_min != o_tm.tm_min || o_round.tm_sec != o_tm.tm_sec) {
+            continue;
+        }
+        std::time_t o_value = o_local;
         if (std::string::npos != std::string(s_format).find("%z")) {
             o_value -= o_tm.tm_gmtoff;
         }
-        const std::time_t o_check = o_value;
-        o_time = o_check;
+        o_time = o_value;
         return true;
     }
     return false;
