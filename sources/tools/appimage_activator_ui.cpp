@@ -84,9 +84,11 @@ std::string join_path(const std::string &s_directory, const std::string &s_name)
 // Where the activator keeps its own state, beside the tool's records.
 std::string state_directory() {
     std::string s_data_home = environment_value("XDG_DATA_HOME");
-    if (s_data_home.empty()) {
+    if (s_data_home.empty() || !fs::path(s_data_home).is_absolute()) {
         const std::string s_home = environment_value("HOME");
-        s_data_home = s_home.empty() ? std::string(".") : join_path(s_home, ".local/share");
+        s_data_home = s_home.empty() || !fs::path(s_home).is_absolute()
+                          ? std::string(".")
+                          : join_path(s_home, ".local/share");
     }
     const std::string s_directory = join_path(s_data_home, "gnome-appimage-integration");
     std::error_code o_error;

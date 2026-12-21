@@ -1329,9 +1329,15 @@ appimage_integrator_c::appimage_integrator_c(
 }
 
 void appimage_integrator_c::appimage_integrator_build() {
-    const std::optional<std::string> s_home = environment_value(o_environment_, VARIABLE_HOME);
-    const std::optional<std::string> s_data_home =
+    const std::optional<std::string> s_home_raw = environment_value(o_environment_, VARIABLE_HOME);
+    const std::optional<std::string> s_home =
+        s_home_raw.has_value() && fs::path(*s_home_raw).is_absolute() ? s_home_raw : std::nullopt;
+    const std::optional<std::string> s_data_home_raw =
         environment_value(o_environment_, VARIABLE_DATA_HOME);
+    const std::optional<std::string> s_data_home =
+        s_data_home_raw.has_value() && fs::path(*s_data_home_raw).is_absolute()
+            ? s_data_home_raw
+            : std::nullopt;
     s_data_home_ = s_data_home.has_value() ? *s_data_home
                                            : (s_home.has_value()
                                                   ? join_path(*s_home, ".local/share")
@@ -1344,7 +1350,7 @@ void appimage_integrator_c::appimage_integrator_build() {
     s_appstream_directory_ = join_path(s_data_home_, "metainfo");
     s_state_directory_ = join_path(s_data_home_, "gnome-appimage-integration");
     s_install_directory_ = s_home.has_value() ? join_path(*s_home, "Applications")
-                                              : std::string("Applications");
+                                              : std::string();
     o_application_directories_.push_back(s_applications_directory_);
     const desktop_entry_locator_c o_locator(o_environment_);
     for (const std::string &s_directory :
@@ -1376,6 +1382,22 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
             && !is_single_path_component(o_options.icon_name_override)) {
             o_plan.error = "the icon name must be a single path component: "
                            + o_options.icon_name_override;
+            return false;
+        }
+        if (s_data_home_.empty() || !fs::path(s_data_home_).is_absolute()) {
+            o_plan.error = "HOME or XDG_DATA_HOME must name an absolute directory";
+            return false;
+        }
+        if (!o_options.install_directory.empty()
+            && !fs::path(o_options.install_directory).is_absolute()) {
+            o_plan.error = "the install directory must be an absolute path: "
+                           + o_options.install_directory;
+            return false;
+        }
+        if (o_options.install_directory.empty()
+            && (s_install_directory_.empty()
+                || !fs::path(s_install_directory_).is_absolute())) {
+            o_plan.error = "HOME must name an absolute directory, or pass --install-dir";
             return false;
         }
         std::error_code o_error;

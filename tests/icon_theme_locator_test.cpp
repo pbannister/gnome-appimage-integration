@@ -179,6 +179,16 @@ int main(int i_argument_count, char **p_arguments) {
         o_locator.icon_theme_locator_lookup("example", "EvilDirs");
     CHECK(nullptr == find_candidate(o_evil_dirs_lookup.candidates, "escaped-dir"));
 
+    // A relative XDG_DATA_HOME falls back to the HOME default.
+    std::map<std::string, std::string> o_relative_environment = o_environment;
+    o_relative_environment["XDG_DATA_HOME"] = "relative/data";
+    const icon_theme_locator_c o_relative_locator(o_relative_environment);
+    CHECK(!o_relative_locator.icon_theme_locator_icon_base_directories().empty());
+    if (!o_relative_locator.icon_theme_locator_icon_base_directories().empty()) {
+        CHECK((o_data_home / "icons").string()
+              == o_relative_locator.icon_theme_locator_icon_base_directories()[0]);
+    }
+
     // The module adds only the system pixmaps directory, so the data-home
     // pixmaps tree is not searched and "legacy" is not found.  This is the
     // documented consequence of not adding <XDG_DATA_HOME>/pixmaps to the

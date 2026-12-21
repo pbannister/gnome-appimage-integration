@@ -137,6 +137,22 @@ int main(int i_argument_count, char **p_arguments) {
           == o_default_locator.desktop_entry_locator_config_directories()[0]);
     CHECK("/etc/xdg" == o_default_locator.desktop_entry_locator_config_directories()[1]);
 
+    std::map<std::string, std::string> o_relative_environment;
+    o_relative_environment["HOME"] = o_home.string();
+    o_relative_environment["XDG_DATA_HOME"] = "relative/data";
+    o_relative_environment["XDG_CONFIG_HOME"] = "relative/config";
+    const desktop_entry_locator_c o_relative_locator(o_relative_environment);
+    CHECK(!o_relative_locator.desktop_entry_locator_data_directories().empty());
+    if (!o_relative_locator.desktop_entry_locator_data_directories().empty()) {
+        CHECK((o_home / ".local/share").string()
+              == o_relative_locator.desktop_entry_locator_data_directories()[0]);
+    }
+    CHECK(!o_relative_locator.desktop_entry_locator_config_directories().empty());
+    if (!o_relative_locator.desktop_entry_locator_config_directories().empty()) {
+        CHECK((o_home / ".config").string()
+              == o_relative_locator.desktop_entry_locator_config_directories()[0]);
+    }
+
     if (0 != g_count_failure) {
         std::fprintf(stderr, "desktop-entry-locator-test: %d failure(s)\n", g_count_failure);
         return 1;

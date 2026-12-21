@@ -135,6 +135,22 @@ int main(int i_argument_count, char **p_arguments) {
     CHECK("application/nope" == o_absent.mime_type);
     CHECK(o_absent.associations.empty());
 
+    // Relative XDG homes are ignored in favour of the HOME defaults.
+    std::map<std::string, std::string> o_relative_environment = o_environment;
+    o_relative_environment["XDG_DATA_HOME"] = "relative/data";
+    o_relative_environment["XDG_CONFIG_HOME"] = "relative/config";
+    const mime_association_reader_c o_relative_reader(o_relative_environment);
+    CHECK((o_config_home / "mimeapps.list").string()
+          == o_relative_reader.mime_association_reader_configuration_files()[0]);
+    bool b_found_data_home = false;
+    for (const std::string &s_file :
+         o_relative_reader.mime_association_reader_configuration_files()) {
+        if ((o_data_home / "applications" / "mimeapps.list").string() == s_file) {
+            b_found_data_home = true;
+        }
+    }
+    CHECK(b_found_data_home);
+
     // Creating first.desktop makes the first ID in the value win again.
     write_desktop_file(o_data_home / "applications" / "first.desktop", "First", "first");
     const mime_association_reader_c o_reader_after(o_environment);

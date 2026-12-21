@@ -369,15 +369,14 @@ void icon_theme_locator_c::icon_theme_locator_build() {
     o_base_directories_.clear();
 
     const std::optional<std::string> s_home = get_nonempty(o_environment_, VARIABLE_HOME);
+    const bool b_home_absolute = s_home.has_value() && is_absolute_path(*s_home);
 
     std::string s_data_home;
     const std::optional<std::string> s_data_home_value =
         get_nonempty(o_environment_, VARIABLE_DATA_HOME);
-    if (s_data_home_value.has_value()) {
-        if (is_absolute_path(*s_data_home_value)) {
-            s_data_home = *s_data_home_value;
-        }
-    } else if (s_home.has_value()) {
+    if (s_data_home_value.has_value() && is_absolute_path(*s_data_home_value)) {
+        s_data_home = *s_data_home_value;
+    } else if (b_home_absolute) {
         s_data_home = join_path(*s_home, DIRECTORY_LOCAL_SHARE);
     }
     if (!s_data_home.empty()) {

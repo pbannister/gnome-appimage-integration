@@ -75,14 +75,13 @@ void desktop_entry_locator_c::desktop_entry_locator_build() {
     o_autostart_directories_.clear();
 
     const std::optional<std::string> s_home = get_nonempty(o_environment_, VARIABLE_HOME);
+    const bool b_home_absolute = s_home.has_value() && is_absolute_path(*s_home);
 
     const std::optional<std::string> s_data_home =
         get_nonempty(o_environment_, VARIABLE_DATA_HOME);
-    if (s_data_home.has_value()) {
-        if (is_absolute_path(*s_data_home)) {
-            o_data_directories_.push_back(*s_data_home);
-        }
-    } else if (s_home.has_value()) {
+    if (s_data_home.has_value() && is_absolute_path(*s_data_home)) {
+        o_data_directories_.push_back(*s_data_home);
+    } else if (b_home_absolute) {
         o_data_directories_.push_back(join_path(*s_home, ".local/share"));
     }
 
@@ -106,11 +105,9 @@ void desktop_entry_locator_c::desktop_entry_locator_build() {
 
     const std::optional<std::string> s_config_home =
         get_nonempty(o_environment_, VARIABLE_CONFIG_HOME);
-    if (s_config_home.has_value()) {
-        if (is_absolute_path(*s_config_home)) {
-            o_config_directories_.push_back(*s_config_home);
-        }
-    } else if (s_home.has_value()) {
+    if (s_config_home.has_value() && is_absolute_path(*s_config_home)) {
+        o_config_directories_.push_back(*s_config_home);
+    } else if (b_home_absolute) {
         o_config_directories_.push_back(join_path(*s_home, ".config"));
     }
 
