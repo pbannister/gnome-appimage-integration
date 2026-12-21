@@ -43,6 +43,9 @@ COUNTER_BUILD=0
 if [ -f "$FILE_COUNTER" ]; then
     COUNTER_BUILD=$(cat "$FILE_COUNTER")
 fi
+case "$COUNTER_BUILD" in
+    '' | *[!0-9]*) COUNTER_BUILD=0 ;;
+esac
 COUNTER_BUILD=$((COUNTER_BUILD + 1))
 printf '%s\n' "$COUNTER_BUILD" > "$FILE_COUNTER"
 

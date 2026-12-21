@@ -107,4 +107,17 @@ case "$dirty" in
     *) fail_test "an uncommitted change is not in the version: $dirty" ;;
 esac
 
+echo "=== a corrupt build counter restarts at one ==="
+printf 'not-a-number\n' > "$DIRECTORY_REPOSITORY/dataflow.out/build/version-build-counter"
+version=$(version_now)
+case "$version" in
+    *-changes) ;;
+    *) fail_test "the dirty version lost its suffix after the counter repair: $version" ;;
+esac
+counter=$(sed -n 's/^#define VERSION_BUILD_COUNTER_VALUE //p' \
+    "$DIRECTORY_REPOSITORY/dataflow.out/build/generated/version_info.h")
+if [ "$counter" != "1" ]; then
+    fail_test "a corrupt build counter did not restart at one: $counter"
+fi
+
 pass_test "version generation"
