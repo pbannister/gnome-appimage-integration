@@ -18,7 +18,7 @@
 #   REPOSITORY                          owner/repo to fetch from
 #   APPIMAGE_INTEGRATION_RELEASE_URL    base URL to fetch assets from, instead of GitHub
 #   APPIMAGE_INTEGRATION_TARBALL        instal from this local tarball instead
-#   APPIMAGE_INTEGRATION_SKIP_VERIFY=1  install although SHA256SUMS is missing
+#   APPIMAGE_INTEGRATION_SKIP_VERIFY=1  install although SHA256SUMS is missing or uncheckable
 #   APPIMAGE_INTEGRATION_NO_BUILD=1     do not fall back to building from source
 #   APPIMAGE_INTEGRATION_NO_HANDLER=1   install the tools, register no handler
 #
@@ -121,8 +121,11 @@ verify_tarball() { # <tarball> <sums-file>
     fi
     actual=$(sha256_of "$file_tarball")
     if [ -z "$actual" ]; then
-        say "no sha256sum tool is available, so the digest could not be checked"
-        return 0
+        if [ "1" = "$SKIP_VERIFY" ]; then
+            say "no sha256sum or shasum is available, and verification was skipped on request"
+            return 0
+        fi
+        fail "no sha256sum or shasum is installed, so the download cannot be checked; set APPIMAGE_INTEGRATION_SKIP_VERIFY=1 to install anyway"
     fi
     if [ "$expected" != "$actual" ]; then
         fail "the download does not match SHA256SUMS: expected $expected but got $actual"

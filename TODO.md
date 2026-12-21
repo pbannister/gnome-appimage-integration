@@ -2,7 +2,7 @@
 
 ## Pending
 
-* [ ] fail closed when the installer has no SHA-256 tool: `scripts/install.sh` refuses an unverified download when neither `sha256sum` nor `shasum` is installed, unless `APPIMAGE_INTEGRATION_SKIP_VERIFY=1` asks for the skip, and `tests/03-release-install.sh` covers both outcomes (2026-12-21).
+* [x] fail closed when the installer has no SHA-256 tool: `scripts/install.sh` refuses an unverified download when neither `sha256sum` nor `shasum` is installed, unless `APPIMAGE_INTEGRATION_SKIP_VERIFY=1` asks for the skip, and `tests/03-release-install.sh` covers both outcomes (2026-12-21).
 * [ ] include the raster activator icons in the release tarball: copy the `appimage-activator-<size>.png` files into `bin/icons/` and `share/icons/hicolor/<size>x<size>/apps/` as `program-install.sh` and `handler install` expect, and check them in `tests/03-release-install.sh` (2026-12-21).
 * [ ] send the GitHub token only over HTTPS and require HTTPS pagination links: `http_get` and `download_file` attach the bearer token only to `https://` URLs, and a GitHub API next page over plain `http://` is refused, with tests in `tests/97-update-check.sh` and `tests/99-update-apply.sh` (2026-12-21).
 * [ ] bound the response size of update HTTP checks: `http_get` stops and reports an error when curl produces more than 16 MiB, killing the child, and `tests/97-update-check.sh` covers an oversized response (2026-12-21).

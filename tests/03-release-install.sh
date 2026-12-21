@@ -134,6 +134,48 @@ else
     echo "SKIP: xdg-mime is not available, so the handler step was not checked"
 fi
 
+echo "=== the installer refuses when no digest tool is installed ==="
+DIRECTORY_TOOLS="$DIRECTORY_TEMP/tools"
+mkdir -p "$DIRECTORY_TOOLS" "$DIRECTORY_TEMP/tmp"
+for tool_name in sh uname mktemp rm tar chmod mkdir cat gzip curl awk basename head; do
+    tool_path=$(command -v "$tool_name" 2>/dev/null || true)
+    if [ -n "$tool_path" ]; then
+        ln -sf "$tool_path" "$DIRECTORY_TOOLS/$tool_name"
+    fi
+done
+rm -f "$DIRECTORY_TOOLS/sha256sum" "$DIRECTORY_TOOLS/shasum"
+DIRECTORY_PREFIX_FIVE="$DIRECTORY_TEMP/prefix-five"
+if env -u DESKTOPINTEGRATION HOME="$DIRECTORY_HOME" \
+        XDG_DATA_HOME="$DIRECTORY_HOME/.local/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_HOME/.config" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/xdgshare" \
+        TMPDIR="$DIRECTORY_TEMP/tmp" PATH="$DIRECTORY_TOOLS" \
+        PREFIX="$DIRECTORY_PREFIX_FIVE" APPIMAGE_INTEGRATION_RELEASE_URL="$BASE_URL" \
+        APPIMAGE_INTEGRATION_NO_HANDLER=1 \
+        /bin/sh "$REPOSITORY_ROOT/scripts/install.sh" > "$DIRECTORY_TEMP/nohash.txt" 2>&1; then
+    fail_test "the installer accepted a download it could not verify"
+fi
+grep -q 'no sha256sum or shasum' "$DIRECTORY_TEMP/nohash.txt" \
+    || fail_test "the refusal does not say the digest tool is missing: $(cat "$DIRECTORY_TEMP/nohash.txt")"
+if [ -e "$DIRECTORY_PREFIX_FIVE/bin/appimage-integrate" ]; then
+    fail_test "the unverifiable download was installed anyway"
+fi
+DIRECTORY_PREFIX_SIX="$DIRECTORY_TEMP/prefix-six"
+env -u DESKTOPINTEGRATION HOME="$DIRECTORY_HOME" \
+    XDG_DATA_HOME="$DIRECTORY_HOME/.local/share" \
+    XDG_CONFIG_HOME="$DIRECTORY_HOME/.config" \
+    XDG_DATA_DIRS="$DIRECTORY_TEMP/xdgshare" \
+    TMPDIR="$DIRECTORY_TEMP/tmp" PATH="$DIRECTORY_TOOLS" \
+    PREFIX="$DIRECTORY_PREFIX_SIX" APPIMAGE_INTEGRATION_RELEASE_URL="$BASE_URL" \
+    APPIMAGE_INTEGRATION_NO_HANDLER=1 APPIMAGE_INTEGRATION_SKIP_VERIFY=1 \
+    /bin/sh "$REPOSITORY_ROOT/scripts/install.sh" > "$DIRECTORY_TEMP/nohash-skip.txt" 2>&1 \
+    || fail_test "APPIMAGE_INTEGRATION_SKIP_VERIFY did not allow the install: $(cat "$DIRECTORY_TEMP/nohash-skip.txt")"
+grep -q 'verification was skipped on request' "$DIRECTORY_TEMP/nohash-skip.txt" \
+    || fail_test "the requested skip was not reported: $(cat "$DIRECTORY_TEMP/nohash-skip.txt")"
+if [ ! -x "$DIRECTORY_PREFIX_SIX/bin/appimage-integrate" ]; then
+    fail_test "the requested skip did not install the tools"
+fi
+
 echo "=== a download that does not match its digest is refused ==="
 DIRECTORY_TAMPERED="$DIRECTORY_TEMP/tampered"
 mkdir -p "$DIRECTORY_TAMPERED"
