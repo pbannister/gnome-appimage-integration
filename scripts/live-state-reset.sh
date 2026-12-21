@@ -131,10 +131,15 @@ count_swept=0
 sweep() { # <description> <find-expression...>
     description=$1
     shift
-    for path_swept in $(find "$@" 2>/dev/null | sort); do
+    mkdir -p "$DIRECTORY_WORK"
+    file_sweep="$DIRECTORY_WORK/.live-state-sweep"
+    find "$@" 2>/dev/null | LC_ALL=C sort > "$file_sweep"
+    while IFS= read -r path_swept; do
+        [ -n "$path_swept" ] || continue
         count_swept=$((count_swept + 1))
         remove "$path_swept"
-    done
+    done < "$file_sweep"
+    rm -f "$file_sweep"
 }
 
 # Launchers this tool wrote but no record claims (a run that was interrupted, or a

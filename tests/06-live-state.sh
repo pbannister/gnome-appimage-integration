@@ -95,6 +95,8 @@ mkdir -p "$DIRECTORY_DATA/gnome-appimage-integration/backup"
 printf 'handler_desktop=%s\n' "$DIRECTORY_DATA/applications/appimage-activator.desktop" \
     > "$DIRECTORY_DATA/gnome-appimage-integration/appimage-activator.manifest"
 printf '<mime-info/>' > "$DIRECTORY_DATA/gnome-appimage-integration/backup/appimage.xml"
+printf '[Desktop Entry]\nType=Application\nName=My App\nExec=/bin/true\n' \
+    > "$DIRECTORY_DATA/gnome-appimage-integration/backup/My App.desktop"
 
 run_sandboxed() {
     env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
@@ -170,6 +172,9 @@ for file_kept in "$DIRECTORY_DATA/applications/other-tool.desktop" \
 done
 if ls "$DIRECTORY_DATA"/mime/packages/*_probe-*.xml > /dev/null 2>&1; then
     fail_test "the reset left an integration MIME definition behind"
+fi
+if [ -e "$DIRECTORY_DATA/gnome-appimage-integration/backup/My App.desktop" ]; then
+    fail_test "the reset left a displaced-launcher backup whose name has a space behind"
 fi
 
 echo "=== the restore puts the integrations back as they were ==="
