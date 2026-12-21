@@ -290,6 +290,38 @@ if [ -e "$DIRECTORY_TEMP/escaped.txt" ]; then
     fail_test "the unsafe tarball wrote outside the prefix"
 fi
 
+echo "=== a tarball containing a symlink is refused ==="
+python3 - "$DIRECTORY_TEMP/link.tar.gz" <<'PYTHON'
+import io
+import sys
+import tarfile
+
+with tarfile.open(sys.argv[1], "w:gz") as archive:
+    data = b"ok\n"
+    info = tarfile.TarInfo("bin/appimage-inspect")
+    info.size = len(data)
+    archive.addfile(info, io.BytesIO(data))
+    link = tarfile.TarInfo("bin/evil")
+    link.type = tarfile.SYMTYPE
+    link.linkname = "/etc/passwd"
+    archive.addfile(link)
+PYTHON
+if env -u DESKTOPINTEGRATION HOME="$DIRECTORY_HOME" \
+        XDG_DATA_HOME="$DIRECTORY_HOME/.local/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_HOME/.config" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/xdgshare" \
+        TMPDIR="$DIRECTORY_TEMP/tmp" PREFIX="$DIRECTORY_TEMP/prefix-link" \
+        APPIMAGE_INTEGRATION_TARBALL="$DIRECTORY_TEMP/link.tar.gz" \
+        APPIMAGE_INTEGRATION_NO_HANDLER=1 \
+        /bin/sh "$REPOSITORY_ROOT/scripts/install.sh" > "$DIRECTORY_TEMP/link.txt" 2>&1; then
+    fail_test "the installer extracted a tarball containing a symlink"
+fi
+grep -q 'unsafe member type' "$DIRECTORY_TEMP/link.txt" \
+    || fail_test "the refusal does not name the unsafe member type: $(cat "$DIRECTORY_TEMP/link.txt")"
+if [ -e "$DIRECTORY_TEMP/prefix-link/bin/evil" ]; then
+    fail_test "the symlink member was extracted"
+fi
+
 echo "=== a local tarball can be installed without a network ==="
 DIRECTORY_PREFIX_FOUR="$DIRECTORY_TEMP/prefix-four"
 DIRECTORY_HOME_FOUR="$DIRECTORY_TEMP/home-four"

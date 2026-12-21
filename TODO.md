@@ -4,7 +4,7 @@
 
 * [x] report uninstall removal failures: `appimage_integrator_uninstall` stops and returns an error when a recorded launcher, icon, MIME file, AppImage, or manifest cannot be removed instead of reporting success, with a test in `tests/79-uninstall-failure.sh` (2026-12-21).
 * [x] escape index links in `site-condense.sh`: the records, documents, and prompts index escapes `href` values as HTML attributes, with a filename containing `&` in `tests/01-site-condense.sh` (2026-12-21).
-* [ ] reject non-regular members in the installer tarball: `scripts/install.sh` lists verbose member types and refuses symlinks, hardlinks, devices, and other special members, with a test in `tests/03-release-install.sh` (2026-12-21).
+* [x] reject non-regular members in the installer tarball: `scripts/install.sh` lists verbose member types and refuses symlinks, hardlinks, devices, and other special members, with a test in `tests/03-release-install.sh` (2026-12-21).
 
 * [x] tolerate a corrupt build counter in `version-generate.sh`: non-numeric or empty counter content resets to zero instead of making the arithmetic fail, with a test in `tests/16-version-generate.sh` (2026-12-21).
 * [x] report handler MIME backup failures: `handler install` refuses when it cannot create the backup directory or save an existing MIME definition before rewriting it, with a test in `tests/91-handler-mime-definition.sh` (2026-12-21).

@@ -142,6 +142,12 @@ install_tarball() { # <tarball>
     if printf '%s\n' "$members_tarball" | grep -Eq '(^|/)\.\.(/|$)|^/'; then
         fail "the tarball contains an unsafe path"
     fi
+    verbose_members=$(tar --list --verbose --file "$file_tarball") \
+        || fail "cannot list the tarball $file_tarball"
+    if printf '%s\n' "$verbose_members" \
+        | awk '$1 !~ /^[-d]/ { found = 1 } END { exit found ? 0 : 1 }'; then
+        fail "the tarball contains an unsafe member type"
+    fi
     mkdir -p "$PREFIX" "$PREFIX/bin"
     # Unpack into the prefix: the tarball holds bin/ and share/, which is the layout
     # $PREFIX is meant to have.
