@@ -111,6 +111,8 @@ while IFS="$(printf '\t')" read -r app url size note; do
 
     say "fetching: $app  ($(awk -v s="$size" 'BEGIN{printf "%.1f MB", s/1000000}'))"
     if ! curl -fL --retry 3 --connect-timeout 30 --max-time 3600 \
+        --proto =https,http --proto-redir =https,http \
+        --max-filesize "$size" \
         -o "$file_target.part" "$url"; then
         rm -f "$file_target.part"
         count_failed=$((count_failed + 1))

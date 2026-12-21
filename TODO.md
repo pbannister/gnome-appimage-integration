@@ -4,7 +4,7 @@
 
 * [x] validate zsync `MTime:` dates strictly: a date that normalizes to another day (such as `32 Jan`) is rejected instead of accepted as a valid timestamp, with `tests/97-update-check.sh` covering it (2026-12-21).
 * [x] bound ELF section header parsing: section header entries smaller than the ELF class requires, offsets and counts that overflow or pass the file end, and oversized section name tables are rejected before allocation, with tests in `tests/appimage_reader_test.cpp` (2026-12-21).
-* [ ] bound corpus downloads: `scripts/corpus-fetch.sh` passes curl the HTTP(S) protocol allowlist and `--max-filesize` for the list's size, with a fake-curl test in `tests/07-corpus-fetch.sh` (2026-12-21).
+* [x] bound corpus downloads: `scripts/corpus-fetch.sh` passes curl the HTTP(S) protocol allowlist and `--max-filesize` for the list's size, with a fake-curl test in `tests/07-corpus-fetch.sh` (2026-12-21).
 * [ ] restrict installer download protocols: `scripts/install.sh` passes curl `--proto =http,https` and `--proto-redir =http,https`, with a logging wrapper test in `tests/03-release-install.sh` (2026-12-21).
 
 * [x] reject unsafe desktop IDs in the MIME association reader: an ID with a path separator, control character, or `..` component is not resolved under an applications directory, and `tests/mime_association_reader_test.cpp` covers the escape (2026-12-21).
