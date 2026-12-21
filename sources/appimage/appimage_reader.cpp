@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 namespace gnome_appimage::appimage {
@@ -25,6 +26,7 @@ constexpr std::uint32_t MAX_SIGNATURE_CHECK_SIZE = 1024U * 1024U;
 // FUSE library it asks for, so a file that claims a huge ELF cannot make the
 // reader read the whole payload looking for a string.
 constexpr std::uint64_t MAX_RUNTIME_SCAN_BYTES = 8U * 1024U * 1024U;
+constexpr std::uint64_t MAX_SECTION_NAME_TABLE_SIZE = 16U * 1024U * 1024U;
 
 constexpr std::uint8_t APPIMAGE_MAGIC_0 = 0x41;
 constexpr std::uint8_t APPIMAGE_MAGIC_1 = 0x49;
@@ -126,6 +128,10 @@ bool read_section_header(file_reader_o &o_reader,
                          std::uint16_t u_entry_size,
                          std::uint32_t u_index,
                          section_header_o &o_section) {
+    const std::size_t i_required_size = 64 == i_elf_class ? 44 : 28;
+    if (i_required_size > u_entry_size) {
+        return false;
+    }
     std::vector<std::uint8_t> o_buffer(u_entry_size);
     const std::uint64_t u_offset =
         u_section_header_offset + static_cast<std::uint64_t>(u_entry_size) * u_index;
@@ -370,6 +376,17 @@ bool appimage_reader_c::appimage_reader_read(const std::string &s_path, appimage
     }
 
     if (0 != u_section_header_offset && 0 != u_section_header_entry_size) {
+        const std::uint16_t u_minimum_entry_size = 64 == i_elf_class ? 64 : 40;
+        if (u_section_header_entry_size < u_minimum_entry_size) {
+            o_info.error = "ELF section header entry is too small";
+            return false;
+        }
+        if (u_section_header_offset > o_reader.u_size
+            || static_cast<std::uint64_t>(u_section_header_entry_size)
+                   > o_reader.u_size - u_section_header_offset) {
+            o_info.error = "ELF section header table extends beyond the file";
+            return false;
+        }
         if (0 == u_section_header_count) {
             section_header_o o_first;
             if (!read_section_header(o_reader, b_little_endian, i_elf_class,
@@ -388,19 +405,24 @@ bool appimage_reader_c::appimage_reader_read(const std::string &s_path, appimage
             return false;
         }
 
-        const std::uint64_t u_table_end =
-            u_section_header_offset
-            + static_cast<std::uint64_t>(u_section_header_entry_size) * u_section_header_count;
-        if (u_table_end > o_reader.u_size) {
+        const std::uint64_t u_table_size =
+            static_cast<std::uint64_t>(u_section_header_entry_size) * u_section_header_count;
+        if (u_table_size > o_reader.u_size - u_section_header_offset) {
             o_info.error = "ELF section header table extends beyond the file";
             return false;
         }
+        const std::uint64_t u_table_end = u_section_header_offset + u_table_size;
 
         section_header_o o_last;
         if (!read_section_header(o_reader, b_little_endian, i_elf_class, u_section_header_offset,
                                  u_section_header_entry_size, u_section_header_count - 1,
                                  o_last)) {
             o_info.error = "cannot read the last ELF section header";
+            return false;
+        }
+        if (o_last.offset > o_reader.u_size
+            || o_last.size > o_reader.u_size - o_last.offset) {
+            o_info.error = "ELF section extends beyond the file";
             return false;
         }
         const std::uint64_t u_last_section_end = o_last.offset + o_last.size;
@@ -413,7 +435,10 @@ bool appimage_reader_c::appimage_reader_read(const std::string &s_path, appimage
             section_header_o o_names;
             if (read_section_header(o_reader, b_little_endian, i_elf_class,
                                     u_section_header_offset, u_section_header_entry_size,
-                                    u_section_name_index, o_names)) {
+                                    u_section_name_index, o_names)
+                && MAX_SECTION_NAME_TABLE_SIZE >= o_names.size
+                && o_names.offset <= o_reader.u_size
+                && o_names.size <= o_reader.u_size - o_names.offset) {
                 std::vector<std::uint8_t> o_name_table(static_cast<std::size_t>(o_names.size));
                 if (0 == o_names.size
                     || read_at(o_reader, o_names.offset, o_name_table.data(),

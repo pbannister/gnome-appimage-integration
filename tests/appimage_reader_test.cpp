@@ -54,6 +54,54 @@ void patch_appimage_magic(std::string &s_data) {
     }
 }
 
+void write_le16(std::string &s_data, std::size_t i_offset, std::uint16_t u_value) {
+    for (int i_index = 0; i_index < 2; i_index++) {
+        s_data[i_offset + i_index] = static_cast<char>((u_value >> (8 * i_index)) & 0xff);
+    }
+}
+
+void write_le32(std::string &s_data, std::size_t i_offset, std::uint32_t u_value) {
+    for (int i_index = 0; i_index < 4; i_index++) {
+        s_data[i_offset + i_index] = static_cast<char>((u_value >> (8 * i_index)) & 0xff);
+    }
+}
+
+void write_le64(std::string &s_data, std::size_t i_offset, std::uint64_t u_value) {
+    for (int i_index = 0; i_index < 8; i_index++) {
+        s_data[i_offset + i_index] = static_cast<char>((u_value >> (8 * i_index)) & 0xff);
+    }
+}
+
+std::uint16_t read_le16(const std::string &s_data, std::size_t i_offset) {
+    std::uint16_t u_value = 0;
+    for (int i_index = 0; i_index < 2; i_index++) {
+        u_value |= static_cast<std::uint16_t>(
+                       static_cast<unsigned char>(s_data[i_offset + i_index]))
+                   << (8 * i_index);
+    }
+    return u_value;
+}
+
+std::uint32_t read_le32(const std::string &s_data, std::size_t i_offset) {
+    std::uint32_t u_value = 0;
+    for (int i_index = 0; i_index < 4; i_index++) {
+        u_value |= static_cast<std::uint32_t>(
+                       static_cast<unsigned char>(s_data[i_offset + i_index]))
+                   << (8 * i_index);
+    }
+    return u_value;
+}
+
+std::uint64_t read_le64(const std::string &s_data, std::size_t i_offset) {
+    std::uint64_t u_value = 0;
+    for (int i_index = 0; i_index < 8; i_index++) {
+        u_value |= static_cast<std::uint64_t>(
+                       static_cast<unsigned char>(s_data[i_offset + i_index]))
+                   << (8 * i_index);
+    }
+    return u_value;
+}
+
 }  // namespace
 
 int main(int i_argument_count, char **p_arguments) {
@@ -137,6 +185,62 @@ int main(int i_argument_count, char **p_arguments) {
         const appimage_cpu_check_o o_compat_cpu = appimage_cpu_check(o_compat);
         CHECK(appimage_cpu_compatibility_e::compatible_with_compat == o_compat_cpu.compatibility);
         CHECK(!o_compat_cpu.note.empty());
+    }
+
+    // Malformed section header tables are rejected before any buffer is sized
+    // from their fields.
+    const bool b_elf64 = 2 == static_cast<unsigned char>(s_elf[4]);
+    const bool b_little = 1 == static_cast<unsigned char>(s_elf[5]);
+    if (b_little && 64 <= s_elf.size()) {
+        appimage_info_o o_bad_info;
+        const std::size_t i_shoff = b_elf64 ? 0x28 : 0x20;
+        const std::size_t i_shentsize = b_elf64 ? 0x3a : 0x2e;
+        const std::size_t i_shnum = b_elf64 ? 0x3c : 0x30;
+        const std::size_t i_shstrndx = b_elf64 ? 0x3e : 0x32;
+        const std::size_t i_sh_size = b_elf64 ? 32 : 20;
+
+        std::string s_bad_small = s_elf;
+        write_le16(s_bad_small, i_shentsize, 1);
+        const std::string s_bad_small_path = s_temporary + "/bad-small.elf";
+        CHECK(write_file_bytes(s_bad_small_path, s_bad_small));
+        CHECK(!appimage_reader_c::appimage_reader_read(s_bad_small_path, o_bad_info));
+        CHECK(std::string::npos != o_bad_info.error.find("too small"));
+
+        std::string s_bad_offset = s_elf;
+        if (b_elf64) {
+            write_le64(s_bad_offset, i_shoff, 0xffffffffffffffffULL);
+        } else {
+            write_le32(s_bad_offset, i_shoff, 0xffffffffU);
+        }
+        write_le16(s_bad_offset, i_shnum, 2);
+        const std::string s_bad_offset_path = s_temporary + "/bad-offset.elf";
+        CHECK(write_file_bytes(s_bad_offset_path, s_bad_offset));
+        CHECK(!appimage_reader_c::appimage_reader_read(s_bad_offset_path, o_bad_info));
+        CHECK(std::string::npos != o_bad_info.error.find("beyond the file"));
+
+        const std::uint64_t u_shoff = b_elf64 ? read_le64(s_elf, i_shoff)
+                                              : read_le32(s_elf, i_shoff);
+        const std::uint16_t u_shentsize = read_le16(s_elf, i_shentsize);
+        const std::uint16_t u_shstrndx = read_le16(s_elf, i_shstrndx);
+        const std::size_t i_names_header =
+            static_cast<std::size_t>(u_shoff) + static_cast<std::size_t>(u_shstrndx) * u_shentsize;
+        if (0 != u_shoff && 0 != u_shentsize && 0xffff != u_shstrndx
+            && i_names_header + i_sh_size + 4 <= s_elf.size()) {
+            std::string s_bad_names = s_elf;
+            if (b_elf64) {
+                write_le64(s_bad_names, i_names_header + i_sh_size, 0xffffffffULL);
+            } else {
+                const std::uint32_t u_huge = 0xffffffffU;
+                for (int i_index = 0; i_index < 4; i_index++) {
+                    s_bad_names[i_names_header + i_sh_size + i_index] =
+                        static_cast<char>((u_huge >> (8 * i_index)) & 0xff);
+                }
+            }
+            const std::string s_bad_names_path = s_temporary + "/bad-names.elf";
+            CHECK(write_file_bytes(s_bad_names_path, s_bad_names));
+            CHECK(!appimage_reader_c::appimage_reader_read(s_bad_names_path, o_bad_info));
+            CHECK(std::string::npos != o_bad_info.error.find("extends beyond the file"));
+        }
     }
 
     const std::uint64_t u_payload_offset = o_info.payload_offset;
