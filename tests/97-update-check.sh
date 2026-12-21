@@ -356,6 +356,10 @@ case "$url" in
             'zsync: 0.6.2
 Filename: Probe-2.0.0-x86_64.AppImage
 Length: 12x' ;;
+    "https://example.invalid/huge.AppImage.zsync")
+        printf 'HTTP/1.1 200 OK\r\n\r\n'
+        printf 'zsync: 0.6.2\nFilename: Probe-2.0.0-x86_64.AppImage\n'
+        python3 -c 'import sys; sys.stdout.buffer.write(b"x" * (17 * 1024 * 1024))' ;;
     "https://api.github.com/repos/CacheOwner/CacheRepo/releases/latest")
         case "$ALL_HEADERS" in
             *"If-None-Match:"*)
@@ -563,6 +567,18 @@ assert check["zsync_asset_size"] == 0, check
 assert check["problem"] == "", check
 print("invalid asset size ignored ok")
 PYTHON
+
+echo "=== an oversized HTTP response is refused ==="
+printf 'zsync|https://example.invalid/huge.AppImage.zsync' > "$DIRECTORY_TEMP/upd_info_huge"
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_huge" "$DIRECTORY_TEMP/Huge.AppImage"
+if env -u DESKTOPINTEGRATION -u GITHUB_TOKEN -u GH_TOKEN \
+        PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+        "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Huge.AppImage" \
+        > "$DIRECTORY_TEMP/huge.txt" 2>&1; then
+    fail_test "an oversized HTTP response was accepted"
+fi
+grep -q 'the response is larger than 16777216 bytes' "$DIRECTORY_TEMP/huge.txt" \
+    || fail_test "the oversized response was not named: $(cat "$DIRECTORY_TEMP/huge.txt")"
 
 echo "=== a GitHub next page over plain HTTP is not followed ==="
 printf 'gh-releases-zsync|InsecureOwner|InsecureRepo|latest-all|Probe*x86_64*.AppImage.zsync' \

@@ -29,6 +29,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <signal.h>
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
@@ -1592,9 +1593,15 @@ struct update_check_o {
 };
 
 // Run a command and capture its output, keeping the exit status: a network failure
-// must be reportable, which popen-with-stderr-discarded cannot do.
+// must be reportable, which popen-with-stderr-discarded cannot do.  A non-zero
+// u_max_output bounds the memory the captured output can take; the child is killed
+// when it produces more.
 bool run_capture(const std::vector<std::string> &o_arguments, std::string &o_output,
-                 int &i_status) {
+                 int &i_status, std::size_t u_max_output = 0,
+                 bool *p_too_large = nullptr) {
+    if (nullptr != p_too_large) {
+        *p_too_large = false;
+    }
     int i_pipe[2];
     if (0 != pipe(i_pipe)) {
         return false;
@@ -1622,12 +1629,30 @@ bool run_capture(const std::vector<std::string> &o_arguments, std::string &o_out
     close(i_pipe[1]);
     char s_buffer[4096];
     ssize_t i_count = 0;
+    bool b_too_large = false;
     while (0 < (i_count = read(i_pipe[0], s_buffer, sizeof(s_buffer)))) {
+        if (0 < u_max_output
+            && (u_max_output <= o_output.size()
+                || u_max_output - o_output.size() < static_cast<std::size_t>(i_count))) {
+            b_too_large = true;
+            break;
+        }
         o_output.append(s_buffer, static_cast<std::size_t>(i_count));
     }
     close(i_pipe[0]);
+    if (b_too_large) {
+        kill(i_child, SIGTERM);
+    }
     int i_wait_status = 0;
-    waitpid(i_child, &i_wait_status, 0);
+    while (0 > waitpid(i_child, &i_wait_status, 0) && EINTR == errno) {
+    }
+    if (b_too_large) {
+        if (nullptr != p_too_large) {
+            *p_too_large = true;
+        }
+        i_status = -1;
+        return false;
+    }
     i_status = WIFEXITED(i_wait_status) ? WEXITSTATUS(i_wait_status) : -1;
     return true;
 }
@@ -2102,10 +2127,16 @@ bool http_get(const std::string &s_url, const std::string &s_accept, bool b_firs
         o_command.push_back("0-4095");
     }
     o_command.push_back(s_url);
+    constexpr std::size_t HTTP_RESPONSE_MAX_BYTES = 16U << 20;
     std::string s_output;
     int i_status = 0;
-    if (!run_capture(o_command, s_output, i_status)) {
-        s_error = "cannot run curl";
+    bool b_too_large = false;
+    if (!run_capture(o_command, s_output, i_status, HTTP_RESPONSE_MAX_BYTES,
+                     &b_too_large)) {
+        s_error = b_too_large
+                      ? "the response is larger than "
+                            + std::to_string(HTTP_RESPONSE_MAX_BYTES) + " bytes"
+                      : "cannot run curl";
         return false;
     }
     if (0 != i_status) {
