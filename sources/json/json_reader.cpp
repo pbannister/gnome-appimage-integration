@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <sstream>
 
@@ -194,8 +195,13 @@ private:
         } else if (0x800 > u_code_point) {
             s_text += static_cast<char>(0xc0 | (u_code_point >> 6));
             s_text += static_cast<char>(0x80 | (u_code_point & 0x3f));
-        } else {
+        } else if (0x10000 > u_code_point) {
             s_text += static_cast<char>(0xe0 | (u_code_point >> 12));
+            s_text += static_cast<char>(0x80 | ((u_code_point >> 6) & 0x3f));
+            s_text += static_cast<char>(0x80 | (u_code_point & 0x3f));
+        } else {
+            s_text += static_cast<char>(0xf0 | (u_code_point >> 18));
+            s_text += static_cast<char>(0x80 | ((u_code_point >> 12) & 0x3f));
             s_text += static_cast<char>(0x80 | ((u_code_point >> 6) & 0x3f));
             s_text += static_cast<char>(0x80 | (u_code_point & 0x3f));
         }
@@ -216,6 +222,9 @@ private:
                 return true;
             }
             if ('\\' != c_character) {
+                if (static_cast<unsigned char>(c_character) < 0x20) {
+                    return parser_fail("unescaped control character in string");
+                }
                 s_result += c_character;
                 continue;
             }
@@ -252,6 +261,27 @@ private:
                     unsigned int u_code_point = 0;
                     if (!parser_parse_hex4(u_code_point)) {
                         return false;
+                    }
+                    if (0xd800 <= u_code_point && u_code_point <= 0xdbff) {
+                        if (parser_at_end() || '\\' != parser_peek()) {
+                            return parser_fail("unpaired high surrogate");
+                        }
+                        i_index_++;
+                        if (parser_at_end() || 'u' != parser_peek()) {
+                            return parser_fail("high surrogate not followed by a \\u escape");
+                        }
+                        i_index_++;
+                        unsigned int u_low = 0;
+                        if (!parser_parse_hex4(u_low)) {
+                            return false;
+                        }
+                        if (0xdc00 > u_low || 0xdfff < u_low) {
+                            return parser_fail("invalid low surrogate");
+                        }
+                        u_code_point = 0x10000 + ((u_code_point - 0xd800) << 10)
+                                       + (u_low - 0xdc00);
+                    } else if (0xdc00 <= u_code_point && u_code_point <= 0xdfff) {
+                        return parser_fail("unpaired low surrogate");
                     }
                     parser_append_utf8(s_result, u_code_point);
                     break;
@@ -317,6 +347,47 @@ void write_indent(std::ostringstream &o_out, int i_depth) {
     }
 }
 
+void write_quoted_string(std::ostringstream &o_out, const std::string &s_text) {
+    o_out << '"';
+    for (const char c_character : s_text) {
+        switch (c_character) {
+            case '"':
+                o_out << "\\\"";
+                break;
+            case '\\':
+                o_out << "\\\\";
+                break;
+            case '\b':
+                o_out << "\\b";
+                break;
+            case '\f':
+                o_out << "\\f";
+                break;
+            case '\n':
+                o_out << "\\n";
+                break;
+            case '\r':
+                o_out << "\\r";
+                break;
+            case '\t':
+                o_out << "\\t";
+                break;
+            default:
+                if (static_cast<unsigned char>(c_character) < 0x20) {
+                    char a_buffer[8];
+                    std::snprintf(a_buffer, sizeof(a_buffer), "\\u%04x",
+                                  static_cast<unsigned int>(
+                                      static_cast<unsigned char>(c_character)));
+                    o_out << a_buffer;
+                } else {
+                    o_out << c_character;
+                }
+                break;
+        }
+    }
+    o_out << '"';
+}
+
 void write_value(std::ostringstream &o_out, const value_c &o_value, int i_depth,
                  bool b_sort_members) {
     switch (o_value.value_kind()) {
@@ -329,33 +400,9 @@ void write_value(std::ostringstream &o_out, const value_c &o_value, int i_depth,
         case value_c::kind_e::number:
             o_out << number_text(o_value.value_as_number());
             return;
-        case value_c::kind_e::string: {
-            o_out << '"';
-            for (const char c_character : o_value.value_as_string()) {
-                switch (c_character) {
-                    case '"':
-                        o_out << "\\\"";
-                        break;
-                    case '\\':
-                        o_out << "\\\\";
-                        break;
-                    case '\n':
-                        o_out << "\\n";
-                        break;
-                    case '\r':
-                        o_out << "\\r";
-                        break;
-                    case '\t':
-                        o_out << "\\t";
-                        break;
-                    default:
-                        o_out << c_character;
-                        break;
-                }
-            }
-            o_out << '"';
+        case value_c::kind_e::string:
+            write_quoted_string(o_out, o_value.value_as_string());
             return;
-        }
         case value_c::kind_e::array: {
             const std::vector<value_c> &o_items = o_value.value_items();
             if (o_items.empty()) {
@@ -396,7 +443,8 @@ void write_value(std::ostringstream &o_out, const value_c &o_value, int i_depth,
             o_out << "{\n";
             for (std::size_t i_index = 0; i_index < o_members.size(); i_index++) {
                 write_indent(o_out, i_depth + 1);
-                o_out << '"' << o_members[i_index].first << "\": ";
+                write_quoted_string(o_out, o_members[i_index].first);
+                o_out << ": ";
                 write_value(o_out, *o_members[i_index].second, i_depth + 1, b_sort_members);
                 if (i_index + 1 < o_members.size()) {
                     o_out << ',';

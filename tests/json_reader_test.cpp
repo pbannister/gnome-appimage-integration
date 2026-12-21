@@ -79,6 +79,40 @@ void test_escapes() {
     check(o_value.value_string_or("plain") == "Grüße", "raw UTF-8 passes through");
 }
 
+void test_surrogate_pairs() {
+    const value_c o_value = parse_ok(
+        "{\"emoji\":\"\\ud83d\\ude00\",\"max\":\"\\udbff\\udfff\"}");
+    check(o_value.value_string_or("emoji") == "\xF0\x9F\x98\x80",
+          "a surrogate pair is decoded as four-byte UTF-8");
+    check(o_value.value_string_or("max") == "\xF4\x8F\xBF\xBF",
+          "the highest surrogate pair is decoded");
+    check_parse_error("{\"a\":\"\\ud83d\"}", "an unpaired high surrogate");
+    check_parse_error("{\"a\":\"\\ude00\"}", "an unpaired low surrogate");
+    check_parse_error("{\"a\":\"\\ud83dx\"}", "a high surrogate not followed by an escape");
+    check_parse_error("{\"a\":\"\\ud83d\\u0041\"}",
+                      "a high surrogate followed by a non-surrogate");
+    check_parse_error(std::string("{\"a\":\"") + '\x01' + "\"}",
+                      "an unescaped control character");
+}
+
+void test_writer_escapes() {
+    value_c o_root = value_c::value_make_object();
+    const std::string s_key = std::string("key") + '\x01';
+    o_root.value_set(s_key, value_c::value_make_string(std::string("line\n") + '\x02'));
+    const std::string s_text = o_root.value_to_text();
+    check(s_text.find("\\u0001") != std::string::npos,
+          "a control character in a key is escaped");
+    check(s_text.find("\\u0002") != std::string::npos,
+          "a control character in a string is escaped");
+    const value_c o_read = parse_ok(s_text);
+    const value_c *p_member = o_read.value_member(s_key);
+    check(nullptr != p_member, "an escaped key round-trips");
+    if (nullptr != p_member) {
+        check(p_member->value_as_string() == std::string("line\n") + '\x02',
+              "an escaped string round-trips");
+    }
+}
+
 void test_other_kinds() {
     const value_c o_value = parse_ok("{\"n\":null,\"t\":true,\"f\":false,\"d\":-2.5,\"e\":1e3}");
     check(o_value.value_member("n") != nullptr && o_value.value_member("n")->value_is_null(), "null is read");
@@ -154,6 +188,8 @@ void test_migration_shape() {
 int main() {
     test_explain_document();
     test_escapes();
+    test_surrogate_pairs();
+    test_writer_escapes();
     test_other_kinds();
     test_errors();
     test_writer_round_trip();
