@@ -214,6 +214,12 @@ update_information_o understand_update_information(const std::string &s_text) {
                     "gh-releases-zsync has an empty field, so it names no release to check";
                 return o_information;
             }
+            if ("." == s_field || ".." == s_field) {
+                o_information.problem =
+                    "gh-releases-zsync has a field that names a directory component: "
+                    + s_field;
+                return o_information;
+            }
         }
         describe_github(o_information);
         o_information.usable = true;

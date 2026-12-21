@@ -148,6 +148,14 @@ void test_unusable_values() {
     const update_information_o o_github_empty =
         understand_update_information("gh-releases-zsync|FreeCAD||latest|file.zsync");
     check(!o_github_empty.usable, "an empty GitHub field must not be usable");
+    check(!understand_update_information("gh-releases-zsync|..|FreeCAD|latest|file.zsync").usable,
+          "a GitHub owner of .. must not be usable");
+    check(!understand_update_information("gh-releases-zsync|FreeCAD|..|latest|file.zsync").usable,
+          "a GitHub repository of .. must not be usable");
+    check(!understand_update_information("gh-releases-zsync|FreeCAD|FreeCAD|..|file.zsync").usable,
+          "a GitHub release of .. must not be usable");
+    check(!understand_update_information("gh-releases-zsync|FreeCAD|FreeCAD|.|file.zsync").usable,
+          "a GitHub release of . must not be usable");
 
     // A zsync file whose name does not end in .zsync names no image pattern, but the
     // value is still a valid transport.
