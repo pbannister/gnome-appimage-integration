@@ -1017,6 +1017,21 @@ std::vector<std::string> manifest_get_all(
     return o_values;
 }
 
+bool remove_recorded_path(const std::string &s_path, const char *s_label,
+                          std::string &s_error) {
+    if (s_path.empty()) {
+        return true;
+    }
+    std::error_code o_error;
+    fs::remove(s_path, o_error);
+    if (o_error) {
+        s_error = "cannot remove " + std::string(s_label) + " " + s_path + ": "
+                  + o_error.message();
+        return false;
+    }
+    return true;
+}
+
 // Restore "original|backup" recorded when a conflicting launcher was replaced.
 bool restore_backup_pair(const std::string &s_pair, std::string &s_error) {    const std::size_t i_bar = s_pair.find('|');
     if (std::string::npos == i_bar) {
@@ -2575,15 +2590,19 @@ bool appimage_integrator_c::appimage_integrator_uninstall(const std::string &s_i
         }
         const std::vector<std::pair<std::string, std::string>> o_lines = read_manifest(s_manifest);
         const std::string s_appimage = manifest_get(o_lines, "appimage_path");
-        fs::remove(manifest_get(o_lines, "desktop_entry"), o_error);
+        if (!remove_recorded_path(manifest_get(o_lines, "desktop_entry"), "launcher", s_error)) {
+            return false;
+        }
         for (const std::string &s_path : manifest_get_all(o_lines, "icon")) {
-            o_error.clear();
-            fs::remove(s_path, o_error);
+            if (!remove_recorded_path(s_path, "icon", s_error)) {
+                return false;
+            }
         }
         refresh_icon_cache(s_icon_directory_);
         for (const std::string &s_path : manifest_get_all(o_lines, "mime_package")) {
-            o_error.clear();
-            fs::remove(s_path, o_error);
+            if (!remove_recorded_path(s_path, "MIME definition", s_error)) {
+                return false;
+            }
         }
         // AppStream metadata: put back whatever was there before, or remove it -- but only
         // when no other record still names it, because the file is named after the
@@ -2612,6 +2631,11 @@ bool appimage_integrator_c::appimage_integrator_uninstall(const std::string &s_i
             if (fs::remove(s_target, o_error)) {
                 b_appstream_changed = true;
             }
+            if (o_error) {
+                s_error = "cannot remove AppStream metadata " + s_target + ": "
+                          + o_error.message();
+                return false;
+            }
         }
         for (const std::string &s_pair : manifest_get_all(o_lines, "removed_conflict")) {
             std::string s_restore_error;
@@ -2621,12 +2645,13 @@ bool appimage_integrator_c::appimage_integrator_uninstall(const std::string &s_i
             std::string s_restore_error;
             restore_backup_pair(s_pair, s_restore_error);
         }
-        if (b_remove_appimage && !s_appimage.empty()) {
-            o_error.clear();
-            fs::remove(s_appimage, o_error);
+        if (b_remove_appimage
+            && !remove_recorded_path(s_appimage, "AppImage", s_error)) {
+            return false;
         }
-        o_error.clear();
-        fs::remove(s_manifest, o_error);
+        if (!remove_recorded_path(s_manifest, "record", s_error)) {
+            return false;
+        }
 
         if (command_exists("update-desktop-database")) {
             int i_exit_code = 0;
