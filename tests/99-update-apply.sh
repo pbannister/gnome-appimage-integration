@@ -753,15 +753,14 @@ run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes \
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes --add \
     "$DIRECTORY_TEMP/Atomic.AppImage" > /dev/null 2>&1
 STATE_ATOMIC="$DIRECTORY_HOME/.local/share/gnome-appimage-integration"
-ATOMIC_SECOND_MANIFEST=$(grep -l '^desktop_entry=.*/org.example.Atomic-2.desktop$' \
-    "$STATE_ATOMIC"/*.manifest)
-# Make the second record's desktop id name a path under a regular file, so its
-# re-render fails after the first record has already been rewritten.
-sed -i 's|^desktop_id=org.example.Atomic-2.desktop$|desktop_id=blocker/org.example.Atomic-2.desktop|' \
-    "$ATOMIC_SECOND_MANIFEST"
-printf 'not a directory' > "$DIRECTORY_APPLICATIONS/blocker"
+# Make the second launcher a symlink to a directory, so writing it fails during its
+# re-render after the first record has already been rewritten.  The plan ignores it
+# because it is not a regular file.
+FILE_ATOMIC_SECOND_LAUNCHER="$DIRECTORY_APPLICATIONS/org.example.Atomic-2.desktop"
+rm -f "$FILE_ATOMIC_SECOND_LAUNCHER"
+ln -s "$DIRECTORY_APPLICATIONS" "$FILE_ATOMIC_SECOND_LAUNCHER"
 HASH_ATOMIC_OLD=$(hash_of "$FILE_ATOMIC")
-find "$DIRECTORY_APPLICATIONS" -name 'org.example.Atomic*.desktop' -exec sha256sum {} + \
+find "$DIRECTORY_APPLICATIONS" -type f -name 'org.example.Atomic*.desktop' -exec sha256sum {} + \
     | sort > "$DIRECTORY_TEMP/atomic-launchers.before"
 sha256sum "$STATE_ATOMIC"/*.manifest | sort > "$DIRECTORY_TEMP/atomic-manifests.before"
 if run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --force --yes \
@@ -780,7 +779,7 @@ if [ -f "$FILE_ATOMIC_NEW" ] || [ -f "$FILE_ATOMIC_NEW.part" ] \
     || [ -f "$FILE_ATOMIC.previous" ]; then
     fail_test "the failed update left the new file or its backup behind"
 fi
-find "$DIRECTORY_APPLICATIONS" -name 'org.example.Atomic*.desktop' -exec sha256sum {} + \
+find "$DIRECTORY_APPLICATIONS" -type f -name 'org.example.Atomic*.desktop' -exec sha256sum {} + \
     | sort > "$DIRECTORY_TEMP/atomic-launchers.after"
 if ! cmp -s "$DIRECTORY_TEMP/atomic-launchers.before" \
         "$DIRECTORY_TEMP/atomic-launchers.after"; then
@@ -814,7 +813,7 @@ if [ -f "$FILE_ATOMIC.update-old" ] || [ -f "$FILE_ATOMIC.part" ] \
     || [ -f "$FILE_ATOMIC.previous" ]; then
     fail_test "the failed same-name update left a staging or backup file behind"
 fi
-find "$DIRECTORY_APPLICATIONS" -name 'org.example.Atomic*.desktop' -exec sha256sum {} + \
+find "$DIRECTORY_APPLICATIONS" -type f -name 'org.example.Atomic*.desktop' -exec sha256sum {} + \
     | sort > "$DIRECTORY_TEMP/atomic-launchers.after"
 if ! cmp -s "$DIRECTORY_TEMP/atomic-launchers.before" \
         "$DIRECTORY_TEMP/atomic-launchers.after"; then
