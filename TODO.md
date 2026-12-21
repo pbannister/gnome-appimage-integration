@@ -2,6 +2,13 @@
 
 ## Pending
 
+* [ ] fail closed when the installer has no SHA-256 tool: `scripts/install.sh` refuses an unverified download when neither `sha256sum` nor `shasum` is installed, unless `APPIMAGE_INTEGRATION_SKIP_VERIFY=1` asks for the skip, and `tests/03-release-install.sh` covers both outcomes (2026-12-21).
+* [ ] include the raster activator icons in the release tarball: copy the `appimage-activator-<size>.png` files into `bin/icons/` and `share/icons/hicolor/<size>x<size>/apps/` as `program-install.sh` and `handler install` expect, and check them in `tests/03-release-install.sh` (2026-12-21).
+* [ ] send the GitHub token only over HTTPS and require HTTPS pagination links: `http_get` and `download_file` attach the bearer token only to `https://` URLs, and a GitHub API next page over plain `http://` is refused, with tests in `tests/97-update-check.sh` and `tests/99-update-apply.sh` (2026-12-21).
+* [ ] bound the response size of update HTTP checks: `http_get` stops and reports an error when curl produces more than 16 MiB, killing the child, and `tests/97-update-check.sh` covers an oversized response (2026-12-21).
+* [ ] harden the GitHub cache write and window parse: write the cache entry through a `mkstemp` temporary file that is `0600` from creation, and parse `GITHUB_CACHE_SECONDS` strictly with the default on invalid or overflowing values, covered by `tests/97-update-check.sh` (2026-12-21).
+* [ ] escape titles and markdown links in `site-condense.sh`: HTML-escape the page title before template substitution and escape quotes in HTML text and attributes, with a test for headings and fallback-rendered links (2026-12-21).
+
 * [x] fix the live desktop search-path test for duplicate `XDG_DATA_DIRS` entries: the search directories are compared by position rather than by first occurrence, so a repeated path in the documented order does not fail the test (2026-12-21).
 * [x] restrict curl redirects to HTTP and HTTPS: `http_get` and `download_file` pass `--proto =http,https` and `--proto-redir =http,https` to curl, so a redirect cannot leave the schemes the URL check allows, and `tests/97-update-check.sh` and `tests/99-update-apply.sh` assert the flags on both requests (2026-12-21).
 * [x] fall back past an invalid GitHub token from the environment: an invalid `GITHUB_TOKEN` or `GH_TOKEN` is ignored as documented instead of blocking the next source, and `tests/97-update-check.sh` covers the fallback from `GITHUB_TOKEN` to `GH_TOKEN` and from invalid environment tokens to `gh auth token` (2026-12-21).
