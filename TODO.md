@@ -2,6 +2,10 @@
 
 ## Pending
 
+* [x] fix audit icon size parsing overflow: a directory name like `99999999999999999999x48` is classified through a bounded digit check instead of `std::stoi`, so audit keeps reporting every finding, with a test in `tests/70-integration-sandbox.sh` (2026-12-21).
+* [ ] clean up program-install temporary files on failure: `scripts/program-install.sh` uses `mktemp` and a trap to remove an interrupted install's temporary binary, with a fake-`mv` failure test in `tests/03-program-install.sh` (2026-12-21).
+* [ ] resolve ISO 9660 symlink paths with `.` and `..` components: `resolve_path` tracks parent directories instead of failing on a component the directory listing omits, with the type 1 payload test using a symlink target that contains `..` (2026-12-21).
+
 * [x] reject icon theme path traversal: theme names from `Inherits` and directory entries from `Directories` must stay inside the icons directory, with unit tests in `tests/icon_theme_locator_test.cpp` (2026-12-21).
 * [x] reject unusable offered file names: a transport filename that is `.`, `..`, empty, or contains a control character is refused instead of used for the update destination, with a test in `tests/97-update-check.sh` (2026-12-21).
 * [x] validate desktop entry locale suffixes: a localized key with a locale containing whitespace or path punctuation is rejected by the reader, with tests in `tests/desktop_entry_reader_test.cpp` (2026-12-21).

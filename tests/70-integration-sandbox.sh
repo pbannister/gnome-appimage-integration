@@ -146,6 +146,13 @@ grep -q 'records claim this launcher' "$DIRECTORY_TEMP/audit-duplicate.txt" \
     || fail_test "audit did not report two records claiming one launcher"
 rm -f "$FILE_MANIFEST_DUPLICATE"
 
+# A directory name with more digits than an int can hold must not abort the audit.
+mkdir -p "$DIRECTORY_XDG/home/.local/share/icons/hicolor/99999999999999999999x48/apps"
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" audit > "$DIRECTORY_TEMP/audit-size.txt" 2>&1 || true
+grep -q 'icon size directory is not a valid theme size: 99999999999999999999x48' \
+    "$DIRECTORY_TEMP/audit-size.txt" \
+    || fail_test "audit did not report the oversized icon directory: $(cat "$DIRECTORY_TEMP/audit-size.txt")"
+
 # The handler keeps its own record in the same directory, and it has no identifier:
 # it must not be listed as an installed AppImage.
 printf 'handler_desktop=/tmp/appimage-activator.desktop\nprevious_default=application/vnd.appimage\tappimagelauncher.desktop\n' \

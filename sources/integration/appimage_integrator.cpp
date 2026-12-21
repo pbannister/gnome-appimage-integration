@@ -3119,18 +3119,28 @@ std::vector<audit_finding_o> appimage_integrator_c::appimage_integrator_audit() 
                     continue;
                 }
                 const std::string s_name = o_entry.path().filename().string();
+                const auto is_positive_size = [](const std::string &s_text) {
+                    if (s_text.empty() || 9 < s_text.size()) {
+                        return false;
+                    }
+                    bool b_nonzero = false;
+                    for (const char c_character : s_text) {
+                        if ('0' > c_character || '9' < c_character) {
+                            return false;
+                        }
+                        if ('0' != c_character) {
+                            b_nonzero = true;
+                        }
+                    }
+                    return b_nonzero;
+                };
                 bool b_valid_size = "scalable" == s_name;
                 if (!b_valid_size) {
                     const std::size_t i_cross = s_name.find('x');
                     if (std::string::npos != i_cross) {
                         const std::string s_width = s_name.substr(0, i_cross);
                         const std::string s_height = s_name.substr(i_cross + 1);
-                        const bool b_digits =
-                            !s_width.empty() && !s_height.empty()
-                            && std::string::npos == s_width.find_first_not_of("0123456789")
-                            && std::string::npos == s_height.find_first_not_of("0123456789");
-                        b_valid_size = b_digits && 0 != std::stoi(s_width)
-                                       && 0 != std::stoi(s_height);
+                        b_valid_size = is_positive_size(s_width) && is_positive_size(s_height);
                     }
                 }
                 if (!b_valid_size) {
