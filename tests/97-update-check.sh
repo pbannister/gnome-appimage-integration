@@ -379,6 +379,10 @@ URL: file:///etc/passwd' ;;
             'zsync: 0.6.2
 Filename: Probe-2.0.0-x86_64.AppImage
 URL: //example.invalid/Probe-2.0.0-x86_64.AppImage' ;;
+    "https://api.github.com/repos/InsecureOwner/InsecureRepo/releases?per_page=20")
+        emit_json "HTTP/1.1 200 OK" \
+            'Link: <http://api.github.com/repos/InsecureOwner/InsecureRepo/releases?per_page=20&page=2>; rel="next"' \
+            '[{"tag_name":"v1.0.0","prerelease":false,"draft":false,"assets":[]}]' ;;
     "https://api.github.com/repos/EvilOwner/EvilRepo/releases?per_page=20")
         emit_json "HTTP/1.1 200 OK" \
             'Link: <https://api.evil.example/next>; rel="next"' \
@@ -559,6 +563,24 @@ assert check["zsync_asset_size"] == 0, check
 assert check["problem"] == "", check
 print("invalid asset size ignored ok")
 PYTHON
+
+echo "=== a GitHub next page over plain HTTP is not followed ==="
+printf 'gh-releases-zsync|InsecureOwner|InsecureRepo|latest-all|Probe*x86_64*.AppImage.zsync' \
+    > "$DIRECTORY_TEMP/upd_info_insecure"
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_insecure" "$DIRECTORY_TEMP/Insecure.AppImage"
+INSECURE_LOG="$DIRECTORY_TEMP/insecure-curl.log"
+: > "$INSECURE_LOG"
+if env -u DESKTOPINTEGRATION -u GITHUB_TOKEN -u GH_TOKEN \
+        PATH="$DIRECTORY_FAKE_CURL:$PATH" FAKE_CURL_LOG="$INSECURE_LOG" \
+        "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Insecure.AppImage" \
+        > "$DIRECTORY_TEMP/insecure.txt" 2>&1; then
+    fail_test "a next page over plain HTTP was followed"
+fi
+grep -q 'not HTTPS' "$DIRECTORY_TEMP/insecure.txt" \
+    || fail_test "the refusal does not say the next page was not HTTPS: $(cat "$DIRECTORY_TEMP/insecure.txt")"
+if grep -q '&page=2' "$INSECURE_LOG"; then
+    fail_test "the check requested the next page over plain HTTP: $(cat "$INSECURE_LOG")"
+fi
 
 echo "=== a protocol-relative URL reference takes the base scheme ==="
 printf 'zsync|https://example.invalid/relative.AppImage.zsync' > "$DIRECTORY_TEMP/upd_info_relative"

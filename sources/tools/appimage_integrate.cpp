@@ -1877,28 +1877,30 @@ bool is_github_url(const std::string &s_url) {
                && 0 == s_host.compare(s_host.size() - 11, 11, ".github.com"));
 }
 
+// True when the URL starts with the scheme, ignoring case.
+bool url_starts_with_scheme(const std::string &s_url, const char *s_scheme) {
+    const std::size_t i_length = std::strlen(s_scheme);
+    if (s_url.size() < i_length) {
+        return false;
+    }
+    for (std::size_t i_index = 0; i_index < i_length; i_index++) {
+        if (std::tolower(static_cast<unsigned char>(s_url[i_index])) != s_scheme[i_index]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // True when the URL's scheme is http or https, in any case: every URL this tool
 // fetches must be one, so a transport cannot name a file:// or another scheme.
 bool is_http_scheme_url(const std::string &s_url) {
-    static const char *SCHEMES[] = {"http://", "https://"};
-    for (const char *s_scheme : SCHEMES) {
-        const std::size_t i_length = std::strlen(s_scheme);
-        if (s_url.size() < i_length) {
-            continue;
-        }
-        bool b_match = true;
-        for (std::size_t i_index = 0; i_index < i_length; i_index++) {
-            if (std::tolower(static_cast<unsigned char>(s_url[i_index]))
-                != s_scheme[i_index]) {
-                b_match = false;
-                break;
-            }
-        }
-        if (b_match) {
-            return true;
-        }
-    }
-    return false;
+    return url_starts_with_scheme(s_url, "http://")
+           || url_starts_with_scheme(s_url, "https://");
+}
+
+// True when the URL's scheme is https: credentials are attached only to it.
+bool is_https_scheme_url(const std::string &s_url) {
+    return url_starts_with_scheme(s_url, "https://");
 }
 
 // A header value from the raw response header text, matched without caring about
@@ -2081,7 +2083,8 @@ bool http_get(const std::string &s_url, const std::string &s_accept, bool b_firs
         o_command.push_back("-H");
         o_command.push_back("If-None-Match: " + s_if_none_match);
     }
-    const std::string s_token = b_github_auth ? github_token() : std::string();
+    const std::string s_token =
+        (b_github_auth && is_https_scheme_url(s_url)) ? github_token() : std::string();
     curl_header_config_c o_auth_config(s_token);
     if (!s_token.empty()) {
         if (o_auth_config.curl_header_config_path().empty()) {
@@ -2664,9 +2667,15 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
                 if (s_next.empty()) {
                     break;
                 }
-                if (!is_http_scheme_url(s_next) || !is_github_url(s_next)) {
+                if (!is_github_url(s_next)) {
                     o_result.problem =
                         "the API named a next page outside GitHub, which is not followed: "
+                        + s_next;
+                    return;
+                }
+                if (!is_https_scheme_url(s_next)) {
+                    o_result.problem =
+                        "the API named a next page that is not HTTPS, which is not followed: "
                         + s_next;
                     return;
                 }
@@ -3117,7 +3126,8 @@ bool download_file(const std::string &s_url, const std::string &s_path, std::str
         "curl", "-sS", "-L", "-f", "--connect-timeout", "20", "--speed-limit", "1024",
         "--speed-time", "60", "--proto", "=http,https", "--proto-redir", "=http,https",
         "-H", "User-Agent: " + tool_user_agent()};
-    const std::string s_token = is_github_url(s_url) ? github_token() : std::string();
+    const std::string s_token =
+        (is_github_url(s_url) && is_https_scheme_url(s_url)) ? github_token() : std::string();
     curl_header_config_c o_auth_config(s_token);
     if (!s_token.empty()) {
         if (o_auth_config.curl_header_config_path().empty()) {

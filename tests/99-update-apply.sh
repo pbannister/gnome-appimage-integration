@@ -90,6 +90,8 @@ make_payload "$DIRECTORY_TEMP/atomic" 1.0.0 Atomic "Atomic App" atomic-old
 make_payload "$DIRECTORY_TEMP/atomic-new" 2.0.0 Atomic "Atomic App" atomic-new-and-longer
 make_payload "$DIRECTORY_TEMP/same" 1.0.0 Same "Same App" same-old
 make_payload "$DIRECTORY_TEMP/same-new" 2.0.0 Same "Same App" same-new-and-longer
+make_payload "$DIRECTORY_TEMP/insecure" 1.0.0 Insecure "Insecure App" insecure-old
+make_payload "$DIRECTORY_TEMP/insecure-new" 2.0.0 Insecure "Insecure App" insecure-new-and-longer
 
 DIRECTORY_WWW="$DIRECTORY_TEMP/www"
 mkdir -p "$DIRECTORY_WWW"
@@ -261,6 +263,11 @@ write_github_upd FakeRepo2 'BadDigest*x86_64*.AppImage.zsync' \
     "$DIRECTORY_TEMP/baddigest" "$DIRECTORY_TEMP/BadDigest.AppImage"
 build_appimage_with_upd "$DIRECTORY_TEMP/baddigest-new" \
     "$DIRECTORY_TEMP/BadDigest-offered.AppImage" \
+    "https://example.invalid/other.zsync"
+write_github_upd InsecureRepo 'Insecure*x86_64*.AppImage.zsync' \
+    "$DIRECTORY_TEMP/insecure" "$DIRECTORY_TEMP/Insecure.AppImage"
+build_appimage_with_upd "$DIRECTORY_TEMP/insecure-new" \
+    "$DIRECTORY_TEMP/Insecure-offered.AppImage" \
     "https://example.invalid/other.zsync"
 
 DIRECTORY_HOME="$DIRECTORY_TEMP/home"
@@ -591,6 +598,7 @@ mkdir -p "$DIRECTORY_FAKE_CURL"
 HASH_DIGEST_OFFERED=$(hash_of "$DIRECTORY_TEMP/Digest-offered.AppImage")
 SIZE_DIGEST=$(wc -c < "$DIRECTORY_TEMP/Digest-offered.AppImage" | tr -d ' ')
 SIZE_BAD=$(wc -c < "$DIRECTORY_TEMP/BadDigest-offered.AppImage" | tr -d ' ')
+SIZE_INSECURE=$(wc -c < "$DIRECTORY_TEMP/Insecure-offered.AppImage" | tr -d ' ')
 cat > "$DIRECTORY_FAKE_CURL/release.json" <<JSON
 {"tag_name":"v2.0.0","prerelease":false,"assets":[
  {"name":"Digest-2.0.0-x86_64.AppImage","size":$SIZE_DIGEST,"browser_download_url":"https://example.invalid/Digest-2.0.0-x86_64.AppImage","digest":"sha256:$HASH_DIGEST_OFFERED"},
@@ -601,6 +609,12 @@ cat > "$DIRECTORY_FAKE_CURL/release-bad.json" <<JSON
 {"tag_name":"v2.0.0","prerelease":false,"assets":[
  {"name":"BadDigest-2.0.0-x86_64.AppImage","size":$SIZE_BAD,"browser_download_url":"https://example.invalid/BadDigest-2.0.0-x86_64.AppImage","digest":"sha256:0000000000000000000000000000000000000000000000000000000000000000"},
  {"name":"BadDigest-2.0.0-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/BadDigest-2.0.0-x86_64.AppImage.zsync"}
+]}
+JSON
+cat > "$DIRECTORY_FAKE_CURL/release-insecure.json" <<JSON
+{"tag_name":"v2.0.0","prerelease":false,"draft":false,"assets":[
+ {"name":"Insecure-2.0.0-x86_64.AppImage","size":$SIZE_INSECURE,"browser_download_url":"http://github.com/Insecure-2.0.0-x86_64.AppImage"},
+ {"name":"Insecure-2.0.0-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/Insecure-2.0.0-x86_64.AppImage.zsync"}
 ]}
 JSON
 cat > "$DIRECTORY_FAKE_CURL/curl" <<'FAKECURL'
@@ -615,24 +629,32 @@ if [ -n "${FAKE_CURL_LOG:-}" ]; then
 fi
 url=
 output=
+auth_config=no
 while [ $# -gt 0 ]; do
     case "$1" in
         -o) output=$2; shift ;;
+        -K) auth_config=yes; shift ;;
         http://*|https://*) url=$1 ;;
     esac
     shift
 done
+if [ -n "${FAKE_CURL_LOG:-}" ]; then
+    printf 'call url=%s auth=%s\n' "$url" "$auth_config" >> "$FAKE_CURL_LOG"
+fi
 case "$url" in
     */repos/FakeOwner/FakeRepo/releases/latest) cat "$FAKE_CURL_DATA/release.json" ;;
     */repos/FakeOwner/FakeRepo2/releases/latest) cat "$FAKE_CURL_DATA/release-bad.json" ;;
+    */repos/FakeOwner/InsecureRepo/releases/latest) cat "$FAKE_CURL_DATA/release-insecure.json" ;;
     https://example.invalid/Digest-2.0.0-x86_64.AppImage) cp "$FAKE_CURL_DATA/Digest-offered.AppImage" "$output" ;;
     https://example.invalid/BadDigest-2.0.0-x86_64.AppImage) cp "$FAKE_CURL_DATA/BadDigest-offered.AppImage" "$output" ;;
+    http://github.com/Insecure-2.0.0-x86_64.AppImage) cp "$FAKE_CURL_DATA/Insecure-offered.AppImage" "$output" ;;
     *) echo "fake curl: unexpected URL $url" >&2; exit 22 ;;
 esac
 FAKECURL
 chmod 755 "$DIRECTORY_FAKE_CURL/curl"
 cp "$DIRECTORY_TEMP/Digest-offered.AppImage" "$DIRECTORY_FAKE_CURL/Digest-offered.AppImage"
 cp "$DIRECTORY_TEMP/BadDigest-offered.AppImage" "$DIRECTORY_FAKE_CURL/BadDigest-offered.AppImage"
+cp "$DIRECTORY_TEMP/Insecure-offered.AppImage" "$DIRECTORY_FAKE_CURL/Insecure-offered.AppImage"
 
 run_with_fake_curl() {
     env -u DESKTOPINTEGRATION HOME="$DIRECTORY_HOME" \
@@ -690,6 +712,25 @@ grep -q 'not the published one' "$DIRECTORY_TEMP/baddigest.txt" \
 if [ "$(hash_of "$FILE_BAD_DIGEST")" != "$HASH_BAD_BEFORE" ]; then
     fail_test "the refused digest update replaced the working file"
 fi
+
+echo "=== the GitHub token is not sent over a plain HTTP download ==="
+FILE_INSECURE="$DIRECTORY_HOME/Applications/Insecure.AppImage"
+run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes \
+    "$DIRECTORY_TEMP/Insecure.AppImage" > /dev/null 2>&1
+: > "$DIRECTORY_TEMP/fake-curl-args.log"
+run_with_fake_curl env ZSYNC_STUB_FAIL=1 GITHUB_TOKEN=secret-token \
+    "$DIRECTORY_BUILD/appimage-integrate" update --force --yes "$FILE_INSECURE" \
+    > "$DIRECTORY_TEMP/insecure.txt" 2>&1
+FILE_INSECURE_NEW="$DIRECTORY_HOME/Applications/Insecure-2.0.0-x86_64.AppImage"
+if [ ! -f "$FILE_INSECURE_NEW" ]; then
+    fail_test "the HTTP-download update was not installed: $(cat "$DIRECTORY_TEMP/insecure.txt")"
+fi
+grep -q '^call url=https://api.github.com/repos/FakeOwner/InsecureRepo/releases/latest auth=yes$' \
+    "$DIRECTORY_TEMP/fake-curl-args.log" \
+    || fail_test "the token was not sent to the HTTPS API: $(cat "$DIRECTORY_TEMP/fake-curl-args.log")"
+grep -q '^call url=http://github.com/Insecure-2.0.0-x86_64.AppImage auth=no$' \
+    "$DIRECTORY_TEMP/fake-curl-args.log" \
+    || fail_test "the GitHub token was sent over plain HTTP: $(cat "$DIRECTORY_TEMP/fake-curl-args.log")"
 
 echo "=== update --json reports the installed path ==="
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --json "$FILE_NEW" \
