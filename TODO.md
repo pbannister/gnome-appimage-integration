@@ -2,6 +2,13 @@
 
 ## Pending
 
+* [ ] fix the live desktop search-path test for duplicate `XDG_DATA_DIRS` entries: compare the search directories by position rather than by first occurrence, so a repeated path in the documented order does not fail the test (2026-12-21).
+* [ ] restrict curl redirects to HTTP and HTTPS: pass `--proto =http,https` and `--proto-redir =http,https` to curl in `http_get` and `download_file`, so a redirect cannot leave the schemes the URL check allows, and cover both requests with a test (2026-12-21).
+* [ ] fall back past an invalid GitHub token from the environment: an invalid `GITHUB_TOKEN` or `GH_TOKEN` is ignored as documented instead of blocking the next source, and `tests/97-update-check.sh` covers the fallback (2026-12-21).
+* [ ] parse zsync `Length:` and GitHub asset `size` strictly: reject a malformed `Length:` header instead of passing it to `atoll`, and treat a non-finite, negative, fractional, or out-of-range API size as unknown rather than casting it to an integer (2026-12-21).
+* [ ] verify PGP signatures from gpg's machine-readable status: pass `--status-fd 1` and match `GOODSIG`/`BADSIG` status lines instead of the localized human text, with a fake-gpg test for a good and a bad signature (2026-12-21).
+* [ ] decode JSON surrogate pairs and reject unescaped control characters: combine UTF-16 surrogate pairs into four-byte UTF-8, refuse unpaired surrogates and raw control characters in strings, escape control characters and keys on output, and cover it in the JSON reader unit test (2026-12-21).
+
 * [x] refuse update transports that name a non-HTTP(S) URL: a `.zsync` `URL:` header (or any transport field) reaching `file://` or another scheme is refused before anything is fetched, `http_get`/`download_file` gain a defensive scheme check, GitHub pagination links are followed only on GitHub hosts, and `resolve_url_reference` resolves protocol-relative `//host/path` references against the base scheme (2026-12-20).
 * [x] verify the downloaded size against the size the transport announced: when `Length:` or the API `size` is known and the downloaded file differs, the update is refused before the transaction starts, the partial download is removed, and the working file is untouched (2026-12-20).
 * [x] restrict the GitHub answer cache to the owner: the cache directory is created `0700` and cache files `0600` before their contents land, so another local user cannot plant a cache entry; `tests/97-update-check.sh` asserts both modes (2026-12-20).
