@@ -748,6 +748,15 @@ grep -q 'If-None-Match' "$CACHE_LOG" \
 grep -q 'an update is available: 7.0.0' "$DIRECTORY_TEMP/cache-future.txt" \
     || fail_test "a future-dated cache entry did not serve the revalidated body: $(cat "$DIRECTORY_TEMP/cache-future.txt")"
 
+# The cache directory and its entries belong to the owner alone.
+CACHE_DIRECTORY=$(dirname -- "$CACHE_FILE")
+if [ "$(stat -c %a "$CACHE_DIRECTORY" 2>/dev/null)" != "700" ]; then
+    fail_test "the cache directory is not owner-only: $(stat -c %a "$CACHE_DIRECTORY" 2>/dev/null)"
+fi
+if [ "$(stat -c %a "$CACHE_FILE" 2>/dev/null)" != "600" ]; then
+    fail_test "the cache file is not owner-only: $(stat -c %a "$CACHE_FILE" 2>/dev/null)"
+fi
+
 echo "=== the launcher gets an Update item, because the file carries update information ==="
 DIRECTORY_XDG="$DIRECTORY_TEMP/xdg"
 DIRECTORY_APPLICATIONS="$DIRECTORY_XDG/home/.local/share/applications"

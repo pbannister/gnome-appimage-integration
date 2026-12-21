@@ -1823,13 +1823,23 @@ void github_cache_write(const std::string &s_path, const http_response_o &o_resp
         return;
     }
     std::error_code o_error;
-    fs::create_directories(fs::path(s_path).parent_path(), o_error);
+    const fs::path o_directory = fs::path(s_path).parent_path();
+    fs::create_directories(o_directory, o_error);
+    // The cache directory belongs to the owner alone: another local user who could
+    // write it could plant an entry for a later check.
+    static_cast<void>(fs::permissions(o_directory, fs::perms::owner_all,
+                                      fs::perm_options::replace, o_error));
+    o_error.clear();
     const std::string s_temp = s_path + ".tmp." + std::to_string(static_cast<long long>(getpid()));
     {
         std::ofstream o_stream(s_temp, std::ios::binary | std::ios::trunc);
         if (!o_stream) {
             return;
         }
+        // The entry belongs to the owner alone, before its contents land either.
+        static_cast<void>(fs::permissions(s_temp, fs::perms::owner_read | fs::perms::owner_write,
+                                          fs::perm_options::replace, o_error));
+        o_error.clear();
         o_stream << std::to_string(static_cast<long long>(std::time(nullptr))) << '\n' << s_etag
                  << '\n' << o_response.s_headers.size() << '\n' << o_response.s_headers << '\n'
                  << o_response.s_body.size() << '\n' << o_response.s_body;
