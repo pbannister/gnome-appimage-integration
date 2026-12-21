@@ -468,7 +468,19 @@ bool resolve_path(const iso9660_reader_state_o &o_state, const std::string &s_pa
     }
     iso_dir_record_o o_current = o_state.root;
     std::string s_current_path = "/";
+    std::vector<std::pair<iso_dir_record_o, std::string>> o_parents;
     for (const std::string &s_part : split_path(s_path)) {
+        if ("." == s_part) {
+            continue;
+        }
+        if (".." == s_part) {
+            if (!o_parents.empty()) {
+                o_current = o_parents.back().first;
+                s_current_path = o_parents.back().second;
+                o_parents.pop_back();
+            }
+            continue;
+        }
         if (!o_current.is_directory) {
             s_error = "not a directory: " + s_current_path;
             return false;
@@ -488,11 +500,15 @@ bool resolve_path(const iso9660_reader_state_o &o_state, const std::string &s_pa
             s_error = "not found: " + join_path(s_current_path, s_part);
             return false;
         }
+        const iso_dir_record_o o_parent = o_current;
+        const std::string s_parent_path = s_current_path;
+        o_parents.emplace_back(o_parent, s_parent_path);
         o_current = *p_child;
+        s_current_path = join_path(s_parent_path, s_part);
         if (o_current.is_symlink) {
             std::string s_target = o_current.symlink_target;
             const std::string s_resolve_from =
-                s_target.empty() || '/' != s_target[0] ? s_current_path : std::string();
+                s_target.empty() || '/' != s_target[0] ? s_parent_path : std::string();
             const std::string s_full = s_resolve_from.empty()
                                            ? s_target
                                            : join_path(s_resolve_from, s_target);
@@ -500,7 +516,6 @@ bool resolve_path(const iso9660_reader_state_o &o_state, const std::string &s_pa
                 return false;
             }
         }
-        s_current_path = join_path(s_current_path, s_part);
     }
     o_result = o_current;
     return true;

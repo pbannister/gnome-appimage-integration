@@ -31,13 +31,15 @@ DIRECTORY_TEMP=$(test_output_directory)
 trap 'code_scratch=$?; [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECTORY_TEMP"' EXIT
 
 DIRECTORY_PAYLOAD="$DIRECTORY_TEMP/payload"
-mkdir -p "$DIRECTORY_PAYLOAD/usr/share/icons/hicolor/256x256/apps"
+mkdir -p "$DIRECTORY_PAYLOAD/usr/share/icons/hicolor/256x256/apps" \
+    "$DIRECTORY_PAYLOAD/share/applications"
 printf '[Desktop Entry]\nType=Application\nName=TypeOne\nExec=AppRun %%U\nIcon=typeone\nStartupWMClass=TypeOne\n' \
-    > "$DIRECTORY_PAYLOAD/typeone.desktop"
+    > "$DIRECTORY_PAYLOAD/share/applications/typeone.desktop"
+# A symlink whose target uses ./ and .. components resolves like a filesystem path.
+ln -s ./share/applications/../applications/typeone.desktop "$DIRECTORY_PAYLOAD/typeone.desktop"
 printf 'diricon-bytes-0123456789' > "$DIRECTORY_PAYLOAD/.DirIcon"
 printf 'png-bytes-0123456789' > "$DIRECTORY_PAYLOAD/usr/share/icons/hicolor/256x256/apps/typeone.png"
 # A symlink in the payload: the AppDir shape the .DirIcon often takes.
-mkdir -p "$DIRECTORY_PAYLOAD/share/applications"
 ln -s share/applications "$DIRECTORY_PAYLOAD/sharealias"
 
 build_type1_appimage "$FILE_ELF" "$DIRECTORY_PAYLOAD" "$DIRECTORY_TEMP/TypeOne.AppImage"
