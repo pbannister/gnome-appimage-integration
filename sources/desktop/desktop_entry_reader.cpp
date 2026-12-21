@@ -60,35 +60,52 @@ bool contains_character(const char *s_set, char c_character) {
 }
 
 // Validate that the text is well-formed UTF-8 and report the first bad offset.
+// Overlong encodings, UTF-16 surrogates, and code points above U+10FFFF are invalid.
 bool is_valid_utf8(const std::string &s_text, std::size_t &o_bad_offset) {
     std::size_t i_index = 0;
     while (i_index < s_text.size()) {
         const unsigned char u_byte = static_cast<unsigned char>(s_text[i_index]);
-        std::size_t i_length = 0;
         if (0x7f >= u_byte) {
-            i_length = 1;
-        } else if (0xc2 <= u_byte && u_byte <= 0xdf) {
-            i_length = 2;
+            i_index++;
+            continue;
+        }
+        std::size_t i_follow = 0;
+        unsigned int u_code_point = 0;
+        if (0xc2 <= u_byte && u_byte <= 0xdf) {
+            i_follow = 1;
+            u_code_point = u_byte & 0x1f;
         } else if (0xe0 <= u_byte && u_byte <= 0xef) {
-            i_length = 3;
+            i_follow = 2;
+            u_code_point = u_byte & 0x0f;
         } else if (0xf0 <= u_byte && u_byte <= 0xf4) {
-            i_length = 4;
+            i_follow = 3;
+            u_code_point = u_byte & 0x07;
         } else {
             o_bad_offset = i_index;
             return false;
         }
-        if (s_text.size() < i_index + i_length) {
+        if (s_text.size() <= i_index + i_follow) {
             o_bad_offset = i_index;
             return false;
         }
-        for (std::size_t i_follow = 1; i_follow < i_length; i_follow++) {
-            const unsigned char u_follow = static_cast<unsigned char>(s_text[i_index + i_follow]);
-            if (!(0x80 <= u_follow && u_follow <= 0xbf)) {
+        for (std::size_t i_step = 1; i_step <= i_follow; i_step++) {
+            const unsigned char u_next =
+                static_cast<unsigned char>(s_text[i_index + i_step]);
+            if (0x80 > u_next || 0xbf < u_next) {
                 o_bad_offset = i_index;
                 return false;
             }
+            u_code_point = (u_code_point << 6) | (u_next & 0x3f);
         }
-        i_index += i_length;
+        if ((1 == i_follow && 0x80 > u_code_point)
+            || (2 == i_follow
+                && (0x800 > u_code_point
+                    || (0xd800 <= u_code_point && u_code_point <= 0xdfff)))
+            || (3 == i_follow && (0x10000 > u_code_point || 0x10ffff < u_code_point))) {
+            o_bad_offset = i_index;
+            return false;
+        }
+        i_index += 1 + i_follow;
     }
     return true;
 }

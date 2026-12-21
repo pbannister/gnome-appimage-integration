@@ -191,6 +191,20 @@ void test_malformed_input() {
 
     CHECK(!desktop_entry_reader_c::desktop_entry_reader_parse_text(
         std::string("[Desktop Entry]\nName=\xff\xfe\n"), o_file, o_diagnostics));
+    CHECK(!desktop_entry_reader_c::desktop_entry_reader_parse_text(
+        std::string("[Desktop Entry]\nName=\xc0\xaf\n"), o_file, o_diagnostics));
+    CHECK(!desktop_entry_reader_c::desktop_entry_reader_parse_text(
+        std::string("[Desktop Entry]\nName=\xe0\x80\x80\n"), o_file, o_diagnostics));
+    CHECK(!desktop_entry_reader_c::desktop_entry_reader_parse_text(
+        std::string("[Desktop Entry]\nName=\xed\xa0\x80\n"), o_file, o_diagnostics));
+    CHECK(!desktop_entry_reader_c::desktop_entry_reader_parse_text(
+        std::string("[Desktop Entry]\nName=\xf4\x90\x80\x80\n"), o_file, o_diagnostics));
+    CHECK(!desktop_entry_reader_c::desktop_entry_reader_parse_text(
+        std::string("[Desktop Entry]\nName=\xe2\x82\n"), o_file, o_diagnostics));
+    CHECK(desktop_entry_reader_c::desktop_entry_reader_parse_text(
+        std::string("[Desktop Entry]\nName=\xf0\x9f\x98\x80\n"), o_file, o_diagnostics));
+    CHECK("\xf0\x9f\x98\x80"
+          == o_file.desktop_entry_file_value("Desktop Entry", "Name").value_or(""));
 }
 
 void test_comments_and_bom() {
