@@ -92,6 +92,8 @@ make_payload "$DIRECTORY_TEMP/same" 1.0.0 Same "Same App" same-old
 make_payload "$DIRECTORY_TEMP/same-new" 2.0.0 Same "Same App" same-new-and-longer
 make_payload "$DIRECTORY_TEMP/insecure" 1.0.0 Insecure "Insecure App" insecure-old
 make_payload "$DIRECTORY_TEMP/insecure-new" 2.0.0 Insecure "Insecure App" insecure-new-and-longer
+make_payload "$DIRECTORY_TEMP/toolarge" 1.0.0 TooLarge "Too Large App" toolarge-old
+make_payload "$DIRECTORY_TEMP/toolarge-new" 2.0.0 TooLarge "Too Large App" toolarge-new-and-longer
 
 DIRECTORY_WWW="$DIRECTORY_TEMP/www"
 mkdir -p "$DIRECTORY_WWW"
@@ -175,6 +177,17 @@ zsync: 0.6.2
 Filename: Lie-2.0.0-x86_64.AppImage
 Length: 123456789
 ZSYNC
+
+# A transport that announces a size smaller than the file it serves.
+build_appimage_with_upd "$DIRECTORY_TEMP/toolarge" "$DIRECTORY_TEMP/TooLarge.AppImage" \
+    "$BASE_URL/TooLarge-latest-x86_64.AppImage.zsync"
+build_appimage_with_upd "$DIRECTORY_TEMP/toolarge-new" \
+    "$DIRECTORY_WWW/TooLarge-2.0.0-x86_64.AppImage" \
+    "$BASE_URL/TooLarge-latest-x86_64.AppImage.zsync"
+FILE_TOOLARGE_LEN=$(wc -c < "$DIRECTORY_WWW/TooLarge-2.0.0-x86_64.AppImage" | tr -d '[:space:]')
+printf 'zsync: 0.6.2\nFilename: TooLarge-2.0.0-x86_64.AppImage\nURL: TooLarge-2.0.0-x86_64.AppImage\nLength: %s\n' \
+    "$((FILE_TOOLARGE_LEN - 1000))" \
+    > "$DIRECTORY_WWW/TooLarge-latest-x86_64.AppImage.zsync"
 
 # A valid AppImage whose own .sha256_sig does not match it, which is what a corrupted or
 # substituted download looks like.
@@ -468,6 +481,24 @@ if [ ! -f "$FILE_LIE" ] || [ "$(hash_of "$FILE_LIE")" != "$HASH_LIE" ]; then
 fi
 if [ -f "$FILE_LIE.part" ] || [ -f "$DIRECTORY_HOME/Applications/Lie-2.0.0-x86_64.AppImage" ]; then
     fail_test "the refused size-mismatched download was left behind"
+fi
+
+echo "=== a download larger than the announced size is refused early ==="
+FILE_TOO_LARGE="$DIRECTORY_HOME/Applications/TooLarge.AppImage"
+cp "$DIRECTORY_TEMP/TooLarge.AppImage" "$FILE_TOO_LARGE"
+HASH_TOO_LARGE=$(hash_of "$FILE_TOO_LARGE")
+if run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --force --yes \
+        "$FILE_TOO_LARGE" > "$DIRECTORY_TEMP/toolarge.txt" 2>&1; then
+    fail_test "a download larger than the announced size was accepted"
+fi
+grep -q 'larger than the announced' "$DIRECTORY_TEMP/toolarge.txt" \
+    || fail_test "the refusal does not say the download is too large: $(cat "$DIRECTORY_TEMP/toolarge.txt")"
+if [ ! -f "$FILE_TOO_LARGE" ] || [ "$(hash_of "$FILE_TOO_LARGE")" != "$HASH_TOO_LARGE" ]; then
+    fail_test "the refused oversized download changed the working file"
+fi
+if [ -f "$FILE_TOO_LARGE.part" ] \
+        || [ -f "$DIRECTORY_HOME/Applications/TooLarge-2.0.0-x86_64.AppImage" ]; then
+    fail_test "the refused oversized download was left behind"
 fi
 
 echo "=== a mismatch in the file's own signature is refused ==="

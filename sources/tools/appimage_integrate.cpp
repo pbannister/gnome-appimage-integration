@@ -3176,7 +3176,8 @@ std::string find_zsync_client() {
 
 // Download a URL to a file.  curl writes the file; the progress is left on the
 // terminal, because this can be hundreds of megabytes.
-bool download_file(const std::string &s_url, const std::string &s_path, std::string &s_error) {
+bool download_file(const std::string &s_url, const std::string &s_path, long long i_max_size,
+                   std::string &s_error) {
     if (!is_http_scheme_url(s_url)) {
         s_error = "only http:// and https:// URLs can be downloaded, not: " + s_url;
         return false;
@@ -3189,6 +3190,10 @@ bool download_file(const std::string &s_url, const std::string &s_path, std::str
         "curl", "-sS", "-L", "-f", "--connect-timeout", "20", "--speed-limit", "1024",
         "--speed-time", "60", "--proto", "=http,https", "--proto-redir", "=http,https",
         "-H", "User-Agent: " + tool_user_agent()};
+    if (0 < i_max_size) {
+        o_command.push_back("--max-filesize");
+        o_command.push_back(std::to_string(i_max_size));
+    }
     const std::string s_token =
         (is_github_url(s_url) && is_https_scheme_url(s_url)) ? github_token() : std::string();
     curl_header_config_c o_auth_config(s_token);
@@ -3211,7 +3216,12 @@ bool download_file(const std::string &s_url, const std::string &s_path, std::str
         return false;
     }
     if (0 != i_status) {
-        s_error = "the download failed (curl exit " + std::to_string(i_status) + ")";
+        if (63 == i_status && 0 < i_max_size) {
+            s_error = "the download is larger than the announced "
+                      + std::to_string(i_max_size) + " bytes";
+        } else {
+            s_error = "the download failed (curl exit " + std::to_string(i_status) + ")";
+        }
         return false;
     }
     std::error_code o_error;
@@ -3586,7 +3596,7 @@ bool apply_update(const appimage_integrator_c &o_integrator,
                                  + o_check.download_url);
         }
         if (!b_fetched_delta) {
-            if (!download_file(o_check.download_url, s_part, s_error)) {
+            if (!download_file(o_check.download_url, s_part, o_check.i_asset_size, s_error)) {
                 add_attempt_step(o_result, "the download failed: " + s_error);
                 fs::remove(s_part, o_error);
                 return false;
