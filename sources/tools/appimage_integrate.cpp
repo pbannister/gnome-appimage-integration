@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -2268,7 +2269,12 @@ bool release_from_object(const gnome_appimage::json::value_c &o_object,
         o_found.name = p_name->value_as_string();
         const gnome_appimage::json::value_c *p_size = o_asset.value_member("size");
         if (nullptr != p_size && p_size->value_is_number()) {
-            o_found.i_size = static_cast<long long>(p_size->value_as_number());
+            const double d_size = p_size->value_as_number();
+            if (std::isfinite(d_size) && 0.0 <= d_size
+                && d_size < static_cast<double>(std::numeric_limits<long long>::max())
+                && std::floor(d_size) == d_size) {
+                o_found.i_size = static_cast<long long>(d_size);
+            }
         }
         const gnome_appimage::json::value_c *p_url = o_asset.value_member("browser_download_url");
         if (nullptr != p_url && p_url->value_is_string()) {
@@ -2746,7 +2752,17 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
             if (0 == s_trimmed.compare(0, 9, "Filename:")) {
                 o_result.asset_name = trim_spaces(s_trimmed.substr(9));
             } else if (0 == s_trimmed.compare(0, 7, "Length:")) {
-                o_result.i_asset_size = std::atoll(trim_spaces(s_trimmed.substr(7)).c_str());
+                const std::string s_length = trim_spaces(s_trimmed.substr(7));
+                std::uint64_t u_length = 0;
+                if (!parse_bounded_uint64(
+                        s_length,
+                        static_cast<std::uint64_t>(std::numeric_limits<long long>::max()),
+                        u_length)) {
+                    o_result.problem =
+                        "the zsync file's Length is not a decimal number: " + s_length;
+                    return;
+                }
+                o_result.i_asset_size = static_cast<long long>(u_length);
                 b_has_length = true;
             } else if (0 == s_trimmed.compare(0, 6, "SHA-1:")) {
                 o_result.zsync_sha1 = trim_spaces(s_trimmed.substr(6));

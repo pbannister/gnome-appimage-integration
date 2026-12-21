@@ -348,6 +348,14 @@ case "$url" in
     "https://api.github.com/repos/NotesOwner/NotesRepo/releases/latest")
         emit_json "HTTP/1.1 200 OK" '' \
             '{"tag_name":"v5.0.0","prerelease":false,"draft":false,"body":"Note line 1\nNote line 2\nNote line 3\nNote line 4\nNote line 5\nNote line 6\nNote line 7\nNote line 8\nNote line 9\nNote line 10\nNote line 11\nNote line 12\nNote line 13\nNote line 14\nNote line 15\nNote line 16\nNote line 17\nNote line 18\nNote line 19\nNote line 20\nNote line 21\nNote line 22\nNote line 23\nNote line 24\nNote line 25","assets":[{"name":"Probe-5.0.0-x86_64.AppImage.zsync","size":100,"browser_download_url":"https://example.invalid/Probe-5.0.0-x86_64.AppImage.zsync"},{"name":"Probe-5.0.0-x86_64.AppImage","size":123456,"browser_download_url":"https://example.invalid/Probe-5.0.0-x86_64.AppImage"}]}' ;;
+    "https://api.github.com/repos/SizeOwner/SizeRepo/releases/latest")
+        emit_json "HTTP/1.1 200 OK" '' \
+            '{"tag_name":"v2.0.0","prerelease":false,"draft":false,"assets":[{"name":"Probe-2.0.0-x86_64.AppImage.zsync","size":1e999,"browser_download_url":"https://example.invalid/Probe-2.0.0-x86_64.AppImage.zsync"},{"name":"Probe-2.0.0-x86_64.AppImage","size":-5,"browser_download_url":"https://example.invalid/Probe-2.0.0-x86_64.AppImage"}]}' ;;
+    "https://example.invalid/badlength.AppImage.zsync")
+        emit_json "HTTP/1.1 200 OK" '' \
+            'zsync: 0.6.2
+Filename: Probe-2.0.0-x86_64.AppImage
+Length: 12x' ;;
     "https://api.github.com/repos/CacheOwner/CacheRepo/releases/latest")
         case "$ALL_HEADERS" in
             *"If-None-Match:"*)
@@ -522,6 +530,35 @@ grep -q 'outside GitHub' "$DIRECTORY_TEMP/evil.txt" \
 if grep -q 'evil.example' "$EVIL_LOG"; then
     fail_test "the check requested the next page outside GitHub: $(cat "$EVIL_LOG")"
 fi
+
+echo "=== a malformed zsync Length and an invalid asset size are not trusted ==="
+printf 'zsync|https://example.invalid/badlength.AppImage.zsync' > "$DIRECTORY_TEMP/upd_info_badlength"
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_badlength" "$DIRECTORY_TEMP/BadLength.AppImage"
+if env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+        "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/BadLength.AppImage" \
+        > "$DIRECTORY_TEMP/badlength.txt" 2>&1; then
+    fail_test "a malformed zsync Length was accepted"
+fi
+grep -q "Length is not a decimal number" "$DIRECTORY_TEMP/badlength.txt" \
+    || fail_test "the malformed Length was not reported: $(cat "$DIRECTORY_TEMP/badlength.txt")"
+printf 'gh-releases-zsync|SizeOwner|SizeRepo|latest|Probe*x86_64*.AppImage.zsync' \
+    > "$DIRECTORY_TEMP/upd_info_size"
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_size" "$DIRECTORY_TEMP/Size.AppImage"
+env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check --json "$DIRECTORY_TEMP/Size.AppImage" \
+    > "$DIRECTORY_TEMP/size.json" 2>&1
+python3 - "$DIRECTORY_TEMP/size.json" <<'PYTHON'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+check = data["checks"][0]
+assert check["latest_version"] == "2.0.0", check
+assert check["appimage_asset_size"] == 0, check
+assert check["zsync_asset_size"] == 0, check
+assert check["problem"] == "", check
+print("invalid asset size ignored ok")
+PYTHON
 
 echo "=== a protocol-relative URL reference takes the base scheme ==="
 printf 'zsync|https://example.invalid/relative.AppImage.zsync' > "$DIRECTORY_TEMP/upd_info_relative"
