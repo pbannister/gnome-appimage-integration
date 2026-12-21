@@ -3,7 +3,7 @@
 ## Pending
 
 * [x] harden temporary files for signature verification and zenity reports: an empty `XDG_RUNTIME_DIR` is treated as unset, the directory falls back to `TMPDIR` then `/tmp`, and all bytes are written handling partial writes and `EINTR`, with `tests/92-appimage-signature.sh` covering an empty `XDG_RUNTIME_DIR` and cleanup (2026-12-21).
-* [ ] reject malformed and non-finite JSON numbers: require JSON number grammar, reject overflow to infinity, and cover the bad shapes in `tests/json_reader_test.cpp` (2026-12-21).
+* [x] reject malformed and non-finite JSON numbers: the parser requires JSON number grammar, rejects leading zeros, empty fractions or exponents, and overflow to infinity, the writer emits `null` for a non-finite number, and `tests/json_reader_test.cpp` covers the bad shapes (2026-12-21).
 * [ ] bound update downloads to the announced size: pass `--max-filesize` to curl in `download_file` when the transport announced a size, report a file larger than announced clearly, and cover it in `tests/99-update-apply.sh` (2026-12-21).
 * [ ] handle names with spaces in the live-state reset sweep: read `find` output line by line instead of word-splitting, and cover a displaced launcher whose name has a space in `tests/06-live-state.sh` (2026-12-21).
 * [ ] write integration files atomically: replace `write_file_bytes` with a `mkstemp` temporary in the same directory, write all bytes, preserve an existing file's mode, and rename it over the target so a failed write cannot truncate a launcher, icon, or manifest (2026-12-21).

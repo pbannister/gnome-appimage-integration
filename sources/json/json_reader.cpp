@@ -297,16 +297,26 @@ private:
         if ('-' == parser_peek()) {
             i_index_++;
         }
-        bool b_digits = false;
-        while (!parser_at_end() && '0' <= parser_peek() && '9' >= parser_peek()) {
-            i_index_++;
-            b_digits = true;
+        if (parser_at_end()) {
+            return parser_fail("expected a digit");
         }
-        if (!b_digits) {
-            return parser_fail("expected a value");
+        if ('0' == parser_peek()) {
+            i_index_++;
+            if (!parser_at_end() && '0' <= parser_peek() && '9' >= parser_peek()) {
+                return parser_fail("leading zero in number");
+            }
+        } else if ('1' <= parser_peek() && '9' >= parser_peek()) {
+            while (!parser_at_end() && '0' <= parser_peek() && '9' >= parser_peek()) {
+                i_index_++;
+            }
+        } else {
+            return parser_fail("expected a digit");
         }
         if ('.' == parser_peek()) {
             i_index_++;
+            if (parser_at_end() || '0' > parser_peek() || '9' < parser_peek()) {
+                return parser_fail("expected a digit after the decimal point");
+            }
             while (!parser_at_end() && '0' <= parser_peek() && '9' >= parser_peek()) {
                 i_index_++;
             }
@@ -316,12 +326,19 @@ private:
             if ('+' == parser_peek() || '-' == parser_peek()) {
                 i_index_++;
             }
+            if (parser_at_end() || '0' > parser_peek() || '9' < parser_peek()) {
+                return parser_fail("expected a digit in the exponent");
+            }
             while (!parser_at_end() && '0' <= parser_peek() && '9' >= parser_peek()) {
                 i_index_++;
             }
         }
         const std::string s_number = s_text_.substr(i_begin, i_index_ - i_begin);
-        o_result = value_c::value_make_number(std::strtod(s_number.c_str(), nullptr));
+        const double d_value = std::strtod(s_number.c_str(), nullptr);
+        if (!std::isfinite(d_value)) {
+            return parser_fail("number is out of range");
+        }
+        o_result = value_c::value_make_number(d_value);
         return true;
     }
 
@@ -331,6 +348,9 @@ private:
 };
 
 std::string number_text(double d_value) {
+    if (!std::isfinite(d_value)) {
+        return "null";
+    }
     if (std::floor(d_value) == d_value && std::abs(d_value) < 1e15) {
         std::ostringstream o_text;
         o_text << static_cast<long long>(d_value);

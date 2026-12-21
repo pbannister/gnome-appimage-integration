@@ -6,6 +6,7 @@
 #include "json/json_reader.h"
 
 #include <iostream>
+#include <limits>
 #include <string>
 
 using gnome_appimage::json::value_c;
@@ -141,6 +142,16 @@ void test_errors() {
     check_parse_error("{} extra", "trailing text");
     check_parse_error("nul", "a truncated literal");
     check_parse_error("{\"a\":+1}", "a leading plus");
+    check_parse_error("{\"a\":01}", "a leading zero");
+    check_parse_error("{\"a\":-01}", "a negative leading zero");
+    check_parse_error("{\"a\":1.}", "a decimal point with no digits");
+    check_parse_error("{\"a\":.5}", "a fraction with no integer part");
+    check_parse_error("{\"a\":1e}", "an empty exponent");
+    check_parse_error("{\"a\":1e+}", "an empty signed exponent");
+    check_parse_error("{\"a\":1e999}", "a number that overflows");
+    check_parse_error("{\"a\":NaN}", "a non-number token");
+    const value_c o_negative = parse_ok("{\"a\":-0.5e+2}");
+    check(o_negative.value_number_or("a") == -50.0, "a signed fraction with exponent parses");
 }
 
 void test_writer_round_trip() {
@@ -172,6 +183,11 @@ void test_writer_round_trip() {
     check(nullptr != p_main, "main survives the round trip");
     check(p_main->value_number_or("width") == 660.0, "width survives the round trip");
     check(o_read.value_member("result") != nullptr, "an entry the code does not use survives");
+
+    value_c o_nonfinite = value_c::value_make_object();
+    o_nonfinite.value_set("bad", value_c::value_make_number(std::numeric_limits<double>::infinity()));
+    check(o_nonfinite.value_to_text().find("null") != std::string::npos,
+          "a non-finite number is written as null");
 }
 
 void test_migration_shape() {
