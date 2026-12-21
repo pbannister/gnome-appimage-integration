@@ -860,6 +860,17 @@ grep -q 'If-None-Match' "$CACHE_LOG" \
 grep -q 'an update is available: 7.0.0' "$DIRECTORY_TEMP/cache-future.txt" \
     || fail_test "a future-dated cache entry did not serve the revalidated body: $(cat "$DIRECTORY_TEMP/cache-future.txt")"
 
+# A malformed window is ignored and falls back to the default, so the fresh cache answers.
+: > "$CACHE_LOG"
+cache_check GITHUB_CACHE_SECONDS=0junk > "$DIRECTORY_TEMP/cache-window.txt" 2>&1
+grep -q 'an update is available: 7.0.0' "$DIRECTORY_TEMP/cache-window.txt" \
+    || fail_test "a malformed GITHUB_CACHE_SECONDS broke the check: $(cat "$DIRECTORY_TEMP/cache-window.txt")"
+grep -q 'cached: the answer came from the local cache' "$DIRECTORY_TEMP/cache-window.txt" \
+    || fail_test "a malformed GITHUB_CACHE_SECONDS did not fall back to the default: $(cat "$DIRECTORY_TEMP/cache-window.txt")"
+if [ -s "$CACHE_LOG" ]; then
+    fail_test "a malformed GITHUB_CACHE_SECONDS forced a request: $(cat "$CACHE_LOG")"
+fi
+
 # The cache directory and its entries belong to the owner alone.
 CACHE_DIRECTORY=$(dirname -- "$CACHE_FILE")
 if [ "$(stat -c %a "$CACHE_DIRECTORY" 2>/dev/null)" != "700" ]; then

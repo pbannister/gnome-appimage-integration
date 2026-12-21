@@ -1754,13 +1754,21 @@ std::string github_cache_directory() {
     return s_base + "/gnome-appimage-integration/github";
 }
 
+bool parse_bounded_uint64(const std::string &s_line, std::uint64_t u_max,
+                          std::uint64_t &u_value);
+
 long github_cache_seconds() {
     const char *p_value = std::getenv("GITHUB_CACHE_SECONDS");
     if (nullptr == p_value || '\0' == p_value[0]) {
         return GITHUB_CACHE_DEFAULT_SECONDS;
     }
-    const long i_value = std::atoll(p_value);
-    return 0 > i_value ? GITHUB_CACHE_DEFAULT_SECONDS : i_value;
+    std::uint64_t u_value = 0;
+    if (!parse_bounded_uint64(p_value,
+                              static_cast<std::uint64_t>(std::numeric_limits<long>::max()),
+                              u_value)) {
+        return GITHUB_CACHE_DEFAULT_SECONDS;
+    }
+    return static_cast<long>(u_value);
 }
 
 std::string github_cache_path(const std::string &s_url) {
@@ -1858,24 +1866,40 @@ void github_cache_write(const std::string &s_path, const http_response_o &o_resp
     static_cast<void>(fs::permissions(o_directory, fs::perms::owner_all,
                                       fs::perm_options::replace, o_error));
     o_error.clear();
-    const std::string s_temp = s_path + ".tmp." + std::to_string(static_cast<long long>(getpid()));
-    {
-        std::ofstream o_stream(s_temp, std::ios::binary | std::ios::trunc);
-        if (!o_stream) {
-            return;
+    std::string s_temp = s_path + ".tmp.XXXXXX";
+    std::vector<char> o_template(s_temp.begin(), s_temp.end());
+    o_template.push_back('\0');
+    const int i_descriptor = mkstemp(o_template.data());
+    if (0 > i_descriptor) {
+        return;
+    }
+    s_temp = o_template.data();
+    // The entry belongs to the owner alone from its creation: mkstemp makes it 0600.
+    const std::string s_content =
+        std::to_string(static_cast<long long>(std::time(nullptr))) + '\n' + s_etag + '\n'
+        + std::to_string(o_response.s_headers.size()) + '\n' + o_response.s_headers + '\n'
+        + std::to_string(o_response.s_body.size()) + '\n' + o_response.s_body;
+    bool b_ok = true;
+    const char *p_data = s_content.data();
+    std::size_t u_remaining = s_content.size();
+    while (0 < u_remaining) {
+        const ssize_t i_written = write(i_descriptor, p_data, u_remaining);
+        if (0 > i_written) {
+            if (EINTR == errno) {
+                continue;
+            }
+            b_ok = false;
+            break;
         }
-        // The entry belongs to the owner alone, before its contents land either.
-        static_cast<void>(fs::permissions(s_temp, fs::perms::owner_read | fs::perms::owner_write,
-                                          fs::perm_options::replace, o_error));
-        o_error.clear();
-        o_stream << std::to_string(static_cast<long long>(std::time(nullptr))) << '\n' << s_etag
-                 << '\n' << o_response.s_headers.size() << '\n' << o_response.s_headers << '\n'
-                 << o_response.s_body.size() << '\n' << o_response.s_body;
-        o_stream.flush();
-        if (!o_stream) {
-            fs::remove(s_temp, o_error);
-            return;
-        }
+        p_data += i_written;
+        u_remaining -= static_cast<std::size_t>(i_written);
+    }
+    if (0 != close(i_descriptor)) {
+        b_ok = false;
+    }
+    if (!b_ok) {
+        fs::remove(s_temp, o_error);
+        return;
     }
     fs::rename(s_temp, s_path, o_error);
     if (o_error) {
