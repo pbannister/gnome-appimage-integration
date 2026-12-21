@@ -135,6 +135,12 @@ verify_tarball() { # <tarball> <sums-file>
 
 install_tarball() { # <tarball>
     file_tarball=$1
+    # Refuse an archive that could write outside the prefix before unpacking anything.
+    members_tarball=$(tar --list --file "$file_tarball") \
+        || fail "cannot read the tarball $file_tarball"
+    if printf '%s\n' "$members_tarball" | grep -Eq '(^|/)\.\.(/|$)|^/'; then
+        fail "the tarball contains an unsafe path"
+    fi
     mkdir -p "$PREFIX" "$PREFIX/bin"
     # Unpack into the prefix: the tarball holds bin/ and share/, which is the layout
     # $PREFIX is meant to have.

@@ -232,6 +232,35 @@ fi
 grep -q "there is no $FILE_ASSET in latest" "$DIRECTORY_TEMP/empty.txt" \
     || fail_test "the installer does not name the asset it looked for: $(cat "$DIRECTORY_TEMP/empty.txt")"
 
+echo "=== a tarball naming a path outside the prefix is refused ==="
+python3 - "$DIRECTORY_TEMP/evil.tar.gz" <<'PYTHON'
+import io
+import sys
+import tarfile
+
+with tarfile.open(sys.argv[1], "w:gz") as archive:
+    data = b"escaped\n"
+    info = tarfile.TarInfo("../escaped.txt")
+    info.size = len(data)
+    archive.addfile(info, io.BytesIO(data))
+PYTHON
+DIRECTORY_PREFIX_EVIL="$DIRECTORY_TEMP/prefix-evil"
+if env -u DESKTOPINTEGRATION HOME="$DIRECTORY_HOME" \
+        XDG_DATA_HOME="$DIRECTORY_HOME/.local/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_HOME/.config" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/xdgshare" \
+        TMPDIR="$DIRECTORY_TEMP/tmp" PREFIX="$DIRECTORY_PREFIX_EVIL" \
+        APPIMAGE_INTEGRATION_TARBALL="$DIRECTORY_TEMP/evil.tar.gz" \
+        APPIMAGE_INTEGRATION_NO_HANDLER=1 \
+        /bin/sh "$REPOSITORY_ROOT/scripts/install.sh" > "$DIRECTORY_TEMP/evil.txt" 2>&1; then
+    fail_test "the installer extracted a tarball with an unsafe path"
+fi
+grep -q 'unsafe path' "$DIRECTORY_TEMP/evil.txt" \
+    || fail_test "the refusal does not say the tarball path is unsafe: $(cat "$DIRECTORY_TEMP/evil.txt")"
+if [ -e "$DIRECTORY_TEMP/escaped.txt" ]; then
+    fail_test "the unsafe tarball wrote outside the prefix"
+fi
+
 echo "=== a local tarball can be installed without a network ==="
 DIRECTORY_PREFIX_FOUR="$DIRECTORY_TEMP/prefix-four"
 DIRECTORY_HOME_FOUR="$DIRECTORY_TEMP/home-four"
