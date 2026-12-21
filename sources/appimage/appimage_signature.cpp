@@ -305,17 +305,19 @@ bool verify_appimage_signature(const std::string &s_path, appimage_info_o &o_inf
     }
     std::string s_output;
     int i_exit_code = -1;
-    if (!capture_process({"gpg", "--verify", o_signature_file.temp_file_path(),
+    if (!capture_process({"gpg", "--status-fd", "1", "--verify",
+                          o_signature_file.temp_file_path(),
                           o_digest_file.temp_file_path()},
                          s_output, i_exit_code)) {
         o_info.signature_result_note = "gpg could not be run";
         return true;
     }
-    if (0 == i_exit_code && std::string::npos != s_output.find("Good signature")) {
+    // The human text gpg prints is localized; the status lines are stable tokens.
+    if (0 == i_exit_code && std::string::npos != s_output.find("[GNUPG:] GOODSIG ")) {
         o_info.signature_result = appimage_signature_result_e::verified;
         return true;
     }
-    if (std::string::npos != s_output.find("BAD signature")) {
+    if (std::string::npos != s_output.find("[GNUPG:] BADSIG ")) {
         o_info.signature_result = appimage_signature_result_e::mismatch;
         return true;
     }
@@ -324,10 +326,11 @@ bool verify_appimage_signature(const std::string &s_path, appimage_info_o &o_inf
     std::string s_line;
     while (std::getline(o_lines, s_line)) {
         const std::string s_trimmed = trim_whitespace(s_line);
-        if (!s_trimmed.empty()) {
-            o_info.signature_result_note = s_trimmed;
-            break;
+        if (s_trimmed.empty() || 0 == s_trimmed.compare(0, 9, "[GNUPG:] ")) {
+            continue;
         }
+        o_info.signature_result_note = s_trimmed;
+        break;
     }
     if (o_info.signature_result_note.empty()) {
         o_info.signature_result_note = "gpg refused the signature";

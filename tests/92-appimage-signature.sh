@@ -158,6 +158,51 @@ if [ ! -f "$DIRECTORY_XDG/home/.local/share/applications/org.example.Probe.deskt
     fail_test "the overridden integration wrote no launcher"
 fi
 
+echo "=== a PGP signature is verified from gpg's machine-readable status ==="
+DIRECTORY_FAKE_GPG="$DIRECTORY_TEMP/fakegpg"
+mkdir -p "$DIRECTORY_FAKE_GPG"
+cat > "$DIRECTORY_FAKE_GPG/gpg" <<'FAKEGPG'
+#!/bin/sh
+case "${FAKE_GPG_RESULT:-good}" in
+    good)
+        printf '%s\n' '[GNUPG:] NEWSIG' \
+            '[GNUPG:] GOODSIG 0123456789ABCDEF Probe Signer <probe@example.invalid>' \
+            '[GNUPG:] VALIDSIG 0123456789ABCDEF 2026-12-21 0 4 0 1 8 00 0123456789ABCDEF'
+        exit 0
+        ;;
+    bad)
+        printf '%s\n' '[GNUPG:] NEWSIG' \
+            '[GNUPG:] BADSIG 0123456789ABCDEF Probe Signer <probe@example.invalid>'
+        exit 1
+        ;;
+esac
+exit 2
+FAKEGPG
+chmod 755 "$DIRECTORY_FAKE_GPG/gpg"
+printf '%s\n' '-----BEGIN PGP SIGNATURE-----' 'fake-signature' \
+    '-----END PGP SIGNATURE-----' > "$DIRECTORY_TEMP/pgp.txt"
+dd if=/dev/zero of="$DIRECTORY_TEMP/pgp.bin" bs=1 count=$SIGNATURE_SECTION_SIZE 2>/dev/null
+dd if="$DIRECTORY_TEMP/pgp.txt" of="$DIRECTORY_TEMP/pgp.bin" conv=notrunc 2>/dev/null
+cp "$DIRECTORY_TEMP/elf-signed" "$DIRECTORY_TEMP/elf-pgp"
+objcopy --update-section ".sha256_sig=$DIRECTORY_TEMP/pgp.bin" \
+    "$DIRECTORY_TEMP/elf-pgp" "$DIRECTORY_TEMP/elf-pgp-updated" 2>/dev/null
+mv "$DIRECTORY_TEMP/elf-pgp-updated" "$DIRECTORY_TEMP/elf-pgp"
+build_synthetic_appimage "$DIRECTORY_TEMP/elf-pgp" "$DIRECTORY_PAYLOAD" \
+    "$DIRECTORY_TEMP/Pgp.AppImage" gzip "$DIRECTORY_TEMP/payload.squashfs"
+pgp_relation_of_signature() { # <good|bad> <AppImage>
+    run_in_sandbox env PATH="$DIRECTORY_FAKE_GPG:$PATH" FAKE_GPG_RESULT="$1" \
+        "$DIRECTORY_BUILD/appimage-integrate" explain --json "$2" 2>/dev/null \
+        | python3 -c "import json,sys; data=json.load(sys.stdin); print(data['signature_mismatch'], '|', data['signature'])"
+}
+FILE_LINE=$(pgp_relation_of_signature good "$DIRECTORY_TEMP/Pgp.AppImage")
+if [ "$FILE_LINE" != "False | present, signature verified" ]; then
+    fail_test "a gpg GOODSIG status was not verified: $FILE_LINE"
+fi
+FILE_LINE=$(pgp_relation_of_signature bad "$DIRECTORY_TEMP/Pgp.AppImage")
+if [ "$FILE_LINE" != "True | present, signature MISMATCH" ]; then
+    fail_test "a gpg BADSIG status was not a mismatch: $FILE_LINE"
+fi
+
 echo "=== the update information section is reported, and padding or binary is not ==="
 # The section is fixed size, so a real value is followed by NUL padding.
 printf 'gh-releases-zsync|user|repo|latest|App-*.AppImage.zsync' > "$DIRECTORY_TEMP/upd.bin"
