@@ -1749,12 +1749,13 @@ constexpr long GITHUB_CACHE_DEFAULT_SECONDS = 900;
 // Empty when neither exists, which disables caching.
 std::string github_cache_directory() {
     const char *p_cache_home = std::getenv("XDG_CACHE_HOME");
-    std::string s_base = (nullptr != p_cache_home && '\0' != p_cache_home[0])
-                             ? std::string(p_cache_home)
-                             : std::string();
+    std::string s_base =
+        (nullptr != p_cache_home && '\0' != p_cache_home[0] && '/' == p_cache_home[0])
+            ? std::string(p_cache_home)
+            : std::string();
     if (s_base.empty()) {
         const char *p_home = std::getenv("HOME");
-        if (nullptr == p_home || '\0' == p_home[0]) {
+        if (nullptr == p_home || '\0' == p_home[0] || '/' != p_home[0]) {
             return {};
         }
         s_base = std::string(p_home) + "/.cache";
@@ -2043,7 +2044,7 @@ std::string next_link_from_headers(const std::string &s_headers) {
 std::string temporary_directory() {
     for (const char *s_name : {"XDG_RUNTIME_DIR", "TMPDIR"}) {
         const char *s_value = std::getenv(s_name);
-        if (nullptr != s_value && '\0' != s_value[0]) {
+        if (nullptr != s_value && '\0' != s_value[0] && '/' == s_value[0]) {
             return s_value;
         }
     }

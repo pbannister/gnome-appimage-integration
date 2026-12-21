@@ -890,6 +890,28 @@ if [ -s "$CACHE_LOG" ]; then
     fail_test "a malformed GITHUB_CACHE_SECONDS forced a request: $(cat "$CACHE_LOG")"
 fi
 
+echo "=== a relative XDG_CACHE_HOME falls back to HOME ==="
+DIRECTORY_RELATIVE_HOME="$DIRECTORY_TEMP/relative-home"
+DIRECTORY_RELATIVE_CWD="$DIRECTORY_TEMP/relative-cwd"
+mkdir -p "$DIRECTORY_RELATIVE_HOME" "$DIRECTORY_RELATIVE_CWD"
+(
+    cd "$DIRECTORY_RELATIVE_CWD" &&
+    env -u DESKTOPINTEGRATION -u GITHUB_TOKEN -u GH_TOKEN \
+        HOME="$DIRECTORY_RELATIVE_HOME" XDG_CACHE_HOME=relative/cache \
+        PATH="$DIRECTORY_FAKE_CURL:$PATH" FAKE_CURL_LOG="$CACHE_LOG" \
+        "$DIRECTORY_BUILD/appimage-integrate" update --check \
+        "$DIRECTORY_TEMP/Cache.AppImage" > "$DIRECTORY_TEMP/cache-relative.txt" 2>&1
+) || fail_test "a check with a relative XDG_CACHE_HOME failed: $(cat "$DIRECTORY_TEMP/cache-relative.txt")"
+grep -q 'an update is available: 7.0.0' "$DIRECTORY_TEMP/cache-relative.txt" \
+    || fail_test "the relative-cache check did not succeed: $(cat "$DIRECTORY_TEMP/cache-relative.txt")"
+if [ -e "$DIRECTORY_RELATIVE_CWD/relative" ]; then
+    fail_test "the cache was written under a relative XDG_CACHE_HOME"
+fi
+if ! find "$DIRECTORY_RELATIVE_HOME/.cache/gnome-appimage-integration/github" \
+        -name '*.cache' 2>/dev/null | grep -q .; then
+    fail_test "the cache did not fall back to HOME/.cache"
+fi
+
 # The cache directory and its entries belong to the owner alone.
 CACHE_DIRECTORY=$(dirname -- "$CACHE_FILE")
 if [ "$(stat -c %a "$CACHE_DIRECTORY" 2>/dev/null)" != "700" ]; then

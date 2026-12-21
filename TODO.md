@@ -2,6 +2,10 @@
 
 ## Pending
 
+* [x] ignore relative cache and temporary directories: relative `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR`, and `TMPDIR` values fall back to the documented `$HOME/.cache` or `/tmp` defaults instead of writing in the current directory, with tests in `tests/97-update-check.sh` and `tests/92-appimage-signature.sh` (2026-12-21).
+* [ ] report handler state write failures: `handler install` refuses when the state directory cannot be created or the handler manifest cannot be written instead of reporting success, with a test in `tests/91-handler-mime-definition.sh` (2026-12-21).
+* [ ] reject `.` and `..` GitHub update fields: a `gh-releases-zsync` owner, repository, or tag that is a dot component is refused as unusable, with tests in `tests/appimage_update_information_test.cpp` (2026-12-21).
+
 * [x] bound JSON nesting depth: deeply nested arrays or objects are rejected by the parser instead of recursing without limit, with a test in `tests/json_reader_test.cpp` (2026-12-21).
 * [x] bound SquashFS table reads: table block counts are checked against the image size before allocating or reading, and offset arithmetic is overflow-safe, with a malformed superblock test in `tests/40-squashfs-payload-reader.sh` (2026-12-21).
 * [x] validate zsync URLs: a zsync URL with an empty host or whitespace/control characters is refused as unusable, with tests in `tests/appimage_update_information_test.cpp` (2026-12-21).

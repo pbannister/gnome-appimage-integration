@@ -157,7 +157,7 @@ bool capture_process(const std::vector<std::string> &o_arguments, std::string &s
 std::string temp_directory() {
     for (const char *s_name : {"XDG_RUNTIME_DIR", "TMPDIR"}) {
         const char *s_value = std::getenv(s_name);
-        if (nullptr != s_value && '\0' != s_value[0]) {
+        if (nullptr != s_value && '\0' != s_value[0] && '/' == s_value[0]) {
             return s_value;
         }
     }

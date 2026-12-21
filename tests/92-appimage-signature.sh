@@ -221,6 +221,16 @@ fi
 if [ -n "$(find "$DIRECTORY_TEMP/tmp" -mindepth 1 -print -quit)" ]; then
     fail_test "the signature check left a temporary file behind"
 fi
+FILE_LINE=$(run_in_sandbox env XDG_RUNTIME_DIR=relative/runtime TMPDIR="$DIRECTORY_TEMP/tmp" \
+    PATH="$DIRECTORY_FAKE_GPG:$PATH" FAKE_GPG_RESULT=good \
+    "$DIRECTORY_BUILD/appimage-integrate" explain --json "$DIRECTORY_TEMP/Pgp.AppImage" 2>/dev/null \
+    | python3 -c "import json,sys; data=json.load(sys.stdin); print(data['signature_mismatch'], '|', data['signature'])")
+if [ "$FILE_LINE" != "False | present, signature verified" ]; then
+    fail_test "a relative XDG_RUNTIME_DIR broke temporary signature files: $FILE_LINE"
+fi
+if [ -e relative ]; then
+    fail_test "a temporary file was created under a relative runtime directory"
+fi
 
 echo "=== the update information section is reported, and padding or binary is not ==="
 # The section is fixed size, so a real value is followed by NUL padding.
