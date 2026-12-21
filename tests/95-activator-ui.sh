@@ -443,6 +443,23 @@ grep -q 'install preview unavailable:' "$DIRECTORY_TEMP/highlighted-report.txt" 
     || fail_test "the appended report's error line is not highlighted"
 grep -q '^this run:' "$DIRECTORY_TEMP/highlighted-report.txt" \
     || fail_test "the appended report's this run line is not highlighted"
+# A remembered geometry with huge finite numbers is bounded before it reaches int.
+printf '{"main":{"width":1e300,"height":-1e300,"x":1e300,"y":-1e300}}\n' \
+    > "$DIRECTORY_UI_STATE/ui.json"
+run_driven --activate back > "$DIRECTORY_TEMP/geometry.txt" 2>&1 \
+    || fail_test "a huge remembered geometry stopped the window: $(cat "$DIRECTORY_TEMP/geometry.txt")"
+python3 - "$DIRECTORY_UI_STATE/ui.json" <<'PYTHON'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+main = data["main"]
+assert 0 < main["width"] <= 16384, main
+assert 0 < main["height"] <= 16384, main
+assert abs(main["x"]) < 1000000000, main
+assert abs(main["y"]) < 1000000000, main
+PYTHON
+
 # Run once leaves the log of what it started.
 run_driven --activate run-once > "$DIRECTORY_TEMP/ran.txt" 2>&1
 grep -q '^=== showing: Actions ===$' "$DIRECTORY_TEMP/ran.txt" \

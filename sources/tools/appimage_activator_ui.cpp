@@ -34,6 +34,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <optional>
 #include <poll.h>
@@ -701,6 +702,19 @@ bool center_window(GtkWindow *p_window) {
     return x11_move(p_window, i_x, i_y);
 }
 
+int geometry_number_to_int(double d_value) {
+    if (!std::isfinite(d_value)) {
+        return 0;
+    }
+    if (static_cast<double>(std::numeric_limits<int>::min()) >= d_value) {
+        return std::numeric_limits<int>::min();
+    }
+    if (static_cast<double>(std::numeric_limits<int>::max()) <= d_value) {
+        return std::numeric_limits<int>::max();
+    }
+    return static_cast<int>(d_value);
+}
+
 // Remembers the window's size, and its position where the platform allows it.
 class geometry_c {
 public:
@@ -748,8 +762,8 @@ public:
 
     void geometry_apply(const std::string &s_key, GtkWindow *p_window) {
         value_c o_entry = geometry_entry(s_key);
-        int i_width = static_cast<int>(o_entry.value_number_or("width", 0));
-        int i_height = static_cast<int>(o_entry.value_number_or("height", 0));
+        int i_width = geometry_number_to_int(o_entry.value_number_or("width", 0));
+        int i_height = geometry_number_to_int(o_entry.value_number_or("height", 0));
         if (0 >= i_width) {
             i_width = DEFAULT_WIDTH;
         }
@@ -759,6 +773,8 @@ public:
         // The remembered size is honoured; only a corrupt value is bounded.
         i_width = std::max(MINIMUM_WIDTH, std::min(i_width, MAXIMUM_REMEMBERED_SIZE));
         i_height = std::max(MINIMUM_HEIGHT, std::min(i_height, MAXIMUM_REMEMBERED_SIZE));
+        o_entry.value_set("width", value_c::value_make_number(i_width));
+        o_entry.value_set("height", value_c::value_make_number(i_height));
         gtk_window_set_default_size(p_window, i_width, i_height);
 
         const std::optional<GdkRectangle> o_area = work_area();
@@ -770,20 +786,33 @@ public:
             o_screen.value_set("width", value_c::value_make_number(o_area->width));
             o_screen.value_set("height", value_c::value_make_number(o_area->height));
             o_entry.value_set("screen", o_screen);
-            geometry_set_entry(s_key, o_entry);
         }
 
         const value_c *p_x = o_entry.value_member("x");
         const value_c *p_y = o_entry.value_member("y");
+        bool b_has_position = false;
+        int i_x = 0;
+        int i_y = 0;
         if (o_area.has_value() && nullptr != p_x && p_x->value_is_number() && nullptr != p_y
             && p_y->value_is_number()) {
             // Keep the whole window on the screen.
+            i_x = std::max(o_area->x,
+                           std::min(geometry_number_to_int(p_x->value_as_number()),
+                                    o_area->x + o_area->width - i_width));
+            i_y = std::max(o_area->y,
+                           std::min(geometry_number_to_int(p_y->value_as_number()),
+                                    o_area->y + o_area->height - i_height));
+            o_entry.value_set("x", value_c::value_make_number(i_x));
+            o_entry.value_set("y", value_c::value_make_number(i_y));
+            b_has_position = true;
+        }
+        geometry_set_entry(s_key, o_entry);
+
+        if (b_has_position) {
             move_request_o *p_request = new move_request_o();
             p_request->p_window = p_window;
-            p_request->i_x = std::max(o_area->x, std::min(static_cast<int>(p_x->value_as_number()),
-                                                          o_area->x + o_area->width - i_width));
-            p_request->i_y = std::max(o_area->y, std::min(static_cast<int>(p_y->value_as_number()),
-                                                          o_area->y + o_area->height - i_height));
+            p_request->i_x = i_x;
+            p_request->i_y = i_y;
             g_idle_add(&geometry_move_window_idle, p_request);
         } else {
             // No usable position: behave like a dialog and ask to be centred.
