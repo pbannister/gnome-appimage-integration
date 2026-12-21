@@ -175,6 +175,10 @@ case "${FAKE_GPG_RESULT:-good}" in
             '[GNUPG:] BADSIG 0123456789ABCDEF Probe Signer <probe@example.invalid>'
         exit 1
         ;;
+    huge)
+        dd if=/dev/zero bs=1024 count=2048 2>/dev/null | tr '\0' 'x'
+        exit 0
+        ;;
 esac
 exit 2
 FAKEGPG
@@ -201,6 +205,10 @@ fi
 FILE_LINE=$(pgp_relation_of_signature bad "$DIRECTORY_TEMP/Pgp.AppImage")
 if [ "$FILE_LINE" != "True | present, signature MISMATCH" ]; then
     fail_test "a gpg BADSIG status was not a mismatch: $FILE_LINE"
+fi
+FILE_LINE=$(pgp_relation_of_signature huge "$DIRECTORY_TEMP/Pgp.AppImage")
+if [ "$FILE_LINE" != "False | present, signature not verified: gpg produced too much output" ]; then
+    fail_test "oversized gpg output was not bounded: $FILE_LINE"
 fi
 mkdir -p "$DIRECTORY_TEMP/tmp"
 FILE_LINE=$(run_in_sandbox env XDG_RUNTIME_DIR= TMPDIR="$DIRECTORY_TEMP/tmp" \

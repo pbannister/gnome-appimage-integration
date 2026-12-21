@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <signal.h>
 #include <sstream>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -17,6 +18,7 @@ namespace gnome_appimage::appimage {
 namespace {
 
 constexpr std::size_t READ_CHUNK_SIZE = 1024U * 1024U;
+constexpr std::size_t MAX_PROCESS_OUTPUT_BYTES = 1024U * 1024U;
 
 std::string trim_whitespace(const std::string &s_text) {
     std::size_t i_begin = 0;
@@ -84,11 +86,14 @@ bool command_exists(const std::string &s_command) {
     return false;
 }
 
-// Run a program without a shell, capturing stdout and stderr together.
+// Run a program without a shell, capturing stdout and stderr together, up to a bound.
 bool capture_process(const std::vector<std::string> &o_arguments, std::string &s_output,
-                     int &i_exit_code) {
+                     int &i_exit_code, bool *p_too_large = nullptr) {
     s_output.clear();
     i_exit_code = -1;
+    if (nullptr != p_too_large) {
+        *p_too_large = false;
+    }
     if (o_arguments.empty()) {
         return false;
     }
@@ -119,12 +124,28 @@ bool capture_process(const std::vector<std::string> &o_arguments, std::string &s
     close(i_pipe[1]);
     char s_buffer[4096];
     ssize_t i_count = 0;
+    bool b_too_large = false;
     while (0 < (i_count = read(i_pipe[0], s_buffer, sizeof(s_buffer)))) {
+        if (MAX_PROCESS_OUTPUT_BYTES <= s_output.size()
+            || MAX_PROCESS_OUTPUT_BYTES - s_output.size()
+                   < static_cast<std::size_t>(i_count)) {
+            b_too_large = true;
+            break;
+        }
         s_output.append(s_buffer, static_cast<std::size_t>(i_count));
     }
     close(i_pipe[0]);
+    if (b_too_large) {
+        kill(i_child, SIGTERM);
+    }
     int i_status = 0;
     while (0 > waitpid(i_child, &i_status, 0) && EINTR == errno) {
+    }
+    if (b_too_large) {
+        if (nullptr != p_too_large) {
+            *p_too_large = true;
+        }
+        return false;
     }
     if (WIFEXITED(i_status)) {
         i_exit_code = WEXITSTATUS(i_status);
@@ -336,11 +357,13 @@ bool verify_appimage_signature(const std::string &s_path, appimage_info_o &o_inf
     }
     std::string s_output;
     int i_exit_code = -1;
+    bool b_too_large = false;
     if (!capture_process({"gpg", "--status-fd", "1", "--verify",
                           o_signature_file.temp_file_path(),
                           o_digest_file.temp_file_path()},
-                         s_output, i_exit_code)) {
-        o_info.signature_result_note = "gpg could not be run";
+                         s_output, i_exit_code, &b_too_large)) {
+        o_info.signature_result_note =
+            b_too_large ? "gpg produced too much output" : "gpg could not be run";
         return true;
     }
     // The human text gpg prints is localized; the status lines are stable tokens.
