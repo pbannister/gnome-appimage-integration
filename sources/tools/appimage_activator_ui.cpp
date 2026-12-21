@@ -65,6 +65,7 @@ constexpr int DEFAULT_HEIGHT = 720;
 constexpr int MAXIMUM_REMEMBERED_SIZE = 16384;
 // Autosave, so a size is never lost when the close path does not run.
 constexpr unsigned int AUTOSAVE_SECONDS = 2;
+constexpr std::size_t MAX_TOOL_OUTPUT_BYTES = 16U << 20;
 
 std::string environment_value(const char *s_name) {
     const char *s_value = std::getenv(s_name);
@@ -260,6 +261,8 @@ process_result_o run_tool(const std::string &s_tool, const std::vector<std::stri
     o_poll[1].events = POLLIN;
     bool b_out_open = true;
     bool b_err_open = true;
+    bool b_too_large = false;
+    std::size_t u_total = 0;
     char s_buffer[4096];
     while (b_out_open || b_err_open) {
         o_poll[0].revents = 0;
@@ -278,8 +281,14 @@ process_result_o run_tool(const std::string &s_tool, const std::vector<std::stri
             if (0 != (o_poll[i_index].revents & (POLLIN | POLLHUP))) {
                 const ssize_t i_count = read(o_poll[i_index].fd, s_buffer, sizeof(s_buffer));
                 if (0 < i_count) {
-                    (b_is_out ? o_result.out : o_result.err)
-                        .append(s_buffer, static_cast<std::size_t>(i_count));
+                    const std::size_t u_count = static_cast<std::size_t>(i_count);
+                    if (MAX_TOOL_OUTPUT_BYTES < u_total
+                        || MAX_TOOL_OUTPUT_BYTES - u_total < u_count) {
+                        b_too_large = true;
+                        break;
+                    }
+                    u_total += u_count;
+                    (b_is_out ? o_result.out : o_result.err).append(s_buffer, u_count);
                     continue;
                 }
                 close(o_poll[i_index].fd);
@@ -287,9 +296,26 @@ process_result_o run_tool(const std::string &s_tool, const std::vector<std::stri
                 (b_is_out ? b_out_open : b_err_open) = false;
             }
         }
+        if (b_too_large) {
+            break;
+        }
+    }
+    if (b_too_large) {
+        kill(i_child, SIGTERM);
+    }
+    if (b_out_open && 0 <= o_poll[0].fd) {
+        close(o_poll[0].fd);
+    }
+    if (b_err_open && 0 <= o_poll[1].fd) {
+        close(o_poll[1].fd);
     }
     int i_status = 0;
     while (0 > waitpid(i_child, &i_status, 0) && EINTR == errno) {
+    }
+    if (b_too_large) {
+        o_result.out.clear();
+        o_result.err = "the tool produced too much output";
+        return o_result;
     }
     if (WIFEXITED(i_status)) {
         o_result.exit_code = WEXITSTATUS(i_status);

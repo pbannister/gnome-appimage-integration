@@ -259,6 +259,9 @@ if [ "$1" = "update" ]; then
     exit 0
 fi
 if [ "$1" = "explain" ]; then
+    if [ -n "${STUB_EXPLAIN_HUGE:-}" ]; then
+        dd if=/dev/zero bs=1024 count=17000 2>/dev/null | tr '\0' ' '
+    fi
     # The story of this AppImage is chosen by the caller: its version, the installed
     # version, how the two compare, and how many launchers already exist.
     STUB_VERSION_NOW="${STUB_VERSION:-9.9.10}"
@@ -342,6 +345,7 @@ run_driven() {
         STUB_FIREJAIL="${STUB_FIREJAIL:-false}" \
         STUB_CHECK_DELAY="${STUB_CHECK_DELAY:-}" \
         STUB_UPDATE_DELAY="${STUB_UPDATE_DELAY:-}" \
+        STUB_EXPLAIN_HUGE="${STUB_EXPLAIN_HUGE:-}" \
         STUB_RECORD="$FILE_RECORD" XDG_DATA_HOME="$DIRECTORY_TEMP/home/.local/share" \
         GDK_BACKEND=x11 xvfb-run -a "$FILE_ACTIVATOR" --tool "${STUB_TOOL:-$FILE_STUB}" \
         "$@" "$FILE_FAKE_IMAGE"
@@ -351,6 +355,13 @@ DIRECTORY_UI_STATE="$DIRECTORY_TEMP/home/.local/share/gnome-appimage-integration
 mkdir -p "$DIRECTORY_UI_STATE"
 printf '{"main":{"width":660,"height":720}}\n' > "$DIRECTORY_UI_STATE/ui.json"
 chmod 600 "$DIRECTORY_UI_STATE/ui.json"
+
+# An oversized explain report is refused instead of being read into memory.
+STUB_EXPLAIN_HUGE=1 run_driven --activate back \
+    > "$DIRECTORY_TEMP/huge-explain.txt" 2>&1 \
+    || fail_test "the window failed with an oversized explain report: $(cat "$DIRECTORY_TEMP/huge-explain.txt")"
+grep -q 'too much output' "$DIRECTORY_TEMP/huge-explain.txt" \
+    || fail_test "the oversized explain report was not refused: $(cat "$DIRECTORY_TEMP/huge-explain.txt")"
 
 # Integrate, then Add alongside with a typed name: the field is shown prefilled,
 # and the typed value reaches the tool as --name.

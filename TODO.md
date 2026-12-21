@@ -3,7 +3,7 @@
 ## Pending
 
 * [x] validate zsync MTime weekdays: a date whose weekday does not match its calendar date is rejected as unparseable, with a test in `tests/97-update-check.sh` (2026-12-21).
-* [ ] bound activator tool output: `run_tool` stops and kills the tool after 16 MiB and reports that it produced too much output, with a driven test in `tests/95-activator-ui.sh` (2026-12-21).
+* [x] bound activator tool output: `run_tool` stops and kills the tool after 16 MiB and reports that it produced too much output, with a driven test in `tests/95-activator-ui.sh` (2026-12-21).
 
 * [x] ignore relative cache and temporary directories: relative `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR`, and `TMPDIR` values fall back to the documented `$HOME/.cache` or `/tmp` defaults instead of writing in the current directory, with tests in `tests/97-update-check.sh` and `tests/92-appimage-signature.sh` (2026-12-21).
 * [x] report handler state write failures: `handler install` refuses when the state directory cannot be created or the handler manifest cannot be written instead of reporting success, with a test in `tests/91-handler-mime-definition.sh` (2026-12-21).
