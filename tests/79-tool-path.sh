@@ -57,6 +57,7 @@ run_explain() { # <home> <output>
                 XDG_CONFIG_HOME="$DIRECTORY_XDG/home/.config" \
                 XDG_CONFIG_DIRS="$DIRECTORY_XDG/etc" \
                 "$DIRECTORY_BUILD/appimage-integrate" explain --json \
+                --install-dir "$DIRECTORY_TEMP/Applications" \
                 "$DIRECTORY_TEMP/Probe.AppImage"
         ) > "$file_output" 2>&1
     else
