@@ -400,6 +400,45 @@ std::string exec_quote(const std::string &s_argument) {
     return s_result;
 }
 
+// Encode one logical value for the Desktop Entry file format, so backslashes,
+// newlines, tabs and leading or trailing spaces round-trip instead of injecting lines.
+std::string desktop_entry_escape_value(const std::string &s_value) {
+    std::string s_result;
+    for (std::size_t i_index = 0; i_index < s_value.size(); i_index++) {
+        const char c_character = s_value[i_index];
+        switch (c_character) {
+            case '\\':
+                s_result += "\\\\";
+                break;
+            case '\n':
+                s_result += "\\n";
+                break;
+            case '\r':
+                s_result += "\\r";
+                break;
+            case '\t':
+                s_result += "\\t";
+                break;
+            case ' ':
+                if (0 == i_index || s_value.size() - 1 == i_index) {
+                    s_result += "\\s";
+                } else {
+                    s_result += ' ';
+                }
+                break;
+            default:
+                if (0x20 > static_cast<unsigned char>(c_character)
+                    || 0x7f == static_cast<unsigned char>(c_character)) {
+                    s_result += ' ';
+                } else {
+                    s_result += c_character;
+                }
+                break;
+        }
+    }
+    return s_result;
+}
+
 std::string exec_field_code(const std::string &s_exec) {
     for (std::size_t i_index = 0; i_index + 1 < s_exec.size(); i_index++) {
         if ('%' != s_exec[i_index]) {
@@ -2030,22 +2069,25 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
                 continue;
             }
             if (!o_key.locale.empty()) {
-                o_text << o_key.name << '[' << o_key.locale << "]=" << o_key.value << '\n';
+                o_text << o_key.name << '[' << o_key.locale << "]="
+                       << desktop_entry_escape_value(o_key.value) << '\n';
                 continue;
             }
             const auto o_replacement = o_replacements.find(o_key.name);
             if (o_replacements.end() != o_replacement) {
                 if (0 == o_emitted.count(o_key.name)) {
-                    o_text << o_key.name << '=' << o_replacement->second << '\n';
+                    o_text << o_key.name << '='
+                           << desktop_entry_escape_value(o_replacement->second) << '\n';
                     o_emitted.insert(o_key.name);
                 }
                 continue;
             }
-            o_text << o_key.name << '=' << o_key.value << '\n';
+            o_text << o_key.name << '=' << desktop_entry_escape_value(o_key.value) << '\n';
         }
         for (const std::pair<const std::string, std::string> &o_replacement : o_replacements) {
             if (0 == o_emitted.count(o_replacement.first)) {
-                o_text << o_replacement.first << '=' << o_replacement.second << '\n';
+                o_text << o_replacement.first << '='
+                       << desktop_entry_escape_value(o_replacement.second) << '\n';
                 o_emitted.insert(o_replacement.first);
             }
         }
@@ -2053,23 +2095,30 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
         // The launcher's context menu in the shell is built from these actions, so the
         // first one opens the activator for this AppImage: the launcher is a download,
         // and the shell's own "App Details" offers the distribution's package instead.
+        const std::string s_tool_argument =
+            exec_quote(s_tool.empty() ? "appimage-integrate" : s_tool);
         o_text << "\n[Desktop Action AppImage-Activator]\n"
                << "Name=AppImage Activator\n"
-               << "Exec=" << exec_quote(s_tool.empty() ? "appimage-integrate" : s_tool)
-               << " handle " << exec_quote(o_plan.installed_path) << "\n";
+               << "Exec="
+               << desktop_entry_escape_value(s_tool_argument + " handle "
+                                             + exec_quote(o_plan.installed_path))
+               << "\n";
         if (b_update_action) {
             // The menu item opens the activator on the file as if its Update button had
             // been clicked, so there is one update path rather than two.
             o_text << "\n[Desktop Action Update-AppImage]\n"
                    << "Name=Update\n"
-                   << "Exec=" << exec_quote(s_tool.empty() ? "appimage-integrate" : s_tool)
-                   << " handle --update " << exec_quote(o_plan.installed_path) << "\n";
+                   << "Exec="
+                   << desktop_entry_escape_value(s_tool_argument + " handle --update "
+                                                 + exec_quote(o_plan.installed_path))
+                   << "\n";
         }
-        o_text
-               << "\n[Desktop Action Remove-AppImage]\n"
+        o_text << "\n[Desktop Action Remove-AppImage]\n"
                << "Name=Remove this AppImage\n"
-               << "Exec=" << exec_quote(s_tool.empty() ? "appimage-integrate" : s_tool)
-               << " uninstall --identifier " << o_plan.identifier << "\n";
+               << "Exec="
+               << desktop_entry_escape_value(s_tool_argument + " uninstall --identifier "
+                                             + desktop_entry_escape_value(o_plan.identifier))
+               << "\n";
         o_plan.desktop_entry_text = o_text.str();
         if (!o_options.name_override.empty()) {
             for (const desktop_entry_key_o &o_key : p_group->keys) {
