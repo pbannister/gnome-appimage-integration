@@ -333,11 +333,15 @@ void refresh_icon_cache(const std::string &s_theme_directory) {
 }
 
 std::string tool_path(const appimage_integrator_c &o_integrator) {
-    const std::string s_installed = fs::path(std::getenv("HOME") ? std::getenv("HOME") : "")
-                                        .append(".local/bin/appimage-integrate")
-                                        .string();
-    if (fs::exists(s_installed)) {
-        return s_installed;
+    const char *p_home = std::getenv("HOME");
+    if (nullptr != p_home && '\0' != p_home[0] && fs::path(p_home).is_absolute()) {
+        const std::string s_installed =
+            (fs::path(p_home) / ".local/bin/appimage-integrate").string();
+        std::error_code o_installed_error;
+        if (fs::is_regular_file(s_installed, o_installed_error) && !o_installed_error
+            && 0 == access(s_installed.c_str(), X_OK)) {
+            return s_installed;
+        }
     }
     std::error_code o_error;
     const fs::path o_self = fs::read_symlink("/proc/self/exe", o_error);
@@ -562,8 +566,12 @@ int command_explain_json(const std::string &s_path, const integration_options_o 
     using gnome_appimage::appimage::update_information_o;
     using gnome_appimage::tools::json_escape;
     const appimage_integrator_c o_integrator;
+    integration_options_o o_effective = o_options;
+    if (o_effective.tool_path.empty()) {
+        o_effective.tool_path = tool_path(o_integrator);
+    }
     integration_plan_o o_plan;
-    const bool b_valid = o_integrator.appimage_integrator_plan(s_path, o_options, o_plan);
+    const bool b_valid = o_integrator.appimage_integrator_plan(s_path, o_effective, o_plan);
     const update_information_o o_update =
         understand_update_information(o_plan.update_information);
     std::cout << "{\"path\":\"" << json_escape(s_path) << "\""
