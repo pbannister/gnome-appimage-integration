@@ -46,6 +46,11 @@ if ! grep -q "$COMMENT_MARKER" "$FILE_TEMPLATE"; then
     exit 1
 fi
 
+# html_escape: escape & < > " for safe inclusion in HTML text and attributes.
+html_escape() {
+    sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/"/\&quot;/g'
+}
+
 # Map a page basename to its display title: the index page is the
 # project's title, everything else is the basename, title-cased.
 page_title() {
@@ -71,7 +76,8 @@ substitute_state() {
             esac
             key_text=${line_text%%=*}
             value_text=${line_text#*=}
-            escaped_value=$(printf '%s' "$value_text" | sed 's/[\\&|]/\\&/g')
+            value_html=$(printf '%s' "$value_text" | html_escape)
+            escaped_value=$(printf '%s' "$value_html" | sed 's/[\\&|]/\\&/g')
             sed -i "s|__${key_text}__|${escaped_value}|g" "$file_text"
         done < "$FILE_STATE"
     fi
@@ -92,7 +98,8 @@ for file_input in "$DIRECTORY_INPUT"/*.txt; do
         continue
     fi
     name_base=$(basename "$file_input" .txt)
-    title_escaped=$(page_title "$name_base" | sed 's/\\/\\\\/g; s/&/\\&/g; s|/|\\/|g')
+    title_html=$(page_title "$name_base" | html_escape)
+    title_escaped=$(printf '%s' "$title_html" | sed 's/\\/\\\\/g; s/&/\\&/g; s|/|\\/|g')
     file_output="$DIRECTORY_OUTPUT/$name_base.html"
     file_content=$(mktemp)
     cp "$file_input" "$file_content"

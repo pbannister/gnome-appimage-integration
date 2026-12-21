@@ -22,6 +22,8 @@ trap 'code_scratch=$?; [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECT
 mkdir -p "$DIRECTORY_TEMPORARY/in"
 printf '%s\n' 'Hello from the site-build test.' > "$DIRECTORY_TEMPORARY/in/hello.txt"
 printf '%s\n' 'Fetched __FETCHED__ on __BRANCH__; unset is __MISSING__.' > "$DIRECTORY_TEMPORARY/in/dashboard.txt"
+printf '%s\n' 'Note: __NOTE__.' >> "$DIRECTORY_TEMPORARY/in/dashboard.txt"
+printf '%s\n' 'A & B page.' > "$DIRECTORY_TEMPORARY/in/a&b.txt"
 printf '%s\n' 'console.log("asset");' > "$DIRECTORY_TEMPORARY/in/asset.js"
 printf '%s\n' 'index.html|Summary' > "$DIRECTORY_TEMPORARY/in/pages.nav"
 cp "$REPOSITORY_ROOT/site.in/template.html" "$DIRECTORY_TEMPORARY/in/template.html"
@@ -29,7 +31,8 @@ cp "$REPOSITORY_ROOT/site.in/template.html" "$DIRECTORY_TEMPORARY/in/template.ht
 # Fixture values: this state file describes the fixture, not the repository's
 # actual current state, so the assertions below are about substitution, not
 # about the live branch or fetch date.
-printf '%s\n' 'FETCHED=2026-09-24' 'BRANCH=main' > "$DIRECTORY_TEMPORARY/state.txt"
+printf '%s\n' 'FETCHED=2026-09-24' 'BRANCH=main' 'NOTE=1 & 2 <3> "4"' \
+    > "$DIRECTORY_TEMPORARY/state.txt"
 
 # Seed the output tree with a stale page and the tracked placeholder: the
 # build must remove the stale page and keep the placeholder.
@@ -92,6 +95,16 @@ if grep -q '__[A-Z0-9_]*__' "$FILE_DASHBOARD"; then
     echo '01-site-build: a placeholder survived substitution' >&2
     exit 1
 fi
+
+# State values and titles are HTML text, so markup in them is escaped.
+grep -q 'Note: 1 &amp; 2 &lt;3&gt; &quot;4&quot;.' "$FILE_DASHBOARD" || {
+    echo '01-site-build: live-state value was not HTML-escaped' >&2
+    exit 1
+}
+grep -q '<title>A&amp;b</title>' "$DIRECTORY_TEMPORARY/out/a&b.html" || {
+    echo '01-site-build: page title was not HTML-escaped' >&2
+    exit 1
+}
 
 # Authored assets are copied; the template and the page-set input are not.
 if [ ! -f "$DIRECTORY_TEMPORARY/out/asset.js" ]; then
