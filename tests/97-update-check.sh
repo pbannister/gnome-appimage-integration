@@ -359,6 +359,10 @@ case "$url" in
             'zsync: 0.6.2
 Filename: Probe-2.0.0-x86_64.AppImage
 Length: 12x' ;;
+    "https://example.invalid/dotdot.AppImage.zsync")
+        emit_json "HTTP/1.1 200 OK" '' \
+            'zsync: 0.6.2
+Filename: ..' ;;
     "https://example.invalid/huge.AppImage.zsync")
         printf 'HTTP/1.1 200 OK\r\n\r\n'
         printf 'zsync: 0.6.2\nFilename: Probe-2.0.0-x86_64.AppImage\n'
@@ -570,6 +574,18 @@ assert check["zsync_asset_size"] == 0, check
 assert check["problem"] == "", check
 print("invalid asset size ignored ok")
 PYTHON
+
+echo "=== a zsync Filename that is a parent directory is refused ==="
+printf 'zsync|https://example.invalid/dotdot.AppImage.zsync' > "$DIRECTORY_TEMP/upd_info_dotdot"
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_dotdot" "$DIRECTORY_TEMP/DotDot.AppImage"
+if env -u DESKTOPINTEGRATION -u GITHUB_TOKEN -u GH_TOKEN \
+        PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+        "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/DotDot.AppImage" \
+        > "$DIRECTORY_TEMP/dotdot.txt" 2>&1; then
+    fail_test "a zsync Filename of .. was accepted"
+fi
+grep -q 'unusable Filename' "$DIRECTORY_TEMP/dotdot.txt" \
+    || fail_test "the unusable Filename was not reported: $(cat "$DIRECTORY_TEMP/dotdot.txt")"
 
 echo "=== an oversized HTTP response is refused ==="
 printf 'zsync|https://example.invalid/huge.AppImage.zsync' > "$DIRECTORY_TEMP/upd_info_huge"

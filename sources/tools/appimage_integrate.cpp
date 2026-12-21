@@ -2670,6 +2670,21 @@ std::string join_sentences(const std::vector<std::string> &o_parts,
     return s_result;
 }
 
+bool is_usable_offered_name(const std::string &s_name) {
+    const std::string s_base = fs::path(s_name).filename().string();
+    if (s_base.empty() || "." == s_base || ".." == s_base) {
+        return false;
+    }
+    for (const char c_character : s_base) {
+        const unsigned char u_character = static_cast<unsigned char>(c_character);
+        if ('/' == c_character || '\\' == c_character || 0x20 > u_character
+            || 0x7f == u_character) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // Ask the transport named by one update-information value what it has, and compare that
 // with the installed version.  Fills `o_result.problem` rather than failing.
 void check_update(const std::string &s_appimage, const std::string &s_information,
@@ -2793,6 +2808,11 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
             return;
         }
         o_result.asset_name = p_image->name;
+        if (!is_usable_offered_name(o_result.asset_name)) {
+            o_result.problem = "the release names an unusable asset file name: "
+                               + o_result.asset_name;
+            return;
+        }
         o_result.i_asset_size = p_image->i_size;
         o_result.download_url = p_image->url;
         if (!is_http_scheme_url(o_result.download_url)) {
@@ -2866,6 +2886,11 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
         }
         if (o_result.asset_name.empty()) {
             o_result.problem = "the zsync file names no Filename, so nothing can be compared";
+            return;
+        }
+        if (!is_usable_offered_name(o_result.asset_name)) {
+            o_result.problem = "the zsync file names an unusable Filename: "
+                               + o_result.asset_name;
             return;
         }
         o_result.download_url = s_target_url.empty()
@@ -3363,6 +3388,9 @@ bool verify_download(const std::string &s_path, const std::string &s_digest_url,
 // The file name a transport offered, without any directory part: an asset name from a
 // release, or the Filename a zsync file named.
 std::string offered_file_name(const update_check_o &o_check) {
+    if (!is_usable_offered_name(o_check.asset_name)) {
+        return {};
+    }
     return fs::path(o_check.asset_name).filename().string();
 }
 
