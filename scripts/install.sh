@@ -134,9 +134,9 @@ verify_tarball() { # <tarball> <sums-file>
     say "the download matches its published digest"
 }
 
-install_tarball() { # <tarball>
+check_tarball() { # <tarball>
     file_tarball=$1
-    # Refuse an archive that could write outside the prefix before unpacking anything.
+    # Refuse an archive that could write outside its destination before unpacking anything.
     members_tarball=$(tar --list --file "$file_tarball") \
         || fail "cannot read the tarball $file_tarball"
     if printf '%s\n' "$members_tarball" | grep -Eq '(^|/)\.\.(/|$)|^/'; then
@@ -148,6 +148,11 @@ install_tarball() { # <tarball>
         | awk '$1 !~ /^[-d]/ { found = 1 } END { exit found ? 0 : 1 }'; then
         fail "the tarball contains an unsafe member type"
     fi
+}
+
+install_tarball() { # <tarball>
+    file_tarball=$1
+    check_tarball "$file_tarball"
     mkdir -p "$PREFIX" "$PREFIX/bin"
     # Unpack into the prefix: the tarball holds bin/ and share/, which is the layout
     # $PREFIX is meant to have.
@@ -173,7 +178,9 @@ build_from_source() {
     say "no prebuilt build for linux-$ARCHITECTURE: building from $source_url"
     fetch "$source_url" "$DIRECTORY_WORK/source.tar.gz" \
         || fail "could not download the source archive"
-    tar --extract --file "$DIRECTORY_WORK/source.tar.gz" --directory "$DIRECTORY_WORK"
+    check_tarball "$DIRECTORY_WORK/source.tar.gz"
+    tar --extract --file "$DIRECTORY_WORK/source.tar.gz" --directory "$DIRECTORY_WORK" \
+        --no-same-owner
     DIRECTORY_SOURCE=$(find "$DIRECTORY_WORK" -maxdepth 1 -type d -name "$PROGRAM_NAME-*" | head -1)
     if [ -z "$DIRECTORY_SOURCE" ]; then
         fail "the source archive is not shaped as expected"

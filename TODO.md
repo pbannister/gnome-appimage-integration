@@ -4,7 +4,7 @@
 
 * [x] discard wrong-size corpus downloads: `scripts/corpus-fetch.sh` fails and removes a downloaded file whose size differs from the list instead of recording it as fetched, with a test in `tests/07-corpus-fetch.sh` (2026-12-21).
 * [x] report handler uninstall removal failures: `handler uninstall` stops and returns an error when a recorded handler icon, MIME definition, handler entry, or record cannot be removed or restored, with a test in `tests/91-handler-mime-definition.sh` (2026-12-21).
-* [ ] validate the source archive before extraction: the build-from-source fallback in `scripts/install.sh` refuses unsafe paths and non-regular members before unpacking the source archive, with a test in `tests/03-release-install.sh` (2026-12-21).
+* [x] validate the source archive before extraction: the build-from-source fallback in `scripts/install.sh` refuses unsafe paths and non-regular members before unpacking the source archive, with a test in `tests/03-release-install.sh` (2026-12-21).
 
 * [x] reject non-regular members in the rules bundle archive: `scripts/rules-import.sh` lists verbose member types and refuses symlinks and other special entries, with a test in `tests/08-rules-import-archive.sh` (2026-12-21).
 * [x] verify only the launcher's Exec line during live-state restore: `live-state-restore.sh` checks that the `[Desktop Entry]` `Exec=` names the AppImage instead of matching the path anywhere in the file, with a fake-tool test in `tests/06-live-state.sh` (2026-12-21).

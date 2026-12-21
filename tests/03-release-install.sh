@@ -322,6 +322,65 @@ if [ -e "$DIRECTORY_TEMP/prefix-link/bin/evil" ]; then
     fail_test "the symlink member was extracted"
 fi
 
+echo "=== a source archive naming a path outside the build tree is refused ==="
+python3 - "$DIRECTORY_TEMP/source-evil.tar.gz" <<'PYTHON'
+import io
+import sys
+import tarfile
+
+with tarfile.open(sys.argv[1], "w:gz") as archive:
+    for name, data in [("PACKAGE/VERSION", b"2026-12-21\n"),
+                       ("PACKAGE/src.txt", b"ok\n")]:
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        archive.addfile(info, io.BytesIO(data))
+    escaped = tarfile.TarInfo("../source-escaped.txt")
+    escaped_data = b"escaped\n"
+    escaped.size = len(escaped_data)
+    archive.addfile(escaped, io.BytesIO(escaped_data))
+PYTHON
+DIRECTORY_FAKE_CURL="$DIRECTORY_TEMP/fake-curl-source"
+mkdir -p "$DIRECTORY_FAKE_CURL" "$DIRECTORY_TEMP/tmp"
+cat > "$DIRECTORY_FAKE_CURL/curl" <<'CURL_EOF'
+#!/bin/sh
+output=
+url=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -o) output=$2; shift ;;
+        --proto|--proto-redir|--connect-timeout|--max-time) shift ;;
+        -*) ;;
+        *) url=$1 ;;
+    esac
+    shift
+done
+case "$url" in
+    */archive/refs/heads/master.tar.gz)
+        cp "$FAKE_SOURCE_ARCHIVE" "$output"
+        ;;
+    *)
+        exit 22
+        ;;
+esac
+CURL_EOF
+chmod 755 "$DIRECTORY_FAKE_CURL/curl"
+if env -u DESKTOPINTEGRATION HOME="$DIRECTORY_HOME" \
+        XDG_DATA_HOME="$DIRECTORY_HOME/.local/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_HOME/.config" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/xdgshare" \
+        TMPDIR="$DIRECTORY_TEMP/tmp" PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+        FAKE_SOURCE_ARCHIVE="$DIRECTORY_TEMP/source-evil.tar.gz" \
+        PREFIX="$DIRECTORY_TEMP/prefix-source-evil" \
+        APPIMAGE_INTEGRATION_NO_HANDLER=1 \
+        /bin/sh "$REPOSITORY_ROOT/scripts/install.sh" > "$DIRECTORY_TEMP/source-evil.txt" 2>&1; then
+    fail_test "the installer extracted a source archive with an unsafe path"
+fi
+grep -q 'unsafe path' "$DIRECTORY_TEMP/source-evil.txt" \
+    || fail_test "the refusal does not say the source archive path is unsafe: $(cat "$DIRECTORY_TEMP/source-evil.txt")"
+if [ -e "$DIRECTORY_TEMP/tmp/source-escaped.txt" ]; then
+    fail_test "the unsafe source archive wrote outside the build tree"
+fi
+
 echo "=== a local tarball can be installed without a network ==="
 DIRECTORY_PREFIX_FOUR="$DIRECTORY_TEMP/prefix-four"
 DIRECTORY_HOME_FOUR="$DIRECTORY_TEMP/home-four"
