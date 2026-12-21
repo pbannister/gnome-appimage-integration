@@ -1678,7 +1678,9 @@ std::string github_token() {
         const char *s_value = std::getenv(s_name);
         if (nullptr != s_value && '\0' != s_value[0]) {
             const std::string s_token(s_value);
-            return github_token_valid(s_token) ? s_token : std::string();
+            if (github_token_valid(s_token)) {
+                return s_token;
+            }
         }
     }
     if (!command_exists("gh")) {

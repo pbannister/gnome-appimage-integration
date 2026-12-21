@@ -593,6 +593,28 @@ if grep -q 'gh-cli-token' "$GH_LOG"; then
     fail_test "gh auth token was sent instead of GITHUB_TOKEN"
 fi
 : > "$GH_LOG"
+env -u DESKTOPINTEGRATION GITHUB_TOKEN='bad token' GH_TOKEN=second-wins \
+    PATH="$DIRECTORY_FAKE_CURL:$DIRECTORY_FAKE_GH:$PATH" \
+    FAKE_CURL_LOG="$GH_LOG" FAKE_GH_OUTPUT='gh-cli-token\n' FAKE_GH_EXIT=0 \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Pages.AppImage" \
+    > "$DIRECTORY_TEMP/gh-second.txt" 2>&1
+grep -q 'Authorization: Bearer second-wins' "$GH_LOG" \
+    || fail_test "an invalid GITHUB_TOKEN blocked GH_TOKEN: $(cat "$GH_LOG")"
+if grep -q 'bad token' "$GH_LOG" || grep -q 'bad token' "$DIRECTORY_TEMP/gh-second.txt"; then
+    fail_test "an invalid GITHUB_TOKEN was sent or reported"
+fi
+: > "$GH_LOG"
+env -u DESKTOPINTEGRATION GITHUB_TOKEN='bad token' GH_TOKEN='bad token' \
+    PATH="$DIRECTORY_FAKE_CURL:$DIRECTORY_FAKE_GH:$PATH" \
+    FAKE_CURL_LOG="$GH_LOG" FAKE_GH_OUTPUT='gh-cli-token\n' FAKE_GH_EXIT=0 \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Pages.AppImage" \
+    > "$DIRECTORY_TEMP/gh-invalid-env.txt" 2>&1
+grep -q 'Authorization: Bearer gh-cli-token' "$GH_LOG" \
+    || fail_test "invalid environment tokens blocked the gh auth token fallback: $(cat "$GH_LOG")"
+if grep -q 'bad token' "$GH_LOG" || grep -q 'bad token' "$GH_LOG"; then
+    fail_test "an invalid environment token was sent as a header"
+fi
+: > "$GH_LOG"
 env -u DESKTOPINTEGRATION -u GITHUB_TOKEN -u GH_TOKEN \
     PATH="$DIRECTORY_FAKE_CURL:$DIRECTORY_FAKE_GH:$PATH" \
     FAKE_CURL_LOG="$GH_LOG" FAKE_GH_OUTPUT='not-logged-in\n' FAKE_GH_EXIT=1 \
