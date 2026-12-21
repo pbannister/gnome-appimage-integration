@@ -5207,11 +5207,21 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
         }
         if (b_rewrite) {
             const fs::path o_backup_directory = o_state_directory / "backup";
+            o_mime_error.clear();
             fs::create_directories(o_backup_directory, o_mime_error);
+            if (o_mime_error) {
+                std::cerr << "error: cannot create the MIME backup directory "
+                          << o_backup_directory.string() << ": " << o_mime_error.message()
+                          << '\n';
+                return EXIT_ERROR;
+            }
             s_mime_backup = (o_backup_directory / "appimage.xml").string();
             std::error_code o_backup_error;
-            if (!fs::exists(s_mime_backup, o_backup_error)) {
-                write_text_file(s_mime_backup, s_content);
+            if (!fs::exists(s_mime_backup, o_backup_error)
+                && !write_text_file(s_mime_backup, s_content)) {
+                std::cerr << "error: cannot back up the existing MIME definition to "
+                          << s_mime_backup << '\n';
+                return EXIT_ERROR;
             }
             for (const std::string &s_old_icon : o_old_icons) {
                 std::size_t i_position = 0;

@@ -185,4 +185,34 @@ if [ -e "$DIRECTORY_BROKEN_DATA/applications/appimage-activator.desktop" ]; then
     fail_test "handler install wrote its entry before the state directory check"
 fi
 
+echo "=== a MIME backup directory that cannot be created is reported ==="
+DIRECTORY_NOBACKUP="$DIRECTORY_TEMP/nobackup"
+DIRECTORY_NOBACKUP_DATA="$DIRECTORY_NOBACKUP/home/.local/share"
+mkdir -p "$DIRECTORY_NOBACKUP_DATA/mime/packages" \
+    "$DIRECTORY_NOBACKUP_DATA/gnome-appimage-integration" "$DIRECTORY_NOBACKUP/home/.config"
+cat > "$DIRECTORY_NOBACKUP_DATA/mime/packages/appimage.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.appimage">
+    <comment>AppImage application bundle (Type 2)</comment>
+    <generic-icon name="application-x-executable"/>
+    <glob pattern="*.AppImage"/>
+  </mime-type>
+</mime-info>
+XML
+printf 'not a directory' > "$DIRECTORY_NOBACKUP_DATA/gnome-appimage-integration/backup"
+if env -u DESKTOPINTEGRATION HOME="$DIRECTORY_NOBACKUP/home" \
+        XDG_DATA_HOME="$DIRECTORY_NOBACKUP_DATA" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_NOBACKUP/home/.config" \
+        "$DIRECTORY_BUILD/appimage-integrate" handler install \
+        > "$DIRECTORY_TEMP/nobackup.txt" 2>&1; then
+    fail_test "handler install succeeded although the MIME backup directory was unusable"
+fi
+grep -q 'cannot create the MIME backup directory' "$DIRECTORY_TEMP/nobackup.txt" \
+    || fail_test "the refusal does not name the backup directory failure: $(cat "$DIRECTORY_TEMP/nobackup.txt")"
+grep -q 'application-x-executable' \
+    "$DIRECTORY_NOBACKUP_DATA/mime/packages/appimage.xml" \
+    || fail_test "the MIME definition was rewritten although its backup failed"
+
 pass_test "handler MIME definition"

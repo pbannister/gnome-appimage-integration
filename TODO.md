@@ -3,7 +3,7 @@
 ## Pending
 
 * [x] tolerate a corrupt build counter in `version-generate.sh`: non-numeric or empty counter content resets to zero instead of making the arithmetic fail, with a test in `tests/16-version-generate.sh` (2026-12-21).
-* [ ] report handler MIME backup failures: `handler install` refuses when it cannot create the backup directory or save an existing MIME definition before rewriting it, with a test in `tests/91-handler-mime-definition.sh` (2026-12-21).
+* [x] report handler MIME backup failures: `handler install` refuses when it cannot create the backup directory or save an existing MIME definition before rewriting it, with a test in `tests/91-handler-mime-definition.sh` (2026-12-21).
 
 * [x] validate zsync MTime weekdays: a date whose weekday does not match its calendar date is rejected as unparseable, with a test in `tests/97-update-check.sh` (2026-12-21).
 * [x] bound activator tool output: `run_tool` stops and kills the tool after 16 MiB and reports that it produced too much output, with a driven test in `tests/95-activator-ui.sh` (2026-12-21).
