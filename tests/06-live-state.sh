@@ -201,4 +201,43 @@ if [ -e "$DIRECTORY_DATA/applications/orphan.desktop" ]; then
     fail_test "the restore resurrected an orphaned launcher"
 fi
 
+echo "=== restore checks only the launcher Exec line ==="
+DIRECTORY_FAKE_TOOL="$DIRECTORY_TEMP/fake-integrate"
+cat > "$DIRECTORY_FAKE_TOOL" <<'FAKE_EOF'
+#!/bin/sh
+desktop_id=
+last=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --desktop-file-name) desktop_id=$2; shift ;;
+        --icon-name) shift ;;
+    esac
+    last=$1
+    shift
+done
+mkdir -p "$XDG_DATA_HOME/applications"
+cat > "$XDG_DATA_HOME/applications/$desktop_id" <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=Fake
+Exec=/bin/false
+Comment=$last
+ENTRY
+FAKE_EOF
+chmod 755 "$DIRECTORY_FAKE_TOOL"
+FILE_FAKE_RESTORE="$DIRECTORY_TEMP/fake-restore.tsv"
+printf 'fake\t%s\t%s\tfake.desktop\t%s\t\t\t\tFake\t%s\n' \
+    "$DIRECTORY_TEMP/probe-one.AppImage" "$DIRECTORY_TEMP/probe-one.AppImage" \
+    "$DIRECTORY_DATA/applications/fake.desktop" "$DIRECTORY_XDG/home/Applications" \
+    > "$FILE_FAKE_RESTORE"
+if env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+        HOME="$DIRECTORY_XDG/home" XDG_DATA_HOME="$DIRECTORY_DATA" \
+        APPIMAGE_CORPUS_DIR="$DIRECTORY_CORPUS" APPIMAGE_INTEGRATE="$DIRECTORY_FAKE_TOOL" \
+        sh "$REPOSITORY_ROOT/scripts/live-state-restore.sh" "$FILE_FAKE_RESTORE" \
+        > "$DIRECTORY_TEMP/fake-restore.txt" 2>&1; then
+    fail_test "restore accepted a launcher whose Exec does not run the AppImage"
+fi
+grep -q 'Exec= does not name' "$DIRECTORY_TEMP/fake-restore.txt" \
+    || fail_test "the restore failure does not name Exec: $(cat "$DIRECTORY_TEMP/fake-restore.txt")"
+
 pass_test "live state snapshot, reset, and restore"

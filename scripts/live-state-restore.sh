@@ -65,7 +65,14 @@ verify() { # <desktop-entry> <name> <icon-name> <wm-class> <appimage-path>
     [ -z "$2" ] || grep -qxF "Name=$2" "$file_entry" || { echo "  Name= is not $2" >&2; status_verify=1; }
     [ -z "$3" ] || grep -qxF "Icon=$3" "$file_entry" || { echo "  Icon= is not $3" >&2; status_verify=1; }
     [ -z "$4" ] || grep -qxF "StartupWMClass=$4" "$file_entry" || { echo "  StartupWMClass= is not $4" >&2; status_verify=1; }
-    grep -qF "$5" "$file_entry" || { echo "  Exec= does not name $5" >&2; status_verify=1; }
+    if ! TARGET_APPIMAGE="$5" awk '
+        /^\[/ { in_entry = ($0 == "[Desktop Entry]"); next }
+        in_entry && /^Exec=/ && index($0, ENVIRON["TARGET_APPIMAGE"]) > 0 { found = 1 }
+        END { exit found ? 0 : 1 }
+    ' "$file_entry"; then
+        echo "  Exec= does not name $5" >&2
+        status_verify=1
+    fi
     return $status_verify
 }
 
