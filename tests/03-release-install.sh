@@ -242,6 +242,31 @@ if [ -e "$DIRECTORY_PREFIX_TWO/bin/appimage-integrate" ]; then
     fail_test "the tampered download was installed anyway"
 fi
 
+echo "=== SHA256SUMS is matched by basename, not by substring ==="
+DIRECTORY_PATH_SUMS="$DIRECTORY_TEMP/sums-with-path"
+mkdir -p "$DIRECTORY_PATH_SUMS"
+cp "$FILE_TARBALL" "$DIRECTORY_PATH_SUMS/$FILE_ASSET"
+EXPECTED_DIGEST=$(sha256sum "$FILE_TARBALL" | awk '{print $1}')
+{
+    printf '0000000000000000000000000000000000000000000000000000000000000000  other-%s\n' \
+        "$FILE_ASSET"
+    printf '%s  ./%s\n' "$EXPECTED_DIGEST" "$FILE_ASSET"
+} > "$DIRECTORY_PATH_SUMS/SHA256SUMS"
+kill "$PID_SERVER" 2>/dev/null || true
+wait "$PID_SERVER" 2>/dev/null || true
+python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$DIRECTORY_PATH_SUMS" \
+    > "$DIRECTORY_TEMP/server-path-sums.log" 2>&1 &
+PID_SERVER=$!
+sleep 1
+DIRECTORY_PREFIX_PATH_SUMS="$DIRECTORY_TEMP/prefix-path-sums"
+run_installer "$DIRECTORY_TEMP/path-sums.txt" \
+    PREFIX="$DIRECTORY_PREFIX_PATH_SUMS" APPIMAGE_INTEGRATION_RELEASE_URL="$BASE_URL" \
+    APPIMAGE_INTEGRATION_NO_HANDLER=1 \
+    || fail_test "the installer did not match the path-qualified digest: $(cat "$DIRECTORY_TEMP/path-sums.txt")"
+if [ ! -x "$DIRECTORY_PREFIX_PATH_SUMS/bin/appimage-integrate" ]; then
+    fail_test "the path-qualified digest did not install the tarball"
+fi
+
 echo "=== no prebuilt build for this platform is said plainly ==="
 # A release directory with no asset at all: without the build fallback, the installer
 # has to say what is missing rather than fail obscurely or fetch something else.

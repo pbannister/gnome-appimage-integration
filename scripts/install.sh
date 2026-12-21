@@ -111,12 +111,18 @@ trap cleanup EXIT
 verify_tarball() { # <tarball> <sums-file>
     file_tarball=$1
     file_sums=$2
-    expected=$(awk -v name="$(basename "$file_tarball")" '$2 == name { print $1 }' "$file_sums")
-    if [ -z "$expected" ]; then
-        # A sums file made with a bare name and a sums file made with a path both work.
-        expected=$(awk -v name="$(basename "$file_tarball")" 'index($2, name) > 0 { print $1 }' \
-            "$file_sums" | head -1)
-    fi
+    # A sums file made with a bare name, a ./ path, or a directory path all work, but
+    # a different file whose name merely ends with or contains this one does not.
+    expected=$(awk -v name="$(basename "$file_tarball")" '
+        {
+            candidate = $2
+            sub(/^\*/, "", candidate)
+            sub(/^.*\//, "", candidate)
+            if (candidate == name) {
+                print $1
+                exit
+            }
+        }' "$file_sums")
     if [ -z "$expected" ]; then
         fail "$(basename "$file_sums") has no digest for $(basename "$file_tarball")"
     fi
