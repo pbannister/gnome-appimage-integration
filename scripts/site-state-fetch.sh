@@ -11,7 +11,8 @@
 #
 # Run this on the owning host: it reads the installed AppImages, the handler
 # registration, and the audit of this desktop.  Values are sanitized of home paths
-# (the publishing gate refuses them) and HTML-escaped, because they land in HTML.
+# (the publishing gate refuses them); the site build HTML-escapes them when it
+# substitutes them into a page.
 set -eu
 
 DIRECTORY_SCRIPT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -22,9 +23,14 @@ TOOL="$DIRECTORY_BUILD/appimage-integrate"
 
 mkdir -p "$REPOSITORY_ROOT/dataflow.out"
 
-# tidy: a home path becomes ~, and the characters that would break HTML are escaped.
+# tidy: a home path becomes ~.  HTML escaping happens once, in site-build.sh.
 tidy() {
-    sed "s|$HOME|~|g" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'
+    if [ -n "${HOME:-}" ]; then
+        escaped_home=$(printf '%s' "$HOME" | sed 's/[\\&|]/\\&/g')
+        sed "s|$escaped_home|~|g"
+    else
+        cat
+    fi
 }
 
 # value_of: the whole output of a command, failures included, on one line.

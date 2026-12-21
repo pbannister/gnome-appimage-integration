@@ -188,7 +188,8 @@ Customized from v2026-12-19.1.
   `dataflow.out/site-state.txt`: `FETCHED`, `HOST`, `VERSION`, `RELEASE`,
   `INTEGRATED_COUNT`, `MANAGED_DIR`, `HANDLER`, `AUDIT_ERRORS`,
   `AUDIT_WARNINGS`.  Values are sanitized of home paths (the publishing gate
-  refuses them) and HTML-escaped, because they land in HTML.
+  refuses them), and `site-build.sh` HTML-escapes them once when it substitutes
+  them into a page.
 - `scripts/site-build.sh` — substitutes `__KEY__` from that file; a key with
   no value becomes `unavailable`, so the pages build on a host where the tool
   is not installed.
