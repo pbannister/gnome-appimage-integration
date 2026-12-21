@@ -190,6 +190,35 @@ if [ ! -x "$DIRECTORY_PREFIX_SIX/bin/appimage-integrate" ]; then
     fail_test "the requested skip did not install the tools"
 fi
 
+REAL_CURL=$(command -v curl 2>/dev/null || true)
+if [ -n "$REAL_CURL" ]; then
+    echo "=== the installer restricts curl protocols ==="
+    DIRECTORY_CURL_BIN="$DIRECTORY_TEMP/curl-bin"
+    mkdir -p "$DIRECTORY_CURL_BIN"
+    cat > "$DIRECTORY_CURL_BIN/curl" <<CURL_EOF
+#!/bin/sh
+printf '%s\n' "\$@" >> "\${FAKE_CURL_LOG:?}"
+exec "$REAL_CURL" "\$@"
+CURL_EOF
+    chmod 755 "$DIRECTORY_CURL_BIN/curl"
+    FILE_CURL_LOG="$DIRECTORY_TEMP/curl-args.log"
+    : > "$FILE_CURL_LOG"
+    run_installer "$DIRECTORY_TEMP/protocol.txt" \
+        PREFIX="$DIRECTORY_TEMP/prefix-protocol" \
+        PATH="$DIRECTORY_CURL_BIN:$PATH" FAKE_CURL_LOG="$FILE_CURL_LOG" \
+        APPIMAGE_INTEGRATION_RELEASE_URL="$BASE_URL" \
+        APPIMAGE_INTEGRATION_NO_HANDLER=1 \
+        || fail_test "the installer failed through the logging curl: $(cat "$DIRECTORY_TEMP/protocol.txt")"
+    grep -q -- '^--proto$' "$FILE_CURL_LOG" \
+        || fail_test "the installer did not pass a protocol allowlist: $(cat "$FILE_CURL_LOG")"
+    grep -q -- '^=http,https$' "$FILE_CURL_LOG" \
+        || fail_test "the installer did not allow HTTP and HTTPS: $(cat "$FILE_CURL_LOG")"
+    grep -q -- '^--proto-redir$' "$FILE_CURL_LOG" \
+        || fail_test "the installer did not restrict redirect protocols: $(cat "$FILE_CURL_LOG")"
+else
+    echo "SKIP: curl is not available, so the installer protocol flags were not checked"
+fi
+
 echo "=== a download that does not match its digest is refused ==="
 DIRECTORY_TAMPERED="$DIRECTORY_TEMP/tampered"
 mkdir -p "$DIRECTORY_TAMPERED"

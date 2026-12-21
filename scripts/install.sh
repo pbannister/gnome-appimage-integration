@@ -70,7 +70,8 @@ ASSET="$PROGRAM_NAME-linux-$ARCHITECTURE.tar.gz"
 
 if have curl; then
     fetch() { # <url> <destination>
-        curl -fsSL --connect-timeout 20 --max-time 600 -o "$2" "$1"
+        curl -fsSL --proto =http,https --proto-redir =http,https \
+            --connect-timeout 20 --max-time 600 -o "$2" "$1"
     }
 elif have wget; then
     fetch() { # <url> <destination>
