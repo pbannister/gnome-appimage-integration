@@ -106,16 +106,16 @@ build_appimage_with_upd() { # <payload-dir> <output> <upd-url>
     build_synthetic_appimage "$DIRECTORY_TEMP/elf-upd" "$1" "$2" gzip
 }
 
-# The installed file, and the file the transport offers for it.
+# The installed file, and the file the transport offers for it.  The announced
+# Length is the served file's real size: the size check refuses a download that
+# disagrees with what the transport announced.
 build_appimage_with_upd "$DIRECTORY_TEMP/old" "$DIRECTORY_TEMP/Probe.AppImage" \
     "$BASE_URL/Probe-latest-x86_64.AppImage.zsync"
 build_appimage_with_upd "$DIRECTORY_TEMP/new" "$DIRECTORY_WWW/Probe-latest-x86_64.AppImage" \
     "$BASE_URL/Probe-latest-x86_64.AppImage.zsync"
-cat > "$DIRECTORY_WWW/Probe-latest-x86_64.AppImage.zsync" <<'ZSYNC'
-zsync: 0.6.2
-Filename: Probe-latest-x86_64.AppImage
-Length: 4096
-ZSYNC
+FILE_PROBE_LEN=$(wc -c < "$DIRECTORY_WWW/Probe-latest-x86_64.AppImage" | tr -d '[:space:]')
+printf 'zsync: 0.6.2\nFilename: Probe-latest-x86_64.AppImage\nLength: %s\n' \
+    "$FILE_PROBE_LEN" > "$DIRECTORY_WWW/Probe-latest-x86_64.AppImage.zsync"
 
 # A separate application whose two launchers let a later re-render fail while the
 # first has already succeeded, to exercise transaction rollback.
@@ -129,17 +129,19 @@ zsync: 0.6.2
 Filename: Atomic-latest-x86_64.AppImage
 ZSYNC
 
-# A transport whose offered file has the installed file's own name.
+# A transport whose offered file has the installed file's own name.  The announced
+# Length and SHA-1 are the served file's real ones, as a genuine control file
+# carries them: the size check refuses a download that disagrees with the
+# announced Length, and the differing SHA-1 says the offered build is a
+# different file from the installed one.
 build_appimage_with_upd "$DIRECTORY_TEMP/same" "$DIRECTORY_TEMP/Same.AppImage" \
     "$BASE_URL/Same-latest-x86_64.AppImage.zsync"
 build_appimage_with_upd "$DIRECTORY_TEMP/same-new" "$DIRECTORY_WWW/Same.AppImage" \
     "$BASE_URL/Same-latest-x86_64.AppImage.zsync"
-cat > "$DIRECTORY_WWW/Same-latest-x86_64.AppImage.zsync" <<'ZSYNC'
-zsync: 0.6.2
-Filename: Same.AppImage
-URL: Same.AppImage
-Length: 999999
-ZSYNC
+FILE_SAME_LEN=$(wc -c < "$DIRECTORY_WWW/Same.AppImage" | tr -d '[:space:]')
+FILE_SAME_SHA1=$(sha1sum "$DIRECTORY_WWW/Same.AppImage" | cut -d' ' -f1)
+printf 'zsync: 0.6.2\nFilename: Same.AppImage\nURL: Same.AppImage\nLength: %s\nSHA-1: %s\n' \
+    "$FILE_SAME_LEN" "$FILE_SAME_SHA1" > "$DIRECTORY_WWW/Same-latest-x86_64.AppImage.zsync"
 
 # A second installed file, updated with --no-backup.
 build_appimage_with_upd "$DIRECTORY_TEMP/second" "$DIRECTORY_TEMP/Second.AppImage" \
@@ -160,6 +162,17 @@ Filename: Broken-2.0.0-x86_64.AppImage
 ZSYNC
 build_appimage_with_upd "$DIRECTORY_TEMP/old" "$DIRECTORY_TEMP/Broken.AppImage" \
     "$BASE_URL/Broken-latest-x86_64.AppImage.zsync"
+
+# A transport that announces a size the offered file does not have.
+build_appimage_with_upd "$DIRECTORY_TEMP/old" "$DIRECTORY_TEMP/Lie.AppImage" \
+    "$BASE_URL/Lie-latest-x86_64.AppImage.zsync"
+build_appimage_with_upd "$DIRECTORY_TEMP/new" "$DIRECTORY_WWW/Lie-latest-x86_64.AppImage" \
+    "$BASE_URL/Lie-latest-x86_64.AppImage.zsync"
+cat > "$DIRECTORY_WWW/Lie-latest-x86_64.AppImage.zsync" <<'ZSYNC'
+zsync: 0.6.2
+Filename: Lie-2.0.0-x86_64.AppImage
+Length: 123456789
+ZSYNC
 
 # A valid AppImage whose own .sha256_sig does not match it, which is what a corrupted or
 # substituted download looks like.
@@ -431,6 +444,23 @@ if [ ! -f "$FILE_BROKEN" ]; then
 fi
 if [ -f "$FILE_BROKEN.part" ] || [ -f "$DIRECTORY_HOME/Applications/Broken-2.0.0-x86_64.AppImage" ]; then
     fail_test "the refused download was left behind"
+fi
+
+echo "=== a download whose size disagrees with the announced Length is refused ==="
+FILE_LIE="$DIRECTORY_HOME/Applications/Lie.AppImage"
+cp "$DIRECTORY_TEMP/Lie.AppImage" "$FILE_LIE"
+HASH_LIE=$(hash_of "$FILE_LIE")
+if run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --yes \
+        "$FILE_LIE" > "$DIRECTORY_TEMP/liesize.txt" 2>&1; then
+    fail_test "a download the transport mis-sized was accepted"
+fi
+grep -q 'the transport announced 123456789 bytes' "$DIRECTORY_TEMP/liesize.txt" \
+    || fail_test "the refusal does not name the announced size: $(cat "$DIRECTORY_TEMP/liesize.txt")"
+if [ ! -f "$FILE_LIE" ] || [ "$(hash_of "$FILE_LIE")" != "$HASH_LIE" ]; then
+    fail_test "the refused size mismatch changed the working file"
+fi
+if [ -f "$FILE_LIE.part" ] || [ -f "$DIRECTORY_HOME/Applications/Lie-2.0.0-x86_64.AppImage" ]; then
+    fail_test "the refused size-mismatched download was left behind"
 fi
 
 echo "=== a mismatch in the file's own signature is refused ==="
@@ -705,11 +735,11 @@ if ! cmp -s "$DIRECTORY_TEMP/atomic-manifests.before" \
 fi
 
 echo "=== a same-name update whose later launcher fails also rolls back ==="
-cat > "$DIRECTORY_WWW/Atomic-latest-x86_64.AppImage.zsync" <<'ZSYNC'
-zsync: 0.6.2
-Filename: Atomic.AppImage
-Length: 999999
-ZSYNC
+FILE_ATOMIC_LEN=$(wc -c < "$DIRECTORY_WWW/Atomic-latest-x86_64.AppImage" | tr -d '[:space:]')
+FILE_ATOMIC_SHA1=$(sha1sum "$DIRECTORY_WWW/Atomic-latest-x86_64.AppImage" | cut -d' ' -f1)
+printf 'zsync: 0.6.2\nFilename: Atomic.AppImage\nLength: %s\nSHA-1: %s\n' \
+    "$FILE_ATOMIC_LEN" "$FILE_ATOMIC_SHA1" \
+    > "$DIRECTORY_WWW/Atomic-latest-x86_64.AppImage.zsync"
 if run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" update --force --yes \
         "$FILE_ATOMIC" > "$DIRECTORY_TEMP/atomic-same-fail.txt" 2>&1; then
     fail_test "a same-name update whose later launcher failed reported success"

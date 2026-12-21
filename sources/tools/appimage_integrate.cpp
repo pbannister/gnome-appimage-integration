@@ -3492,6 +3492,23 @@ bool apply_update(const appimage_integrator_c &o_integrator,
                 s_fetch_note = "downloaded from " + o_check.download_url;
             }
         }
+        // The announced size is the one integrity signal left when there is no digest
+        // or signature to check against: a truncated or substituted download is a
+        // different size than the transport named, and the transaction has not
+        // started yet, so the download is simply removed.
+        if (0 < o_check.i_asset_size) {
+            std::error_code o_size_error;
+            const long long i_downloaded =
+                static_cast<long long>(fs::file_size(s_part, o_size_error));
+            if (!o_size_error && i_downloaded != o_check.i_asset_size) {
+                s_error = "the download is " + std::to_string(i_downloaded)
+                          + " bytes, but the transport announced "
+                          + std::to_string(o_check.i_asset_size) + " bytes";
+                add_attempt_step(o_result, s_error);
+                fs::remove(s_part, o_error);
+                return false;
+            }
+        }
         if (!verify_download(s_part, o_check.digest_url, o_check.published_digest,
                              o_verification, s_error)) {
             add_attempt_step(o_result, "verification could not run: " + s_error);

@@ -3,7 +3,7 @@
 ## Pending
 
 * [x] refuse update transports that name a non-HTTP(S) URL: a `.zsync` `URL:` header (or any transport field) reaching `file://` or another scheme is refused before anything is fetched, `http_get`/`download_file` gain a defensive scheme check, GitHub pagination links are followed only on GitHub hosts, and `resolve_url_reference` resolves protocol-relative `//host/path` references against the base scheme (2026-12-20).
-* [ ] verify the downloaded size against the size the transport announced: when `Length:` or the API `size` is known and the downloaded file differs, refuse the update before the transaction starts (2026-12-20).
+* [x] verify the downloaded size against the size the transport announced: when `Length:` or the API `size` is known and the downloaded file differs, the update is refused before the transaction starts, the partial download is removed, and the working file is untouched (2026-12-20).
 * [ ] restrict the GitHub answer cache to the owner: create the cache directory `0700` and cache files `0600`, so another local user cannot plant a cache entry (2026-12-20).
 * [ ] run the activator's xdotool helpers without a shell: replace the `popen`/`std::system` calls in `x11_position`/`x11_move` with direct `fork`/`execvp`, matching the rest of the tools (2026-12-20).
 
