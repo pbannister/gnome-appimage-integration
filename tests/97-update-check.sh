@@ -280,6 +280,14 @@ DIRECTORY_FAKE_CURL="$DIRECTORY_TEMP/fakecurl"
 mkdir -p "$DIRECTORY_FAKE_CURL"
 cat > "$DIRECTORY_FAKE_CURL/curl" <<'FAKECURL'
 #!/bin/sh
+if [ -n "${FAKE_CURL_LOG:-}" ]; then
+    for arg_log in "$@"; do
+        case "$arg_log" in
+            --proto|--proto-redir|'=http,https')
+                printf 'arg=%s\n' "$arg_log" >> "$FAKE_CURL_LOG" ;;
+        esac
+    done
+fi
 url=
 header=
 ALL_HEADERS=
@@ -452,6 +460,13 @@ grep -q '^config-mode=600$' "$FAKE_LOG" \
     || fail_test "the curl config file was not mode 0600: $(cat "$FAKE_LOG")"
 if grep -q '^argv-leak=' "$FAKE_LOG"; then
     fail_test "the GitHub token appeared in curl process arguments: $(cat "$FAKE_LOG")"
+fi
+grep -q '^arg=--proto$' "$FAKE_LOG" \
+    || fail_test "curl was not restricted to a protocol allowlist: $(cat "$FAKE_LOG")"
+grep -q '^arg=--proto-redir$' "$FAKE_LOG" \
+    || fail_test "curl redirects were not restricted to a protocol allowlist: $(cat "$FAKE_LOG")"
+if [ "$(grep -c '^arg==http,https$' "$FAKE_LOG")" -lt 2 ]; then
+    fail_test "curl was not restricted to http and https: $(cat "$FAKE_LOG")"
 fi
 if grep -q 'secret-token' "$DIRECTORY_TEMP/pages.txt"; then
     fail_test "the GitHub token was leaked in the report"

@@ -605,6 +605,14 @@ cat > "$DIRECTORY_FAKE_CURL/release-bad.json" <<JSON
 JSON
 cat > "$DIRECTORY_FAKE_CURL/curl" <<'FAKECURL'
 #!/bin/sh
+if [ -n "${FAKE_CURL_LOG:-}" ]; then
+    for arg_log in "$@"; do
+        case "$arg_log" in
+            --proto|--proto-redir|'=http,https')
+                printf 'arg=%s\n' "$arg_log" >> "$FAKE_CURL_LOG" ;;
+        esac
+    done
+fi
 url=
 output=
 while [ $# -gt 0 ]; do
@@ -631,6 +639,7 @@ run_with_fake_curl() {
         PATH="$DIRECTORY_STUB:$DIRECTORY_FAKE_CURL:$PATH" \
         ZSYNC_STUB_LOG="$DIRECTORY_TEMP/zsync-args.txt" \
         FAKE_CURL_DATA="$DIRECTORY_FAKE_CURL" \
+        FAKE_CURL_LOG="$DIRECTORY_TEMP/fake-curl-args.log" \
         XDG_DATA_HOME="$DIRECTORY_HOME/.local/share" \
         XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
         XDG_CONFIG_HOME="$DIRECTORY_HOME/.config" \
@@ -641,12 +650,20 @@ run_with_fake_curl() {
 FILE_DIGEST="$DIRECTORY_HOME/Applications/Digest.AppImage"
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes \
     "$DIRECTORY_TEMP/Digest.AppImage" > /dev/null 2>&1
+: > "$DIRECTORY_TEMP/fake-curl-args.log"
 run_with_fake_curl env ZSYNC_STUB_FAIL=1 \
     "$DIRECTORY_BUILD/appimage-integrate" update --force --yes "$FILE_DIGEST" \
     > "$DIRECTORY_TEMP/digest.txt" 2>&1
 FILE_DIGEST_NEW="$DIRECTORY_HOME/Applications/Digest-2.0.0-x86_64.AppImage"
 if [ ! -f "$FILE_DIGEST_NEW" ]; then
     fail_test "the GitHub digest update was not installed: $(cat "$DIRECTORY_TEMP/digest.txt")"
+fi
+grep -q '^arg=--proto$' "$DIRECTORY_TEMP/fake-curl-args.log" \
+    || fail_test "the update curl was not restricted to a protocol allowlist: $(cat "$DIRECTORY_TEMP/fake-curl-args.log")"
+grep -q '^arg=--proto-redir$' "$DIRECTORY_TEMP/fake-curl-args.log" \
+    || fail_test "the update curl redirects were not restricted to a protocol allowlist: $(cat "$DIRECTORY_TEMP/fake-curl-args.log")"
+if [ "$(grep -c '^arg==http,https$' "$DIRECTORY_TEMP/fake-curl-args.log")" -lt 4 ]; then
+    fail_test "the check and the download were not both restricted to http and https: $(cat "$DIRECTORY_TEMP/fake-curl-args.log")"
 fi
 grep -qF "digest matches the published $HASH_DIGEST_OFFERED" "$DIRECTORY_TEMP/digest.txt" \
     || fail_test "the GitHub asset digest was not verified: $(cat "$DIRECTORY_TEMP/digest.txt")"

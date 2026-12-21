@@ -2066,6 +2066,8 @@ bool http_get(const std::string &s_url, const std::string &s_accept, bool b_firs
         return false;
     }
     std::vector<std::string> o_command = {"curl", "-sS", "-L", "--max-time", "25",
+                                          "--proto", "=http,https",
+                                          "--proto-redir", "=http,https",
                                           "-D", "-",
                                           "-H", "User-Agent: " + tool_user_agent()};
     if (!s_accept.empty()) {
@@ -3095,7 +3097,8 @@ bool download_file(const std::string &s_url, const std::string &s_path, std::str
     }
     std::vector<std::string> o_command = {
         "curl", "-sS", "-L", "-f", "--connect-timeout", "20", "--speed-limit", "1024",
-        "--speed-time", "60", "-H", "User-Agent: " + tool_user_agent()};
+        "--speed-time", "60", "--proto", "=http,https", "--proto-redir", "=http,https",
+        "-H", "User-Agent: " + tool_user_agent()};
     const std::string s_token = is_github_url(s_url) ? github_token() : std::string();
     curl_header_config_c o_auth_config(s_token);
     if (!s_token.empty()) {
