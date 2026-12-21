@@ -192,6 +192,20 @@ if ! grep -q 'the distribution has this one' "$DIRECTORY_METAINFO/org.example.Fo
     fail_test "uninstall did not put back the file that was there before"
 fi
 
+echo "=== an AppStream file that cannot be backed up is left unchanged ==="
+rm -rf "$DIRECTORY_DATA/gnome-appimage-integration"
+mkdir -p "$DIRECTORY_DATA/gnome-appimage-integration"
+printf 'not a directory' > "$DIRECTORY_DATA/gnome-appimage-integration/backup"
+if run_tool install --yes --no-move "$DIRECTORY_TEMP/foreign.AppImage" \
+        > "$DIRECTORY_TEMP/backup-failure.txt" 2>&1; then
+    fail_test "install succeeded although the AppStream backup could not be written"
+fi
+grep -q 'cannot back up the existing AppStream metadata' "$DIRECTORY_TEMP/backup-failure.txt" \
+    || fail_test "the refusal does not name the AppStream backup failure: $(cat "$DIRECTORY_TEMP/backup-failure.txt")"
+if ! grep -q 'the distribution has this one' "$DIRECTORY_METAINFO/org.example.Foreign.xml" 2>/dev/null; then
+    fail_test "the existing AppStream file was overwritten although its backup failed"
+fi
+
 echo "=== a filename version is read whole and a leading v is not part of it ==="
 PAYLOAD_FILENAME="$DIRECTORY_TEMP/payload-filename-version"
 mkdir -p "$PAYLOAD_FILENAME/usr/share/icons/hicolor/48x48/apps"

@@ -2,6 +2,10 @@
 
 ## Pending
 
+* [x] report AppStream backup failures during install: `appimage_integrator_install` refuses when it cannot create or fill the backup for an existing AppStream file instead of overwriting it without a copy, with a test in `tests/72-appstream-metadata.sh` (2026-12-21).
+* [ ] keep same-second restore points: `scripts/live-state-snapshot.sh` gives a new restore point a numeric suffix instead of overwriting the one written in the same second, with a fake-clock test in `tests/06-live-state.sh` (2026-12-21).
+* [ ] match the exact tarball basename in `SHA256SUMS`: `scripts/install.sh` accepts a digest for `dir/<asset>` or `./<asset>` but ignores a decoy line whose path merely contains the asset name, with a test in `tests/03-release-install.sh` (2026-12-21).
+
 * [x] force-stop tools that ignore SIGTERM after the output bound: the activator, signature check, and HTTP capture helpers kill the child with SIGKILL so they cannot hang in `waitpid`, with tests in `tests/95-activator-ui.sh`, `tests/92-appimage-signature.sh`, and `tests/97-update-check.sh` (2026-12-21).
 * [x] report uninstall restore failures: `appimage_integrator_uninstall` stops with an error when AppStream metadata, a displaced launcher, or a retired record cannot be restored, with a test in `tests/79-uninstall-failure.sh` (2026-12-21).
 * [x] avoid writing activator state in the current directory: the activator keeps no `ui.json` and creates no state directory when neither `XDG_DATA_HOME` nor `HOME` is absolute, with a test in `tests/95-activator-ui.sh` (2026-12-21).

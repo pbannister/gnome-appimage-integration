@@ -2484,7 +2484,13 @@ bool appimage_integrator_c::appimage_integrator_install(const integration_plan_o
                 join_path(s_appstream_directory_, o_package.installed_name);
             std::string s_backup;
             std::error_code o_exists_error;
-            if (fs::exists(s_target, o_exists_error)) {
+            const bool b_target_exists = fs::exists(s_target, o_exists_error);
+            if (o_exists_error) {
+                s_error = "cannot inspect AppStream metadata " + s_target + ": "
+                          + o_exists_error.message();
+                return false;
+            }
+            if (b_target_exists) {
                 // A file another record already names belongs to that integration: ours to
                 // overwrite, but not ours to keep a copy of, because that record puts its
                 // own file back when it goes.  A file no record names is someone else's --
@@ -2494,8 +2500,20 @@ bool appimage_integrator_c::appimage_integrator_install(const integration_plan_o
                                      "appstream-" + o_package.installed_name);
                 std::error_code o_directory_error;
                 fs::create_directories(fs::path(s_backup).parent_path(), o_directory_error);
+                if (o_directory_error) {
+                    s_error = "cannot back up the existing AppStream metadata " + s_target
+                              + ": cannot create " + fs::path(s_backup).parent_path().string()
+                              + ": " + o_directory_error.message();
+                    return false;
+                }
                 std::error_code o_backup_error;
-                if (fs::exists(s_backup, o_backup_error)) {
+                const bool b_backup_exists = fs::exists(s_backup, o_backup_error);
+                if (o_backup_error) {
+                    s_error = "cannot inspect the AppStream backup " + s_backup + ": "
+                              + o_backup_error.message();
+                    return false;
+                }
+                if (b_backup_exists) {
                     // Already kept from an earlier install of this same integration.
                 } else if (another_record_names_appstream(s_state_directory_,
                                                           o_plan.manifest_path, s_target)) {
@@ -2504,7 +2522,9 @@ bool appimage_integrator_c::appimage_integrator_install(const integration_plan_o
                                           fs::copy_options::overwrite_existing,
                                           o_backup_error)
                            || o_backup_error) {
-                    s_backup.clear();
+                    s_error = "cannot back up the existing AppStream metadata " + s_target
+                              + " to " + s_backup + ": " + o_backup_error.message();
+                    return false;
                 }
             }
             if (!write_file_bytes(s_target, o_package.content, s_error)) {
