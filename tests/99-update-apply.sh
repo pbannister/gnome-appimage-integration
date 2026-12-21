@@ -831,6 +831,7 @@ STATE_ATOMIC="$DIRECTORY_HOME/.local/share/gnome-appimage-integration"
 FILE_ATOMIC_SECOND_LAUNCHER="$DIRECTORY_APPLICATIONS/org.example.Atomic-2.desktop"
 rm -f "$FILE_ATOMIC_SECOND_LAUNCHER"
 mkdir "$FILE_ATOMIC_SECOND_LAUNCHER"
+chmod 640 "$DIRECTORY_APPLICATIONS/org.example.Atomic.desktop"
 HASH_ATOMIC_OLD=$(hash_of "$FILE_ATOMIC")
 find "$DIRECTORY_APPLICATIONS" -type f -name 'org.example.Atomic*.desktop' -exec sha256sum {} + \
     | sort > "$DIRECTORY_TEMP/atomic-launchers.before"
@@ -844,6 +845,9 @@ grep -q 'could not re-render the launcher' "$DIRECTORY_TEMP/atomic-fail.txt" \
 grep -q 'rolled back: restored the previous file, launchers, and records' \
     "$DIRECTORY_TEMP/atomic-fail.txt" \
     || fail_test "the failed update did not report the rollback: $(cat "$DIRECTORY_TEMP/atomic-fail.txt")"
+if [ "$(stat -c %a "$DIRECTORY_APPLICATIONS/org.example.Atomic.desktop" 2>/dev/null)" != "640" ]; then
+    fail_test "the rollback did not restore the launcher mode"
+fi
 if [ "$(hash_of "$FILE_ATOMIC")" != "$HASH_ATOMIC_OLD" ]; then
     fail_test "the failed update did not restore the previous file"
 fi

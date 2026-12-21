@@ -3447,6 +3447,64 @@ bool snapshot_file(std::vector<file_snapshot_o> &o_snapshots, const std::string 
     return true;
 }
 
+bool write_snapshot_file(const file_snapshot_o &o_snapshot) {
+    std::error_code o_error;
+    const fs::path o_path(o_snapshot.path);
+    const fs::path o_directory = o_path.parent_path();
+    if (!o_directory.empty()) {
+        fs::create_directories(o_directory, o_error);
+        if (o_error) {
+            return false;
+        }
+    }
+    mode_t u_mode = S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH;
+    if (fs::perms::none != o_snapshot.o_permissions) {
+        u_mode = static_cast<mode_t>(o_snapshot.o_permissions) & 07777;
+    }
+    std::string s_template = o_snapshot.path + ".tmp.XXXXXX";
+    std::vector<char> o_template(s_template.begin(), s_template.end());
+    o_template.push_back('\0');
+    const int i_descriptor = mkstemp(o_template.data());
+    if (0 > i_descriptor) {
+        return false;
+    }
+    const std::string s_temp = o_template.data();
+    bool b_ok = 0 == fchmod(i_descriptor, u_mode);
+    const char *p_data = o_snapshot.s_content.data();
+    std::size_t u_remaining = o_snapshot.s_content.size();
+    while (b_ok && 0 < u_remaining) {
+        const ssize_t i_written = write(i_descriptor, p_data, u_remaining);
+        if (0 > i_written) {
+            if (EINTR == errno) {
+                continue;
+            }
+            b_ok = false;
+            break;
+        }
+        if (0 == i_written) {
+            b_ok = false;
+            break;
+        }
+        p_data += i_written;
+        u_remaining -= static_cast<std::size_t>(i_written);
+    }
+    if (0 != close(i_descriptor)) {
+        b_ok = false;
+    }
+    if (!b_ok) {
+        std::error_code o_remove_error;
+        fs::remove(s_temp, o_remove_error);
+        return false;
+    }
+    fs::rename(s_temp, o_snapshot.path, o_error);
+    if (o_error) {
+        std::error_code o_remove_error;
+        fs::remove(s_temp, o_remove_error);
+        return false;
+    }
+    return true;
+}
+
 bool restore_file_snapshots(const std::vector<file_snapshot_o> &o_snapshots) {
     bool b_ok = true;
     for (const file_snapshot_o &o_snapshot : o_snapshots) {
@@ -3464,23 +3522,8 @@ bool restore_file_snapshots(const std::vector<file_snapshot_o> &o_snapshots) {
         if (!o_snapshot.b_regular) {
             continue;
         }
-        fs::create_directories(fs::path(o_snapshot.path).parent_path(), o_error);
-        std::ofstream o_output(o_snapshot.path, std::ios::binary | std::ios::trunc);
-        if (!o_output) {
+        if (!write_snapshot_file(o_snapshot)) {
             b_ok = false;
-            continue;
-        }
-        o_output.write(o_snapshot.s_content.data(),
-                       static_cast<std::streamsize>(o_snapshot.s_content.size()));
-        o_output.close();
-        if (!o_output) {
-            b_ok = false;
-            continue;
-        }
-        if (fs::perms::none != o_snapshot.o_permissions) {
-            std::error_code o_permission_error;
-            fs::permissions(o_snapshot.path, o_snapshot.o_permissions,
-                            fs::perm_options::replace, o_permission_error);
         }
     }
     return b_ok;
