@@ -92,6 +92,17 @@ int main(int i_argument_count, char **p_arguments) {
     write_file(o_data_hicolor / "48x48" / "apps" / "example.png", "png");
     write_file(o_adwaita / "24x24" / "apps" / "example.png", "png");
     write_file(o_adwaita / "index.theme", "[Icon Theme]\nName=Adwaita\nInherits=hicolor\n");
+    fs::create_directories(o_data_home / "icons" / "EvilTheme");
+    write_file(o_data_home / "icons" / "EvilTheme" / "index.theme",
+               "[Icon Theme]\nName=Evil\nInherits=../escaped-theme\n");
+    fs::create_directories(o_data_home / "escaped-theme" / "24x24" / "apps");
+    write_file(o_data_home / "escaped-theme" / "24x24" / "apps" / "example.png", "png");
+    fs::create_directories(o_data_home / "icons" / "EvilDirs");
+    write_file(o_data_home / "icons" / "EvilDirs" / "index.theme",
+               "[Icon Theme]\nName=Evil\nDirectories=../escaped-dir\n");
+    fs::create_directories(o_data_home / "icons" / "escaped-dir" / "24x24" / "apps");
+    write_file(o_data_home / "icons" / "escaped-dir" / "24x24" / "apps" / "example.png",
+               "png");
     // This pixmaps file is intentionally not on the search path: the locator
     // only knows the system pixmaps directory, so a data-home pixmaps tree is
     // never consulted.  It is created here to make that negative explicit.
@@ -158,6 +169,15 @@ int main(int i_argument_count, char **p_arguments) {
     CHECK(0 <= i_scalable);
     CHECK(0 <= i_256);
     CHECK(i_scalable < i_256);
+
+    // Inherited theme names and directory entries from index.theme stay inside
+    // the icons directory.
+    const icon_lookup_o o_evil_lookup =
+        o_locator.icon_theme_locator_lookup("example", "EvilTheme");
+    CHECK(nullptr == find_candidate(o_evil_lookup.candidates, "escaped-theme"));
+    const icon_lookup_o o_evil_dirs_lookup =
+        o_locator.icon_theme_locator_lookup("example", "EvilDirs");
+    CHECK(nullptr == find_candidate(o_evil_dirs_lookup.candidates, "escaped-dir"));
 
     // The module adds only the system pixmaps directory, so the data-home
     // pixmaps tree is not searched and "legacy" is not found.  This is the

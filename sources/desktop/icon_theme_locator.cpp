@@ -114,6 +114,41 @@ std::string join_path(const std::string &s_base, const std::string &s_child) {
     return (fs::path(s_base) / s_child).string();
 }
 
+bool is_safe_theme_name(const std::string &s_name) {
+    if (s_name.empty() || "." == s_name || ".." == s_name) {
+        return false;
+    }
+    for (const char c_character : s_name) {
+        const unsigned char u_character = static_cast<unsigned char>(c_character);
+        if ('/' == c_character || '\\' == c_character || 0x20 > u_character
+            || 0x7f == u_character) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool is_safe_relative_directory(const std::string &s_path) {
+    if (s_path.empty() || '/' == s_path[0] || '\\' == s_path[0]) {
+        return false;
+    }
+    std::size_t i_start = 0;
+    while (i_start <= s_path.size()) {
+        const std::size_t i_end = s_path.find('/', i_start);
+        const std::string s_component =
+            std::string::npos == i_end ? s_path.substr(i_start)
+                                       : s_path.substr(i_start, i_end - i_start);
+        if (s_component.empty() || "." == s_component || ".." == s_component) {
+            return false;
+        }
+        if (std::string::npos == i_end) {
+            break;
+        }
+        i_start = i_end + 1;
+    }
+    return true;
+}
+
 bool ends_with(const std::string &s_text, const std::string &s_suffix) {
     if (s_suffix.size() > s_text.size()) {
         return false;
@@ -197,7 +232,7 @@ std::vector<std::string> read_index_key(const fs::path &o_index_path, const std:
 void collect_theme(const std::string &s_icons_directory, const std::string &s_theme,
                    std::size_t i_depth, std::set<std::string> &o_visited,
                    std::vector<std::string> &o_themes) {
-    if (THEME_DEPTH_LIMIT < i_depth) {
+    if (THEME_DEPTH_LIMIT < i_depth || !is_safe_theme_name(s_theme)) {
         return;
     }
     if (!o_visited.insert(s_theme).second) {
@@ -259,6 +294,9 @@ void append_candidates(const std::string &s_directory, const std::string &s_them
 void search_theme_directory(const std::string &s_icons_directory, const std::string &s_theme,
                             const std::vector<std::string> &o_file_names,
                             icon_lookup_o &o_result) {
+    if (!is_safe_theme_name(s_theme)) {
+        return;
+    }
     const fs::path o_theme_directory = fs::path(s_icons_directory) / s_theme;
     std::error_code o_theme_error;
     if (!fs::is_directory(o_theme_directory, o_theme_error) || o_theme_error) {
@@ -273,6 +311,9 @@ void search_theme_directory(const std::string &s_icons_directory, const std::str
     std::stable_sort(o_size_names.begin(), o_size_names.end(), compare_size_names);
 
     for (const std::string &s_size_name : o_size_names) {
+        if (!is_safe_relative_directory(s_size_name)) {
+            continue;
+        }
         const fs::path o_size_directory = o_theme_directory / s_size_name;
         std::error_code o_size_error;
         if (!fs::is_directory(o_size_directory, o_size_error) || o_size_error) {
