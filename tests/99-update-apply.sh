@@ -784,12 +784,12 @@ run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes \
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes --add \
     "$DIRECTORY_TEMP/Atomic.AppImage" > /dev/null 2>&1
 STATE_ATOMIC="$DIRECTORY_HOME/.local/share/gnome-appimage-integration"
-# Make the second launcher a symlink to a directory, so writing it fails during its
-# re-render after the first record has already been rewritten.  The plan ignores it
-# because it is not a regular file.
+# Make the second launcher a directory, so writing it fails during its re-render
+# after the first record has already been rewritten.  The plan ignores it because
+# it is not a regular file.
 FILE_ATOMIC_SECOND_LAUNCHER="$DIRECTORY_APPLICATIONS/org.example.Atomic-2.desktop"
 rm -f "$FILE_ATOMIC_SECOND_LAUNCHER"
-ln -s "$DIRECTORY_APPLICATIONS" "$FILE_ATOMIC_SECOND_LAUNCHER"
+mkdir "$FILE_ATOMIC_SECOND_LAUNCHER"
 HASH_ATOMIC_OLD=$(hash_of "$FILE_ATOMIC")
 find "$DIRECTORY_APPLICATIONS" -type f -name 'org.example.Atomic*.desktop' -exec sha256sum {} + \
     | sort > "$DIRECTORY_TEMP/atomic-launchers.before"
