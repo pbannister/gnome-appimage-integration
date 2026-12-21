@@ -1864,6 +1864,30 @@ bool is_github_url(const std::string &s_url) {
                && 0 == s_host.compare(s_host.size() - 11, 11, ".github.com"));
 }
 
+// True when the URL's scheme is http or https, in any case: every URL this tool
+// fetches must be one, so a transport cannot name a file:// or another scheme.
+bool is_http_scheme_url(const std::string &s_url) {
+    static const char *SCHEMES[] = {"http://", "https://"};
+    for (const char *s_scheme : SCHEMES) {
+        const std::size_t i_length = std::strlen(s_scheme);
+        if (s_url.size() < i_length) {
+            continue;
+        }
+        bool b_match = true;
+        for (std::size_t i_index = 0; i_index < i_length; i_index++) {
+            if (std::tolower(static_cast<unsigned char>(s_url[i_index]))
+                != s_scheme[i_index]) {
+                b_match = false;
+                break;
+            }
+        }
+        if (b_match) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // A header value from the raw response header text, matched without caring about
 // case.  The last occurrence wins when a redirect leaves more than one block.
 std::string header_value(const std::string &s_headers, const std::string &s_name) {
@@ -2022,6 +2046,10 @@ bool http_get(const std::string &s_url, const std::string &s_accept, bool b_firs
               bool *p_sent_token = nullptr) {
     if (nullptr != p_sent_token) {
         *p_sent_token = false;
+    }
+    if (!is_http_scheme_url(s_url)) {
+        s_error = "only http:// and https:// URLs can be fetched, not: " + s_url;
+        return false;
     }
     if (!command_exists("curl")) {
         s_error = "curl is not installed, so no update check can be made";
@@ -2363,6 +2391,13 @@ std::string resolve_url_reference(const std::string &s_base, const std::string &
     const std::string s_origin =
         std::string::npos == i_path ? s_base : s_base.substr(0, i_path);
     if (!s_reference.empty() && '/' == s_reference[0]) {
+        if ('/' == s_reference[1]) {
+            // Protocol-relative: //host/path takes the base URL's scheme.
+            const std::size_t i_colon = s_base.find(':');
+            if (std::string::npos != i_colon) {
+                return s_base.substr(0, i_colon) + ":" + s_reference;
+            }
+        }
         return s_origin + s_reference;
     }
     const std::size_t i_last_slash = s_base.rfind('/');
@@ -2609,6 +2644,12 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
                 if (s_next.empty()) {
                     break;
                 }
+                if (!is_http_scheme_url(s_next) || !is_github_url(s_next)) {
+                    o_result.problem =
+                        "the API named a next page outside GitHub, which is not followed: "
+                        + s_next;
+                    return;
+                }
                 s_page_url = s_next;
             }
             if (!b_found) {
@@ -2628,6 +2669,11 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
         o_result.zsync_name = p_zsync->name;
         o_result.i_zsync_size = p_zsync->i_size;
         o_result.zsync_url = p_zsync->url;
+        if (!is_http_scheme_url(o_result.zsync_url)) {
+            o_result.problem = "the update transport names a non-HTTP URL: "
+                               + o_result.zsync_url;
+            return;
+        }
         if (o_update.image_pattern.empty()) {
             o_result.problem = "the update information names no AppImage, only a zsync file";
             return;
@@ -2641,6 +2687,11 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
         o_result.asset_name = p_image->name;
         o_result.i_asset_size = p_image->i_size;
         o_result.download_url = p_image->url;
+        if (!is_http_scheme_url(o_result.download_url)) {
+            o_result.problem = "the update transport names a non-HTTP URL: "
+                               + o_result.download_url;
+            return;
+        }
         o_result.published_digest = p_image->digest;
         // A release usually publishes a sha256 sidecar beside the file, named after it
         // in either case.
@@ -2702,6 +2753,11 @@ void check_update(const std::string &s_appimage, const std::string &s_informatio
         o_result.download_url = s_target_url.empty()
                                     ? o_update.image_pattern
                                     : resolve_url_reference(o_update.request_url, s_target_url);
+        if (!is_http_scheme_url(o_result.download_url)) {
+            o_result.problem = "the update transport names a non-HTTP URL: "
+                               + o_result.download_url;
+            return;
+        }
         o_result.zsync_url = o_update.request_url;
         o_result.warning = update_plain_http_warning(o_update.request_url);
         if (o_result.warning.empty() && !o_result.download_url.empty()) {
@@ -3019,6 +3075,10 @@ std::string find_zsync_client() {
 // Download a URL to a file.  curl writes the file; the progress is left on the
 // terminal, because this can be hundreds of megabytes.
 bool download_file(const std::string &s_url, const std::string &s_path, std::string &s_error) {
+    if (!is_http_scheme_url(s_url)) {
+        s_error = "only http:// and https:// URLs can be downloaded, not: " + s_url;
+        return false;
+    }
     if (!command_exists("curl")) {
         s_error = "curl is not installed, so nothing can be downloaded";
         return false;

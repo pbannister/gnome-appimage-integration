@@ -353,6 +353,20 @@ case "$url" in
             'zsync: 0.6.2
 Filename: Probe-2.0.0-x86_64.AppImage
 URL: http://example.invalid/Probe-2.0.0-x86_64.AppImage' ;;
+    "https://example.invalid/lie.AppImage.zsync")
+        emit_json "HTTP/1.1 200 OK" '' \
+            'zsync: 0.6.2
+Filename: Lie-2.0.0-x86_64.AppImage
+URL: file:///etc/passwd' ;;
+    "https://example.invalid/relative.AppImage.zsync")
+        emit_json "HTTP/1.1 200 OK" '' \
+            'zsync: 0.6.2
+Filename: Probe-2.0.0-x86_64.AppImage
+URL: //example.invalid/Probe-2.0.0-x86_64.AppImage' ;;
+    "https://api.github.com/repos/EvilOwner/EvilRepo/releases?per_page=20")
+        emit_json "HTTP/1.1 200 OK" \
+            'Link: <https://api.evil.example/next>; rel="next"' \
+            '[{"tag_name":"v1.0.0","prerelease":false,"draft":false,"assets":[]}]' ;;
     *) printf 'fake curl: unexpected URL %s\n' "$url" >&2; exit 22 ;;
 esac
 FAKECURL
@@ -454,6 +468,55 @@ env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
     > "$DIRECTORY_TEMP/downgrade.txt" 2>&1
 grep -q '^  warning: the transport is plain HTTP' "$DIRECTORY_TEMP/downgrade.txt" \
     || fail_test "an HTTPS zsync with an http:// URL target did not warn: $(cat "$DIRECTORY_TEMP/downgrade.txt")"
+
+echo "=== a transport that names a non-HTTP URL is refused ==="
+printf 'zsync|https://example.invalid/lie.AppImage.zsync' > "$DIRECTORY_TEMP/upd_info_lie"
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_lie" "$DIRECTORY_TEMP/Lie.AppImage"
+LIE_SUM_BEFORE=$(sha256sum "$DIRECTORY_TEMP/Lie.AppImage" | cut -d' ' -f1)
+if env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+        "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Lie.AppImage" \
+        > "$DIRECTORY_TEMP/lie.txt" 2>&1; then
+    fail_test "a zsync file naming a file:// URL passed the check"
+fi
+grep -q 'non-HTTP URL' "$DIRECTORY_TEMP/lie.txt" \
+    || fail_test "the refusal does not name the non-HTTP URL: $(cat "$DIRECTORY_TEMP/lie.txt")"
+if env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+        "$DIRECTORY_BUILD/appimage-integrate" update --yes "$DIRECTORY_TEMP/Lie.AppImage" \
+        > "$DIRECTORY_TEMP/lie-update.txt" 2>&1; then
+    fail_test "update acted on a transport naming a file:// URL"
+fi
+LIE_SUM_AFTER=$(sha256sum "$DIRECTORY_TEMP/Lie.AppImage" | cut -d' ' -f1)
+if [ "$LIE_SUM_BEFORE" != "$LIE_SUM_AFTER" ]; then
+    fail_test "the refused update changed the AppImage"
+fi
+
+echo "=== a GitHub next page outside GitHub is not followed ==="
+printf 'gh-releases-zsync|EvilOwner|EvilRepo|latest-all|Probe*x86_64*.AppImage.zsync' \
+    > "$DIRECTORY_TEMP/upd_info_evil"
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_evil" "$DIRECTORY_TEMP/Evil.AppImage"
+EVIL_LOG="$DIRECTORY_TEMP/evil-curl.log"
+: > "$EVIL_LOG"
+if env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+        FAKE_CURL_LOG="$EVIL_LOG" \
+        "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Evil.AppImage" \
+        > "$DIRECTORY_TEMP/evil.txt" 2>&1; then
+    fail_test "a next page outside GitHub was followed"
+fi
+grep -q 'outside GitHub' "$DIRECTORY_TEMP/evil.txt" \
+    || fail_test "the refusal does not say the next page was outside GitHub: $(cat "$DIRECTORY_TEMP/evil.txt")"
+if grep -q 'evil.example' "$EVIL_LOG"; then
+    fail_test "the check requested the next page outside GitHub: $(cat "$EVIL_LOG")"
+fi
+
+echo "=== a protocol-relative URL reference takes the base scheme ==="
+printf 'zsync|https://example.invalid/relative.AppImage.zsync' > "$DIRECTORY_TEMP/upd_info_relative"
+build_with_upd_info "$DIRECTORY_TEMP/upd_info_relative" "$DIRECTORY_TEMP/Relative.AppImage"
+env -u DESKTOPINTEGRATION PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+    "$DIRECTORY_BUILD/appimage-integrate" update --dry-run \
+    "$DIRECTORY_TEMP/Relative.AppImage" > "$DIRECTORY_TEMP/relative.txt" 2>&1
+grep -q 'download: https://example.invalid/Probe-2.0.0-x86_64.AppImage' \
+    "$DIRECTORY_TEMP/relative.txt" \
+    || fail_test "the protocol-relative URL was not resolved against the base scheme: $(cat "$DIRECTORY_TEMP/relative.txt")"
 
 cat > "$DIRECTORY_TEMP/upd_info_rate" <<'VALUE'
 gh-releases-zsync|RateOwner|RateRepo|latest|Probe*x86_64*.AppImage.zsync
