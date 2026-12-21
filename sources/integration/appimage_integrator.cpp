@@ -737,16 +737,24 @@ std::string appstream_element_text(const std::string &s_text,
     const std::string s_open = "<" + s_tag;
     std::size_t i_open = s_text.find(s_open);
     while (std::string::npos != i_open) {
-        const std::size_t i_tag_end = s_text.find('>', i_open);
-        if (std::string::npos == i_tag_end) {
-            return {};
+        const std::size_t i_name_end = i_open + s_open.size();
+        const bool b_tag_boundary =
+            i_name_end < s_text.size()
+            && ('>' == s_text[i_name_end] || '/' == s_text[i_name_end]
+                || 0 != std::isspace(static_cast<unsigned char>(s_text[i_name_end])));
+        if (b_tag_boundary) {
+            const std::size_t i_tag_end = s_text.find('>', i_open);
+            if (std::string::npos == i_tag_end) {
+                return {};
+            }
+            const std::string s_close = "</" + s_tag + ">";
+            const std::size_t i_close = s_text.find(s_close, i_tag_end);
+            if (std::string::npos == i_close) {
+                return {};
+            }
+            return s_text.substr(i_tag_end + 1, i_close - i_tag_end - 1);
         }
-        const std::string s_close = "</" + s_tag + ">";
-        const std::size_t i_close = s_text.find(s_close, i_tag_end);
-        if (std::string::npos == i_close) {
-            return {};
-        }
-        return s_text.substr(i_tag_end + 1, i_close - i_tag_end - 1);
+        i_open = s_text.find(s_open, i_open + 1);
     }
     return {};
 }

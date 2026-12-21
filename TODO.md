@@ -4,7 +4,7 @@
 
 * [x] reject non-regular members in the rules bundle archive: `scripts/rules-import.sh` lists verbose member types and refuses symlinks and other special entries, with a test in `tests/08-rules-import-archive.sh` (2026-12-21).
 * [x] verify only the launcher's Exec line during live-state restore: `live-state-restore.sh` checks that the `[Desktop Entry]` `Exec=` names the AppImage instead of matching the path anywhere in the file, with a fake-tool test in `tests/06-live-state.sh` (2026-12-21).
-* [ ] match AppStream tag boundaries: `appstream_element_text` does not treat `<identity>` as `<id>` or `<launchables>` as `<launchable>`, with a test fixture in `tests/72-appstream-metadata.sh` (2026-12-21).
+* [x] match AppStream tag boundaries: `appstream_element_text` does not treat `<identity>` as `<id>` or `<launchables>` as `<launchable>`, with a test fixture in `tests/72-appstream-metadata.sh` (2026-12-21).
 
 * [x] report uninstall removal failures: `appimage_integrator_uninstall` stops and returns an error when a recorded launcher, icon, MIME file, AppImage, or manifest cannot be removed instead of reporting success, with a test in `tests/79-uninstall-failure.sh` (2026-12-21).
 * [x] escape index links in `site-condense.sh`: the records, documents, and prompts index escapes `href` values as HTML attributes, with a filename containing `&` in `tests/01-site-condense.sh` (2026-12-21).

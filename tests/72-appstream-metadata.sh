@@ -58,6 +58,7 @@ build_with_metainfo() { # <name> <desktop-stem> <app-name> <metainfo spec...>
         {
             printf '<?xml version="1.0" encoding="UTF-8"?>\n'
             printf '<component type="desktop-application">\n'
+            printf '  <identity>noise</identity>\n'
             printf '  <id>%s</id>\n' "$s_id"
             printf '  <name>%s</name>\n' "$name_app"
             printf '  <summary>a probe</summary>\n'
