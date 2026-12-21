@@ -70,5 +70,27 @@ if [ ! -f "$FILE_MANIFEST" ]; then
     fail_test "uninstall removed its record although the launcher could not be removed"
 fi
 
+echo "=== uninstall reports a displaced launcher it cannot restore ==="
+rm -rf "$FILE_LAUNCHER"
+printf 'not a directory' > "$DIRECTORY_DATA/applications/blocked"
+FILE_RESTORE_BACKUP="$DIRECTORY_TEMP/legacy.Probe.desktop"
+printf '[Desktop Entry]\nType=Application\nName=Legacy Probe\nExec=/bin/true\n' \
+    > "$FILE_RESTORE_BACKUP"
+printf 'removed_conflict=%s|%s\n' \
+    "$DIRECTORY_DATA/applications/blocked/legacy.Probe.desktop" "$FILE_RESTORE_BACKUP" \
+    >> "$FILE_MANIFEST"
+if run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" uninstall --identifier "$IDENTIFIER" \
+        > "$DIRECTORY_TEMP/uninstall-restore.txt" 2>&1; then
+    fail_test "uninstall reported success although a displaced launcher could not be restored"
+fi
+grep -q 'cannot restore a displaced launcher' "$DIRECTORY_TEMP/uninstall-restore.txt" \
+    || fail_test "the refusal does not name the restore failure: $(cat "$DIRECTORY_TEMP/uninstall-restore.txt")"
+if [ ! -f "$FILE_MANIFEST" ]; then
+    fail_test "uninstall removed its record although a displaced launcher could not be restored"
+fi
+if [ ! -f "$FILE_RESTORE_BACKUP" ]; then
+    fail_test "uninstall removed the backup although it could not be restored"
+fi
+
 pass_test "uninstall failure"
 exit 0

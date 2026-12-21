@@ -1041,26 +1041,49 @@ bool remove_recorded_path(const std::string &s_path, const char *s_label,
 }
 
 // Restore "original|backup" recorded when a conflicting launcher was replaced.
-bool restore_backup_pair(const std::string &s_pair, std::string &s_error) {    const std::size_t i_bar = s_pair.find('|');
+bool restore_backup_pair(const std::string &s_pair, std::string &s_error) {
+    const std::size_t i_bar = s_pair.find('|');
     if (std::string::npos == i_bar) {
+        s_error = "malformed restore record: " + s_pair;
         return false;
     }
     const std::string s_original = s_pair.substr(0, i_bar);
     const std::string s_backup = s_pair.substr(i_bar + 1);
+    if (s_original.empty() || s_backup.empty()) {
+        s_error = "malformed restore record: " + s_pair;
+        return false;
+    }
     std::error_code o_error;
-    if (!fs::exists(s_backup, o_error)) {
+    const bool b_backup_exists = fs::exists(s_backup, o_error);
+    if (o_error) {
+        s_error = "cannot inspect backup " + s_backup + ": " + o_error.message();
+        return false;
+    }
+    if (!b_backup_exists) {
+        s_error = "backup " + s_backup + " is missing";
         return false;
     }
     fs::create_directories(fs::path(s_original).parent_path(), o_error);
+    if (o_error) {
+        s_error = "cannot create the directory for " + s_original + ": "
+                  + o_error.message();
+        return false;
+    }
     fs::rename(s_backup, s_original, o_error);
     if (o_error) {
         o_error.clear();
         fs::copy_file(s_backup, s_original, fs::copy_options::overwrite_existing, o_error);
         if (o_error) {
-            s_error = "cannot restore " + s_original;
+            s_error = "cannot restore " + s_original + ": " + o_error.message();
             return false;
         }
+        o_error.clear();
         fs::remove(s_backup, o_error);
+        if (o_error) {
+            s_error = "cannot remove the restored backup " + s_backup + ": "
+                      + o_error.message();
+            return false;
+        }
     }
     return true;
 }
@@ -2627,9 +2650,12 @@ bool appimage_integrator_c::appimage_integrator_uninstall(const std::string &s_i
             }
             if (!s_backup.empty()) {
                 std::string s_restore_error;
-                if (restore_backup_pair(s_target + "|" + s_backup, s_restore_error)) {
-                    b_appstream_changed = true;
+                if (!restore_backup_pair(s_target + "|" + s_backup, s_restore_error)) {
+                    s_error = "cannot restore AppStream metadata " + s_target + ": "
+                              + s_restore_error;
+                    return false;
                 }
+                b_appstream_changed = true;
                 continue;
             }
             if (another_record_names_appstream(s_state_directory_, s_manifest, s_target)) {
@@ -2647,11 +2673,19 @@ bool appimage_integrator_c::appimage_integrator_uninstall(const std::string &s_i
         }
         for (const std::string &s_pair : manifest_get_all(o_lines, "removed_conflict")) {
             std::string s_restore_error;
-            restore_backup_pair(s_pair, s_restore_error);
+            if (!restore_backup_pair(s_pair, s_restore_error)) {
+                s_error = "cannot restore a displaced launcher from " + s_pair + ": "
+                          + s_restore_error;
+                return false;
+            }
         }
         for (const std::string &s_pair : manifest_get_all(o_lines, "removed_manifest")) {
             std::string s_restore_error;
-            restore_backup_pair(s_pair, s_restore_error);
+            if (!restore_backup_pair(s_pair, s_restore_error)) {
+                s_error = "cannot restore a retired record from " + s_pair + ": "
+                          + s_restore_error;
+                return false;
+            }
         }
         if (b_remove_appimage
             && !remove_recorded_path(s_appimage, "AppImage", s_error)) {
