@@ -54,16 +54,13 @@ $directory_data/applications"
 done
 IFS=$OLD_IFS
 
-LINE_LAST=0
+LINE_NUMBER=0
 while IFS= read -r directory_expected; do
     [ -n "$directory_expected" ] || continue
-    LINE_CURRENT=$(printf '%s\n' "$OUTPUT_PATH" | awk -v target="$directory_expected" '$0 == target { print NR; exit }')
-    if [ -z "$LINE_CURRENT" ]; then
-        fail "missing search directory: $directory_expected"
-    elif [ "$LINE_CURRENT" -le "$LINE_LAST" ]; then
-        fail "search directory out of order: $directory_expected"
-    else
-        LINE_LAST=$LINE_CURRENT
+    LINE_NUMBER=$((LINE_NUMBER + 1))
+    LINE_CURRENT=$(printf '%s\n' "$OUTPUT_PATH" | sed -n "${LINE_NUMBER}p")
+    if [ "$LINE_CURRENT" != "$directory_expected" ]; then
+        fail "search directory at line $LINE_NUMBER is $LINE_CURRENT, expected $directory_expected"
     fi
 done <<EOF
 $SEQUENCE_EXPECTED

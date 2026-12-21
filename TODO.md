@@ -2,7 +2,7 @@
 
 ## Pending
 
-* [ ] fix the live desktop search-path test for duplicate `XDG_DATA_DIRS` entries: compare the search directories by position rather than by first occurrence, so a repeated path in the documented order does not fail the test (2026-12-21).
+* [x] fix the live desktop search-path test for duplicate `XDG_DATA_DIRS` entries: the search directories are compared by position rather than by first occurrence, so a repeated path in the documented order does not fail the test (2026-12-21).
 * [ ] restrict curl redirects to HTTP and HTTPS: pass `--proto =http,https` and `--proto-redir =http,https` to curl in `http_get` and `download_file`, so a redirect cannot leave the schemes the URL check allows, and cover both requests with a test (2026-12-21).
 * [ ] fall back past an invalid GitHub token from the environment: an invalid `GITHUB_TOKEN` or `GH_TOKEN` is ignored as documented instead of blocking the next source, and `tests/97-update-check.sh` covers the fallback (2026-12-21).
 * [ ] parse zsync `Length:` and GitHub asset `size` strictly: reject a malformed `Length:` header instead of passing it to `atoll`, and treat a non-finite, negative, fractional, or out-of-range API size as unknown rather than casting it to an integer (2026-12-21).
