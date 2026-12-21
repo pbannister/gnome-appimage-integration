@@ -27,7 +27,8 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$output" ] || exit 2
 [ -n "$max_size" ] || max_size=0
-dd if=/dev/zero of="$output" bs=1 count="$max_size" 2>/dev/null
+[ -n "${FAKE_CURL_BYTES:-}" ] || FAKE_CURL_BYTES=$max_size
+dd if=/dev/zero of="$output" bs=1 count="$FAKE_CURL_BYTES" 2>/dev/null
 CURL_EOF
 chmod 755 "$DIRECTORY_BIN/curl"
 
@@ -61,6 +62,25 @@ if [ ! -f "$FILE_FETCHED" ]; then
 fi
 if [ "$(wc -c < "$FILE_FETCHED" | tr -d ' ')" != "123" ]; then
     fail_test "corpus-fetch kept a file of the wrong size"
+fi
+
+echo "=== a download of the wrong size is refused and not kept ==="
+DIRECTORY_SHORT="$DIRECTORY_TEMP/corpus-short"
+if FAKE_CURL_LOG="$DIRECTORY_TEMP/curl-short.log" FAKE_CURL_BYTES=7 \
+    APPIMAGE_CORPUS_DIR="$DIRECTORY_SHORT" \
+    CORPUS_LIST="$DIRECTORY_TEMP/list.tsv" \
+    PATH="$DIRECTORY_BIN:$PATH" \
+    sh "$REPOSITORY_ROOT/scripts/corpus-fetch.sh" \
+    > "$DIRECTORY_TEMP/fetch-short.txt" 2>&1; then
+    fail_test "corpus-fetch succeeded although the download was the wrong size"
+fi
+grep -q 'is 7 bytes, the list says 123' "$DIRECTORY_TEMP/fetch-short.txt" \
+    || fail_test "the refusal does not name the wrong size: $(cat "$DIRECTORY_TEMP/fetch-short.txt")"
+if [ -e "$DIRECTORY_SHORT/appimages/Probe.AppImage" ]; then
+    fail_test "corpus-fetch kept a wrong-size download"
+fi
+if grep -q 'Probe' "$DIRECTORY_SHORT/corpus/fetched.tsv"; then
+    fail_test "corpus-fetch recorded a wrong-size download as fetched"
 fi
 
 echo '07-corpus-fetch: ok'

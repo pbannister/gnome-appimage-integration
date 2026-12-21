@@ -123,7 +123,10 @@ while IFS="$(printf '\t')" read -r app url size note; do
 
     size_actual=$(size_of "$file_target")
     if [ "$size_actual" != "$size" ]; then
+        rm -f "$file_target"
+        count_failed=$((count_failed + 1))
         echo "corpus-fetch: $app is $size_actual bytes, the list says $size" >&2
+        continue
     fi
     chmod 755 "$file_target"
     count_fetched=$((count_fetched + 1))
