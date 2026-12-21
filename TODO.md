@@ -2,6 +2,10 @@
 
 ## Pending
 
+* [x] force-stop tools that ignore SIGTERM after the output bound: the activator, signature check, and HTTP capture helpers kill the child with SIGKILL so they cannot hang in `waitpid`, with tests in `tests/95-activator-ui.sh`, `tests/92-appimage-signature.sh`, and `tests/97-update-check.sh` (2026-12-21).
+* [ ] report uninstall restore failures: `appimage_integrator_uninstall` stops with an error when AppStream metadata, a displaced launcher, or a retired record cannot be restored, with a test in `tests/79-uninstall-failure.sh` (2026-12-21).
+* [ ] avoid writing activator state in the current directory: the activator keeps no `ui.json` and creates no state directory when neither `XDG_DATA_HOME` nor `HOME` is absolute, with a test in `tests/95-activator-ui.sh` (2026-12-21).
+
 * [x] discard wrong-size corpus downloads: `scripts/corpus-fetch.sh` fails and removes a downloaded file whose size differs from the list instead of recording it as fetched, with a test in `tests/07-corpus-fetch.sh` (2026-12-21).
 * [x] report handler uninstall removal failures: `handler uninstall` stops and returns an error when a recorded handler icon, MIME definition, handler entry, or record cannot be removed or restored, with a test in `tests/91-handler-mime-definition.sh` (2026-12-21).
 * [x] validate the source archive before extraction: the build-from-source fallback in `scripts/install.sh` refuses unsafe paths and non-regular members before unpacking the source archive, with a test in `tests/03-release-install.sh` (2026-12-21).

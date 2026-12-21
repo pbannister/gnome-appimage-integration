@@ -260,7 +260,9 @@ if [ "$1" = "update" ]; then
 fi
 if [ "$1" = "explain" ]; then
     if [ -n "${STUB_EXPLAIN_HUGE:-}" ]; then
+        trap '' TERM
         dd if=/dev/zero bs=1024 count=17000 2>/dev/null | tr '\0' ' '
+        while :; do :; done
     fi
     # The story of this AppImage is chosen by the caller: its version, the installed
     # version, how the two compare, and how many launchers already exist.

@@ -301,7 +301,8 @@ process_result_o run_tool(const std::string &s_tool, const std::vector<std::stri
         }
     }
     if (b_too_large) {
-        kill(i_child, SIGTERM);
+        // A child may trap SIGTERM; stop it outright after the output bound.
+        kill(i_child, SIGKILL);
     }
     if (b_out_open && 0 <= o_poll[0].fd) {
         close(o_poll[0].fd);

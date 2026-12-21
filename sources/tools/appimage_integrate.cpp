@@ -1649,7 +1649,8 @@ bool run_capture(const std::vector<std::string> &o_arguments, std::string &o_out
     }
     close(i_pipe[0]);
     if (b_too_large) {
-        kill(i_child, SIGTERM);
+        // A child may trap SIGTERM; stop it outright after the output bound.
+        kill(i_child, SIGKILL);
     }
     int i_wait_status = 0;
     while (0 > waitpid(i_child, &i_wait_status, 0) && EINTR == errno) {

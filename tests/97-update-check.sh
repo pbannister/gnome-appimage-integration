@@ -367,9 +367,11 @@ Length: 12x' ;;
             'zsync: 0.6.2
 Filename: ..' ;;
     "https://example.invalid/huge.AppImage.zsync")
+        trap '' TERM
         printf 'HTTP/1.1 200 OK\r\n\r\n'
         printf 'zsync: 0.6.2\nFilename: Probe-2.0.0-x86_64.AppImage\n'
-        python3 -c 'import sys; sys.stdout.buffer.write(b"x" * (17 * 1024 * 1024))' ;;
+        python3 -c 'import sys; sys.stdout.buffer.write(b"x" * (17 * 1024 * 1024))'
+        while :; do :; done ;;
     "https://api.github.com/repos/CacheOwner/CacheRepo/releases/latest")
         case "$ALL_HEADERS" in
             *"If-None-Match:"*)

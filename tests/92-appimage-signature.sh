@@ -176,8 +176,9 @@ case "${FAKE_GPG_RESULT:-good}" in
         exit 1
         ;;
     huge)
+        trap '' TERM
         dd if=/dev/zero bs=1024 count=2048 2>/dev/null | tr '\0' 'x'
-        exit 0
+        while :; do :; done
         ;;
 esac
 exit 2
