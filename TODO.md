@@ -2,6 +2,11 @@
 
 ## Pending
 
+* [ ] refuse update transports that name a non-HTTP(S) URL: a `.zsync` `URL:` header (or any transport field) reaching `file://` or another scheme must be refused before anything is fetched, `http_get`/`download_file` gain a defensive scheme check, and `resolve_url_reference` resolves protocol-relative `//host/path` references against the base scheme (2026-12-20).
+* [ ] verify the downloaded size against the size the transport announced: when `Length:` or the API `size` is known and the downloaded file differs, refuse the update before the transaction starts (2026-12-20).
+* [ ] restrict the GitHub answer cache to the owner: create the cache directory `0700` and cache files `0600`, so another local user cannot plant a cache entry (2026-12-20).
+* [ ] run the activator's xdotool helpers without a shell: replace the `popen`/`std::system` calls in `x11_position`/`x11_move` with direct `fork`/`execvp`, matching the rest of the tools (2026-12-20).
+
 * [x] harden `gh auth token` fallback: run `gh` directly without a shell, ignore stdout on non-zero exit, reject tokens with whitespace or control characters, tailor the rate-limit message to whether a token was sent, and test with a fake `gh` (2026-12-20).
 * [x] remove shell quoting from `capture_command`: execute arguments directly with `fork`/`execvp` (stderr discarded) so paths, names, and notification text containing apostrophes never break or inject into `/bin/sh` (2026-12-20).
 * [x] keep GitHub bearer tokens out of curl's process arguments: pass `Authorization: Bearer` through a temporary `0600` config file (`-K`) in both `http_get` and `download_file`, and verify in `tests/97-update-check.sh` that the token does not appear in argv (2026-12-20).
