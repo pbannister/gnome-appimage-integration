@@ -102,7 +102,7 @@ fi
 
 fetch_url() {
     if command -v curl >/dev/null 2>&1; then
-        curl -fsSL "$1" -o "$2"
+        curl -fsSL --proto =https,http --proto-redir =https,http "$1" -o "$2"
     elif command -v wget >/dev/null 2>&1; then
         wget -q -O "$2" "$1"
     else
@@ -155,6 +155,10 @@ fi
 
 DIRECTORY_UNPACK="$DIRECTORY_TEMP/unpacked"
 mkdir -p "$DIRECTORY_UNPACK"
+members_bundle=$(tar -tzf "$FILE_BUNDLE") || fail 'cannot list the bundle archive'
+if printf '%s\n' "$members_bundle" | grep -Eq '(^|/)\.\.(/|$)|^/'; then
+    fail 'the bundle archive contains an unsafe path'
+fi
 tar -xzf "$FILE_BUNDLE" -C "$DIRECTORY_UNPACK"
 
 [ -f "$DIRECTORY_UNPACK/VERSION" ] || fail 'bundle archive has no VERSION file'
