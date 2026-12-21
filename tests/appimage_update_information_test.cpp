@@ -90,6 +90,16 @@ void test_zsync() {
         understand_update_information("zsync|ftp://server.domain/file.zsync");
     check(!o_bad_scheme.usable, "a non-HTTP zsync URL must not be usable");
     check(!o_bad_scheme.problem.empty(), "an unusable value must say why");
+
+    check(!understand_update_information("zsync|https://").usable,
+          "a zsync URL with no host must not be usable");
+    check(!understand_update_information("zsync|https:///file.zsync").usable,
+          "a zsync URL with an empty host must not be usable");
+    check(!understand_update_information("zsync|https://example.org/with space.zsync").usable,
+          "a zsync URL containing a space must not be usable");
+    check(!understand_update_information(std::string("zsync|https://example.org/a\tb.zsync"))
+               .usable,
+          "a zsync URL containing a tab must not be usable");
 }
 
 void test_unusable_values() {

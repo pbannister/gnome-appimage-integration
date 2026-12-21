@@ -45,6 +45,28 @@ bool is_http_url(const std::string &s_url) {
            || starts_with_ignore_case(s_url, "https://");
 }
 
+bool is_valid_http_url(const std::string &s_url) {
+    if (!is_http_url(s_url)) {
+        return false;
+    }
+    for (const char c_character : s_url) {
+        const unsigned char u_character = static_cast<unsigned char>(c_character);
+        if (0x20 >= u_character || 0x7f == u_character) {
+            return false;
+        }
+    }
+    const std::size_t i_scheme = s_url.find("://");
+    if (std::string::npos == i_scheme) {
+        return false;
+    }
+    const std::size_t i_host = i_scheme + 3;
+    if (i_host >= s_url.size()) {
+        return false;
+    }
+    const std::size_t i_end = s_url.find_first_of("/?#", i_host);
+    return std::string::npos == i_end || i_end > i_host;
+}
+
 // The zsync file the transport names is the AppImage's own name plus ".zsync", so the
 // image pattern is the same pattern with that suffix removed.
 std::string image_pattern_of(const std::string &s_zsync_pattern) {
@@ -168,7 +190,7 @@ update_information_o understand_update_information(const std::string &s_text) {
         o_information.request_url = o_information.fields[0];
         o_information.zsync_pattern = o_information.fields[0];
         o_information.image_pattern = image_pattern_of(o_information.zsync_pattern);
-        if (!is_http_url(o_information.request_url)) {
+        if (!is_valid_http_url(o_information.request_url)) {
             o_information.problem = "the zsync URL must be http or https, but it is \""
                                     + o_information.request_url + "\"";
             return o_information;
