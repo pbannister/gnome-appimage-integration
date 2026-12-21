@@ -230,7 +230,7 @@ map_tree() {
                 printf '  <li><code>%s</code> — %s — <a href="%s.html">read</a></li>\n' \
                     "$(printf '%s' "$rel" | html_escape)" \
                     "$(printf '%s' "$heading" | html_escape)" \
-                    "$base"
+                    "$(printf '%s' "$base" | html_escape)"
             done < "$file_list"
             [ -n "$prev_dir" ] && echo '</ul>'
         else

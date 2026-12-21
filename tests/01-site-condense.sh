@@ -27,6 +27,11 @@ cat > "$DIRECTORY_REPOSITORY/records/01-heading.md" <<'MARKDOWN_EOF'
 
 See [the link](https://example.invalid/?a="b"&c=1) and <script>alert(1)</script>.
 MARKDOWN_EOF
+cat > "$DIRECTORY_REPOSITORY/records/03 & more.md" <<'MARKDOWN_EOF'
+# Ampersand Record
+
+A file with an ampersand in its name.
+MARKDOWN_EOF
 cat > "$DIRECTORY_REPOSITORY/records/02 spaced file.md" <<'MARKDOWN_EOF'
 # Spaced Record
 
@@ -65,6 +70,11 @@ grep -q '<title>Spaced Record</title>' "$FILE_SPACED" \
     || fail_test "the spaced record page has no title"
 grep -qF 'records-02 spaced file.html' "$DIRECTORY_REPOSITORY/site.out/records.html" \
     || fail_test "the records index did not link the spaced file: $(cat "$DIRECTORY_REPOSITORY/site.out/records.html")"
+if [ ! -f "$DIRECTORY_REPOSITORY/site.out/records-03 & more.html" ]; then
+    fail_test "site-condense did not write a record whose filename has an ampersand"
+fi
+grep -qF 'href="records-03 &amp; more.html"' "$DIRECTORY_REPOSITORY/site.out/records.html" \
+    || fail_test "the records index did not escape the href: $(cat "$DIRECTORY_REPOSITORY/site.out/records.html")"
 
 echo '01-site-condense: ok'
 exit 0
