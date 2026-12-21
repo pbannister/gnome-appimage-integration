@@ -80,8 +80,15 @@ grep -q '^mime_created=1$' "$FILE_MANIFEST" \
 echo "=== a second install keeps the definition recorded as this tool's ==="
 # Nothing needs rewriting the second time, so the fact has to be carried forward from
 # the record; without that the next uninstall would leave the definition behind.
+chmod 640 "$FILE_ENTRY"
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" handler install \
     > "$DIRECTORY_TEMP/install-two.txt" 2>&1
+if [ "$(stat -c %a "$FILE_ENTRY" 2>/dev/null)" != "640" ]; then
+    fail_test "the rewritten handler entry lost its mode"
+fi
+if find "$DIRECTORY_DATA" -name '*.tmp.*' | grep -q .; then
+    fail_test "the handler install left a temporary file behind"
+fi
 grep -q '^mime_package=' "$FILE_MANIFEST" \
     || fail_test "the second install stopped recording the definition"
 grep -q '^mime_created=1$' "$FILE_MANIFEST" \

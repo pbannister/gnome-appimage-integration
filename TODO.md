@@ -3,7 +3,7 @@
 ## Pending
 
 * [x] reject unsafe desktop IDs in the MIME association reader: an ID with a path separator, control character, or `..` component is not resolved under an applications directory, and `tests/mime_association_reader_test.cpp` covers the escape (2026-12-21).
-* [ ] finish atomic writes for handler files and activator state: write the handler entry, MIME definition, manifest, and `ui.json` through `mkstemp` temporaries preserving mode, with checks in `tests/91-handler-mime-definition.sh` and `tests/95-activator-ui.sh` (2026-12-21).
+* [x] finish atomic writes for handler files and activator state: the handler entry, MIME definition, manifest, and `ui.json` are written through `mkstemp` temporaries preserving mode, with checks in `tests/91-handler-mime-definition.sh` and `tests/95-activator-ui.sh` (2026-12-21).
 * [ ] trust only an absolute `HOME` when locating the installed tool: `tool_path` skips an empty or relative `HOME` instead of resolving `.local/bin/appimage-integrate` in the current directory, with a test in `tests/79-tool-path.sh` (2026-12-21).
 * [ ] clamp remembered window geometry before integer conversion: huge finite numbers from `ui.json` are bounded before `static_cast<int>` and written back clamped, covered in `tests/95-activator-ui.sh` (2026-12-21).
 * [ ] handle filenames with spaces in `site-condense.sh` trees: the prompt, document, and record loops read `find` output line by line instead of word-splitting, with a spaced filename in `tests/01-site-condense.sh` (2026-12-21).

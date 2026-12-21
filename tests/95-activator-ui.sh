@@ -347,6 +347,11 @@ run_driven() {
         "$@" "$FILE_FAKE_IMAGE"
 }
 
+DIRECTORY_UI_STATE="$DIRECTORY_TEMP/home/.local/share/gnome-appimage-integration"
+mkdir -p "$DIRECTORY_UI_STATE"
+printf '{"main":{"width":660,"height":720}}\n' > "$DIRECTORY_UI_STATE/ui.json"
+chmod 600 "$DIRECTORY_UI_STATE/ui.json"
+
 # Integrate, then Add alongside with a typed name: the field is shown prefilled,
 # and the typed value reaches the tool as --name.
 if ! run_driven --set-name "Probe App 9.9.10" --activate integrate,add-alongside \
@@ -356,6 +361,12 @@ if ! run_driven --set-name "Probe App 9.9.10" --activate integrate,add-alongside
 fi
 grep -Fq 'install|--yes|--add|--name|Probe App 9.9.10|' "$FILE_RECORD" \
     || fail_test "the typed name was not passed to install"
+if [ "$(stat -c %a "$DIRECTORY_UI_STATE/ui.json" 2>/dev/null)" != "600" ]; then
+    fail_test "the rewritten ui.json lost its mode"
+fi
+if find "$DIRECTORY_UI_STATE" -name '*.tmp.*' | grep -q .; then
+    fail_test "the activator state write left a temporary file behind"
+fi
 
 # The three logs must say what happened: the current status, the evidence it was
 # deduced from, and the command that changed the system.

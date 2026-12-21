@@ -4760,12 +4760,62 @@ std::string handler_icon_source(const std::string &s_tool) {
 }
 
 bool write_text_file(const std::string &s_path, const std::string &s_text) {
-    std::ofstream o_output(s_path, std::ios::trunc);
-    if (!o_output) {
+    std::error_code o_error;
+    const fs::path o_path(s_path);
+    const fs::path o_directory = o_path.parent_path();
+    if (!o_directory.empty()) {
+        fs::create_directories(o_directory, o_error);
+        if (o_error) {
+            return false;
+        }
+    }
+    mode_t u_mode = S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH;
+    struct stat o_status = {};
+    if (0 == stat(s_path.c_str(), &o_status) && S_ISREG(o_status.st_mode)) {
+        u_mode = o_status.st_mode & 07777;
+    }
+    std::string s_template = s_path + ".tmp.XXXXXX";
+    std::vector<char> o_template(s_template.begin(), s_template.end());
+    o_template.push_back('\0');
+    const int i_descriptor = mkstemp(o_template.data());
+    if (0 > i_descriptor) {
         return false;
     }
-    o_output << s_text;
-    return o_output.good();
+    const std::string s_temp = o_template.data();
+    bool b_ok = 0 == fchmod(i_descriptor, u_mode);
+    const char *p_data = s_text.data();
+    std::size_t u_remaining = s_text.size();
+    while (b_ok && 0 < u_remaining) {
+        const ssize_t i_written = write(i_descriptor, p_data, u_remaining);
+        if (0 > i_written) {
+            if (EINTR == errno) {
+                continue;
+            }
+            b_ok = false;
+            break;
+        }
+        if (0 == i_written) {
+            b_ok = false;
+            break;
+        }
+        p_data += i_written;
+        u_remaining -= static_cast<std::size_t>(i_written);
+    }
+    if (0 != close(i_descriptor)) {
+        b_ok = false;
+    }
+    if (!b_ok) {
+        std::error_code o_remove_error;
+        fs::remove(s_temp, o_remove_error);
+        return false;
+    }
+    fs::rename(s_temp, s_path, o_error);
+    if (o_error) {
+        std::error_code o_remove_error;
+        fs::remove(s_temp, o_remove_error);
+        return false;
+    }
+    return true;
 }
 
 std::string read_text_file(const std::string &s_path) {
