@@ -68,6 +68,23 @@ if ! "$DIRECTORY_BUILD/squashfs-reader-test" "$FILE_IMAGE" "$DIRECTORY_SOURCE" "
 fi
 
 if command -v python3 >/dev/null 2>&1; then
+    FILE_MALFORMED_TABLE="$DIRECTORY_TEMP/malformed-table.squashfs"
+    cp "$FILE_IMAGE" "$FILE_MALFORMED_TABLE"
+    python3 - "$FILE_MALFORMED_TABLE" <<'PYTHON'
+from pathlib import Path
+import struct
+import sys
+
+path = Path(sys.argv[1])
+data = bytearray(path.read_bytes())
+struct.pack_into("<I", data, 16, 0xffffffff)
+struct.pack_into("<Q", data, 80, 96)
+path.write_bytes(data)
+PYTHON
+    if ! "$DIRECTORY_BUILD/squashfs-reader-test" --malformed-fragments "$FILE_MALFORMED_TABLE"; then
+        fail_test "oversized squashfs fragment table was not refused"
+    fi
+
     FILE_MALFORMED="$DIRECTORY_TEMP/malformed-symlink.squashfs"
     mksquashfs "$DIRECTORY_SOURCE" "$FILE_MALFORMED" -noI -noD -noF -noX -noappend -quiet >/dev/null
     python3 - "$FILE_MALFORMED" <<'PYTHON'

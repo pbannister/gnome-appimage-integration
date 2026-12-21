@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <utility>
 
@@ -212,11 +213,13 @@ bool read_at(squashfs_reader_state_o &o_state,
     if (0 == i_size) {
         return true;
     }
-    const std::uint64_t u_absolute = o_state.u_offset + u_relative_offset;
-    if (u_absolute > o_state.u_file_size || i_size > o_state.u_file_size - u_absolute) {
+    if (o_state.u_offset > o_state.u_file_size
+        || u_relative_offset > o_state.u_file_size - o_state.u_offset
+        || i_size > o_state.u_file_size - o_state.u_offset - u_relative_offset) {
         s_error = "read past end of image";
         return false;
     }
+    const std::uint64_t u_absolute = o_state.u_offset + u_relative_offset;
     if (0 != fseeko(o_state.p_file, static_cast<off_t>(u_absolute), SEEK_SET)) {
         s_error = "seek failed";
         return false;
@@ -431,9 +434,21 @@ bool table_blocks(squashfs_reader_state_o &o_state,
         return false;
     }
     const std::uint64_t u_total = static_cast<std::uint64_t>(i_each) * i_count;
-    const std::size_t i_block_count = static_cast<std::size_t>(
-        (u_total + METADATA_SIZE - 1) / METADATA_SIZE);
-    std::vector<std::uint8_t> o_buffer(i_block_count * sizeof(std::uint64_t));
+    const std::uint64_t u_block_count = (u_total + METADATA_SIZE - 1) / METADATA_SIZE;
+    if (u_block_count > std::numeric_limits<std::size_t>::max() / sizeof(std::uint64_t)) {
+        s_error = "table is too large";
+        return false;
+    }
+    const std::size_t i_block_count = static_cast<std::size_t>(u_block_count);
+    const std::uint64_t u_bytes =
+        static_cast<std::uint64_t>(i_block_count) * sizeof(std::uint64_t);
+    if (o_state.u_offset > o_state.u_file_size
+        || u_table_start > o_state.u_file_size - o_state.u_offset
+        || u_bytes > o_state.u_file_size - o_state.u_offset - u_table_start) {
+        s_error = "table extends past the end of the image";
+        return false;
+    }
+    std::vector<std::uint8_t> o_buffer(static_cast<std::size_t>(u_bytes));
     if (!read_at(o_state, u_table_start, o_buffer.data(), o_buffer.size(), s_error)) {
         return false;
     }

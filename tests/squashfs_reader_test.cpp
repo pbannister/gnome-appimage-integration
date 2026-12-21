@@ -68,6 +68,18 @@ void compare_file(squashfs_reader_c &o_reader,
 }  // namespace
 
 int main(int i_argument_count, char **p_arguments) {
+    if (3 == i_argument_count && std::string("--malformed-fragments") == p_arguments[1]) {
+        squashfs_reader_c o_reader;
+        std::string s_error;
+        CHECK(!o_reader.payload_reader_open(p_arguments[2], 0, s_error));
+        CHECK(std::string::npos != s_error.find("table extends past the end of the image"));
+        if (0 != g_count_failure) {
+            std::fprintf(stderr, "squashfs-reader-test: %d failure(s)\n", g_count_failure);
+            return 1;
+        }
+        std::printf("squashfs-reader-test: oversized fragment table refused\n");
+        return 0;
+    }
     if (3 == i_argument_count && std::string("--malformed-symlink") == p_arguments[1]) {
         squashfs_reader_c o_reader;
         std::string s_error;

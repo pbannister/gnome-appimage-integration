@@ -3,7 +3,7 @@
 ## Pending
 
 * [x] bound JSON nesting depth: deeply nested arrays or objects are rejected by the parser instead of recursing without limit, with a test in `tests/json_reader_test.cpp` (2026-12-21).
-* [ ] bound SquashFS table reads: table block counts are checked against the image size before allocating or reading, and offset arithmetic is overflow-safe, with a malformed superblock test in `tests/40-squashfs-payload-reader.sh` (2026-12-21).
+* [x] bound SquashFS table reads: table block counts are checked against the image size before allocating or reading, and offset arithmetic is overflow-safe, with a malformed superblock test in `tests/40-squashfs-payload-reader.sh` (2026-12-21).
 * [ ] validate zsync URLs: a zsync URL with an empty host or whitespace/control characters is refused as unusable, with tests in `tests/appimage_update_information_test.cpp` (2026-12-21).
 
 * [x] ignore relative XDG base directories: the locators, integrator, and activator fall back to the documented `$HOME` defaults when `XDG_DATA_HOME` or `XDG_CONFIG_HOME` is relative, and an explicit install directory must be absolute, with unit tests and `tests/81-relative-xdg.sh` (2026-12-21).
