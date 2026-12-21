@@ -51,7 +51,13 @@ launcher_name() { # <desktop-file>
 }
 
 mkdir -p "$DIRECTORY_RESTORE"
-FILE_RESTORE="$DIRECTORY_RESTORE/restore-point-$(date +%Y%m%d-%H%M%S).tsv"
+restore_base="$DIRECTORY_RESTORE/restore-point-$(date +%Y%m%d-%H%M%S)"
+FILE_RESTORE="$restore_base.tsv"
+restore_suffix=2
+while [ -e "$FILE_RESTORE" ]; do
+    FILE_RESTORE="$restore_base-$restore_suffix.tsv"
+    restore_suffix=$((restore_suffix + 1))
+done
 
 count_integration=0
 size_total=0

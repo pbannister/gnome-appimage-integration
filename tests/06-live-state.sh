@@ -134,6 +134,38 @@ fi
 grep -q 'Renamed App' "$FILE_RESTORE" || fail_test "the restore point lost the chosen Name"
 grep -q 'Chosen' "$FILE_RESTORE" || fail_test "the restore point lost the chosen class"
 
+echo "=== two snapshots in the same second get separate files ==="
+REAL_DATE=$(command -v date)
+DIRECTORY_FAKE_DATE="$DIRECTORY_TEMP/fake-clock"
+mkdir -p "$DIRECTORY_FAKE_DATE"
+cat > "$DIRECTORY_FAKE_DATE/date" <<EOF
+#!/bin/sh
+if [ "\${1:-}" = "+%Y%m%d-%H%M%S" ]; then
+    printf '%s\n' '19991231-235959'
+    exit 0
+fi
+exec "$REAL_DATE" "\$@"
+EOF
+chmod 755 "$DIRECTORY_FAKE_DATE/date"
+COUNT_BEFORE=$(ls -1 "$DIRECTORY_CORPUS"/live-state/restore-point-*.tsv | wc -l)
+for snapshot_number in 1 2; do
+    run_sandboxed env PATH="$DIRECTORY_FAKE_DATE:$PATH" \
+        sh "$REPOSITORY_ROOT/scripts/live-state-snapshot.sh" \
+        > "$DIRECTORY_TEMP/same-second-$snapshot_number.txt" 2>&1 \
+        || fail_test "a fixed-clock snapshot failed: $(cat "$DIRECTORY_TEMP/same-second-$snapshot_number.txt")"
+done
+COUNT_AFTER=$(ls -1 "$DIRECTORY_CORPUS"/live-state/restore-point-*.tsv | wc -l)
+if [ "$COUNT_AFTER" -ne "$((COUNT_BEFORE + 2))" ]; then
+    fail_test "two snapshots in one second produced $((COUNT_AFTER - COUNT_BEFORE)) file(s)"
+fi
+for file_same_second in \
+    "$DIRECTORY_CORPUS/live-state/restore-point-19991231-235959.tsv" \
+    "$DIRECTORY_CORPUS/live-state/restore-point-19991231-235959-2.tsv"; do
+    if [ ! -f "$file_same_second" ]; then
+        fail_test "the same-second snapshot file is missing: $file_same_second"
+    fi
+done
+
 # The launchers as they stand, for comparison after the restore.
 for file_entry in "$DIRECTORY_DATA"/applications/probe-*.desktop; do
     cp "$file_entry" "$DIRECTORY_TEMP/before-$(basename "$file_entry")"
