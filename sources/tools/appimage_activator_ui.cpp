@@ -87,9 +87,10 @@ std::string state_directory() {
     std::string s_data_home = environment_value("XDG_DATA_HOME");
     if (s_data_home.empty() || !fs::path(s_data_home).is_absolute()) {
         const std::string s_home = environment_value("HOME");
-        s_data_home = s_home.empty() || !fs::path(s_home).is_absolute()
-                          ? std::string(".")
-                          : join_path(s_home, ".local/share");
+        if (s_home.empty() || !fs::path(s_home).is_absolute()) {
+            return {};
+        }
+        s_data_home = join_path(s_home, ".local/share");
     }
     const std::string s_directory = join_path(s_data_home, "gnome-appimage-integration");
     std::error_code o_error;
@@ -747,7 +748,12 @@ int geometry_number_to_int(double d_value) {
 // Remembers the window's size, and its position where the platform allows it.
 class geometry_c {
 public:
-    geometry_c() : s_path_(join_path(state_directory(), "ui.json")) {
+    geometry_c() {
+        const std::string s_directory = state_directory();
+        if (s_directory.empty()) {
+            return;
+        }
+        s_path_ = join_path(s_directory, "ui.json");
         std::string s_error;
         o_data_ = value_c::value_parse(read_text_file(s_path_), s_error);
         if (!s_error.empty() || !o_data_.value_is_object()) {
@@ -878,6 +884,9 @@ private:
     }
 
     void geometry_store() const {
+        if (s_path_.empty()) {
+            return;
+        }
         write_text_file(s_path_, o_data_.value_to_text());
     }
 

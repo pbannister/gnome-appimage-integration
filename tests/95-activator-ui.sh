@@ -348,7 +348,10 @@ run_driven() {
         STUB_CHECK_DELAY="${STUB_CHECK_DELAY:-}" \
         STUB_UPDATE_DELAY="${STUB_UPDATE_DELAY:-}" \
         STUB_EXPLAIN_HUGE="${STUB_EXPLAIN_HUGE:-}" \
-        STUB_RECORD="$FILE_RECORD" XDG_DATA_HOME="$DIRECTORY_TEMP/home/.local/share" \
+        STUB_RECORD="$FILE_RECORD" \
+        XDG_DATA_HOME="${RUN_XDG_DATA_HOME:-$DIRECTORY_TEMP/home/.local/share}" \
+        HOME="${RUN_HOME:-$HOME}" \
+        XDG_CONFIG_HOME="${RUN_XDG_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}}" \
         GDK_BACKEND=x11 xvfb-run -a "$FILE_ACTIVATOR" --tool "${STUB_TOOL:-$FILE_STUB}" \
         "$@" "$FILE_FAKE_IMAGE"
 }
@@ -357,6 +360,19 @@ DIRECTORY_UI_STATE="$DIRECTORY_TEMP/home/.local/share/gnome-appimage-integration
 mkdir -p "$DIRECTORY_UI_STATE"
 printf '{"main":{"width":660,"height":720}}\n' > "$DIRECTORY_UI_STATE/ui.json"
 chmod 600 "$DIRECTORY_UI_STATE/ui.json"
+
+# Relative HOME and XDG_DATA_HOME must not make the activator keep its state in the
+# current directory.
+mkdir -p "$DIRECTORY_TEMP/home/.config" "$DIRECTORY_TEMP/relative-cwd"
+(
+    cd "$DIRECTORY_TEMP/relative-cwd" || exit 1
+    RUN_HOME=relative/home RUN_XDG_DATA_HOME=relative/data \
+        RUN_XDG_CONFIG_HOME="$DIRECTORY_TEMP/home/.config" \
+        run_driven --activate back > "$DIRECTORY_TEMP/relative-state.txt" 2>&1
+) || fail_test "the activator failed with relative HOME and XDG_DATA_HOME: $(cat "$DIRECTORY_TEMP/relative-state.txt")"
+if [ -e "$DIRECTORY_TEMP/relative-cwd/gnome-appimage-integration" ]; then
+    fail_test "the activator wrote its state under a relative HOME"
+fi
 
 # An oversized explain report is refused instead of being read into memory.
 STUB_EXPLAIN_HUGE=1 run_driven --activate back \
