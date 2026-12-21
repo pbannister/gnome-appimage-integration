@@ -169,6 +169,21 @@ std::string hex16(std::uint64_t u_value) {
     return s_buffer;
 }
 
+// A name the tool appends to a directory of its own must stay one component there.
+bool is_single_path_component(const std::string &s_value) {
+    if (s_value.empty() || "." == s_value || ".." == s_value) {
+        return false;
+    }
+    for (const char c_character : s_value) {
+        const unsigned char u_character = static_cast<unsigned char>(c_character);
+        if ('/' == c_character || '\\' == c_character || 0x20 > u_character
+            || 0x7f == u_character) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool write_file_bytes(const std::string &s_path, const std::string &s_data, std::string &s_error) {
     std::error_code o_error;
     fs::create_directories(fs::path(s_path).parent_path(), o_error);
@@ -1296,6 +1311,24 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
                                  integration_plan_o &o_plan) const {
     o_plan = integration_plan_o{};
     try {
+        if (!o_options.identifier_override.empty()
+            && !is_single_path_component(o_options.identifier_override)) {
+            o_plan.error = "the identifier must be a single path component: "
+                           + o_options.identifier_override;
+            return false;
+        }
+        if (!o_options.desktop_file_name.empty()
+            && !is_single_path_component(o_options.desktop_file_name)) {
+            o_plan.error = "the desktop file name must be a single path component: "
+                           + o_options.desktop_file_name;
+            return false;
+        }
+        if (!o_options.icon_name_override.empty()
+            && !is_single_path_component(o_options.icon_name_override)) {
+            o_plan.error = "the icon name must be a single path component: "
+                           + o_options.icon_name_override;
+            return false;
+        }
         std::error_code o_error;
         const std::string s_absolute =
             fs::absolute(s_appimage_path, o_error).lexically_normal().string();
@@ -2459,6 +2492,10 @@ bool appimage_integrator_c::appimage_integrator_uninstall(const std::string &s_i
                                       bool b_remove_appimage,
                                       std::string &s_error) const {
     try {
+        if (!is_single_path_component(s_identifier)) {
+            s_error = "the identifier must be a single path component: " + s_identifier;
+            return false;
+        }
         const std::string s_manifest = join_path(s_state_directory_, s_identifier + ".manifest");
         std::error_code o_error;
         if (!fs::exists(s_manifest, o_error)) {

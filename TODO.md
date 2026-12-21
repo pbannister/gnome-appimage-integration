@@ -3,7 +3,7 @@
 ## Pending
 
 * [x] escape desktop entry values when writing launchers: backslashes and control characters in preserved and replacement values are encoded, so an embedded `\n` cannot inject keys into the launcher and localized values round-trip, with `tests/77-launcher-escaping.sh` covering the launcher (2026-12-21).
-* [ ] reject unsafe path components in CLI overrides and uninstall identifiers: `--desktop-file-name`, `--icon-name`, and identifiers must be single path components with no separators or `..`, so an override cannot escape the applications, icons, or state directory (2026-12-21).
+* [x] reject unsafe path components in CLI overrides and uninstall identifiers: `--desktop-file-name`, `--icon-name`, and identifiers must be single path components with no separators or `..`, so an override cannot escape the applications, icons, or state directory, covered by `tests/78-override-paths.sh` (2026-12-21).
 * [ ] validate UTF-8 strictly in the desktop entry reader: reject overlong encodings, UTF-16 surrogates, and code points above U+10FFFF, with unit tests for each shape (2026-12-21).
 * [ ] escape live-state values and page titles in `site-build.sh`: HTML-escape substituted state values and titles before template insertion, and cover both in `tests/01-site-build.sh` (2026-12-21).
 * [ ] refuse unsafe paths in the installer tarball: list the archive before extraction and reject absolute or parent-relative member names, with a malicious-tarball test in `tests/03-release-install.sh` (2026-12-21).
