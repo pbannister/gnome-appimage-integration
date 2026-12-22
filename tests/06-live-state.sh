@@ -328,4 +328,36 @@ for field_message in 'Name= is not ExpectedName' 'Icon= is not expected-icon' \
         || fail_test "the restore failure did not name $field_message: $(cat "$DIRECTORY_TEMP/groups-restore.txt")"
 done
 
+echo "=== the snapshot reads the name from Desktop Entry ==="
+DIRECTORY_SNAPSHOT_ORDER="$DIRECTORY_TEMP/snapshot-order"
+DIRECTORY_SNAPSHOT_ORDER_DATA="$DIRECTORY_SNAPSHOT_ORDER/home/.local/share"
+mkdir -p "$DIRECTORY_SNAPSHOT_ORDER_DATA/applications" \
+    "$DIRECTORY_SNAPSHOT_ORDER_DATA/gnome-appimage-integration" \
+    "$DIRECTORY_SNAPSHOT_ORDER/work" "$DIRECTORY_SNAPSHOT_ORDER/home/.config"
+cat > "$DIRECTORY_SNAPSHOT_ORDER_DATA/applications/order.desktop" <<'ENTRY'
+[Desktop Action Dummy]
+Name=Wrong Action Name
+Exec=/bin/true
+
+[Desktop Entry]
+Type=Application
+Name=Right Main Name
+Exec=/bin/true
+ENTRY
+printf 'identifier=order\nappimage_path=%s\nsource_path=%s\ndesktop_id=order.desktop\ndesktop_entry=%s\nicon_name=order\n' \
+    "$DIRECTORY_TEMP/probe-one.AppImage" "$DIRECTORY_TEMP/probe-one.AppImage" \
+    "$DIRECTORY_SNAPSHOT_ORDER_DATA/applications/order.desktop" \
+    > "$DIRECTORY_SNAPSHOT_ORDER_DATA/gnome-appimage-integration/order.manifest"
+env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+    HOME="$DIRECTORY_SNAPSHOT_ORDER/home" \
+    XDG_DATA_HOME="$DIRECTORY_SNAPSHOT_ORDER_DATA" \
+    APPIMAGE_CORPUS_DIR="$DIRECTORY_SNAPSHOT_ORDER/work" \
+    sh "$REPOSITORY_ROOT/scripts/live-state-snapshot.sh" \
+    > "$DIRECTORY_SNAPSHOT_ORDER/snapshot.txt" 2>&1 \
+    || fail_test "the ordered-group snapshot failed: $(cat "$DIRECTORY_SNAPSHOT_ORDER/snapshot.txt")"
+FILE_ORDER_RESTORE=$(ls -1 "$DIRECTORY_SNAPSHOT_ORDER/work/live-state"/restore-point-*.tsv | head -1)
+if [ "$(awk -F"$(printf '\t')" '!/^#/ {print $9}' "$FILE_ORDER_RESTORE")" != "Right Main Name" ]; then
+    fail_test "the snapshot took Name from the wrong group: $(cat "$FILE_ORDER_RESTORE")"
+fi
+
 pass_test "live state snapshot, reset, and restore"

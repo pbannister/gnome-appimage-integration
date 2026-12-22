@@ -44,10 +44,13 @@ manifest_value() { # <manifest> <key>
     sed -n "s/^$2=//p" "$1" | head -1
 }
 
-# Read Name= out of a launcher, or nothing.
+# Read Name= out of a launcher's Desktop Entry group, or nothing.
 launcher_name() { # <desktop-file>
     [ -f "$1" ] || return 0
-    sed -n 's/^Name=//p' "$1" | head -1
+    awk '
+        /^\[/ { in_entry = ($0 == "[Desktop Entry]"); next }
+        in_entry && /^Name=/ { print substr($0, 6); exit }
+    ' "$1"
 }
 
 mkdir -p "$DIRECTORY_RESTORE"

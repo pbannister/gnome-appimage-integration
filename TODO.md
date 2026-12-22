@@ -4,7 +4,7 @@
 
 * [x] make tarball safety checks fail closed: `scripts/install.sh` checks archive paths and member types with a required `awk` instead of `grep`, so a missing helper cannot skip path validation, with a restricted-`PATH` test in `tests/03-release-install.sh` (2026-12-21).
 * [x] install icons atomically: `scripts/program-install.sh` copies every icon through a temporary file and rename with cleanup on failure instead of writing in place, with a failing-`mv` test in `tests/03-program-install.sh` (2026-12-21).
-* [ ] read the snapshot name from `[Desktop Entry]`: `scripts/live-state-snapshot.sh` takes `Name=` from the main group rather than an earlier action group, with a fixture test in `tests/06-live-state.sh` (2026-12-21).
+* [x] read the snapshot name from `[Desktop Entry]`: `scripts/live-state-snapshot.sh` takes `Name=` from the main group rather than an earlier action group, with a fixture test in `tests/06-live-state.sh` (2026-12-21).
 
 * [x] report missing handler MIME backup on uninstall: `handler uninstall` refuses when a recorded backup for an existing MIME definition is missing or cannot be inspected instead of leaving this tool's definition in place, with a test in `tests/91-handler-mime-definition.sh` (2026-12-21).
 * [x] require the release tarball's products before extracting: `scripts/install.sh` refuses a tarball that lacks `bin/appimage-inspect`, `bin/desktop-inspect`, or `bin/appimage-integrate` before writing anything, with a test in `tests/03-release-install.sh` (2026-12-21).
