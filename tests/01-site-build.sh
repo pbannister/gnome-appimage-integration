@@ -135,5 +135,29 @@ grep -q 'Fetched unavailable on unavailable; unset is unavailable.' \
     exit 1
 }
 
+echo "=== temporary files are cleaned when substitution fails ==="
+REAL_AWK=$(command -v awk)
+DIRECTORY_FAKE_AWK="$DIRECTORY_TEMPORARY/fake-awk"
+mkdir -p "$DIRECTORY_FAKE_AWK" "$DIRECTORY_TEMPORARY/tmp"
+cat > "$DIRECTORY_FAKE_AWK/awk" <<EOF
+#!/bin/sh
+case "\$*" in
+    *state_path*) exit 1 ;;
+esac
+exec "$REAL_AWK" "\$@"
+EOF
+chmod 755 "$DIRECTORY_FAKE_AWK/awk"
+if TMPDIR="$DIRECTORY_TEMPORARY/tmp" PATH="$DIRECTORY_FAKE_AWK:$PATH" \
+    SITE_STATE_FILE="$DIRECTORY_TEMPORARY/state.txt" \
+    sh "$SCRIPT_BUILD" "$DIRECTORY_TEMPORARY/in" "$DIRECTORY_TEMPORARY/out-fail" \
+    > "$DIRECTORY_TEMPORARY/build-fail.txt" 2>&1; then
+    echo '01-site-build: the build succeeded with a failing state substitution' >&2
+    exit 1
+fi
+if [ -n "$(find "$DIRECTORY_TEMPORARY/tmp" -mindepth 1 -print -quit)" ]; then
+    echo '01-site-build: a temporary file survived the failed build' >&2
+    exit 1
+fi
+
 echo '01-site-build: ok'
 exit 0

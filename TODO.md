@@ -2,6 +2,10 @@
 
 ## Pending
 
+* [x] clean up `site-build.sh` temporary files on failure: page content temporary files live in one removable directory removed by an exit trap, with a failing-`awk` test in `tests/01-site-build.sh` (2026-12-21).
+* [ ] keep a dry-run reset from creating the corpus directory: `scripts/live-state-reset.sh` keeps its sweep list in a temporary file outside the corpus and cleans it up, with a dry-run test in `tests/06-live-state.sh` (2026-12-21).
+* [ ] report xdg-mime query failures during handler install: `handler install` refuses when it cannot read the current default for a MIME type before recording previous defaults, with a fake-tool test in `tests/91-handler-mime-definition.sh` (2026-12-21).
+
 * [x] escape the home prefix in `site-condense.sh`: the app-images page replaces `$HOME` without treating it as a `sed` expression, with a test using a home path containing `|` in `tests/01-site-condense.sh` (2026-12-21).
 * [x] validate the source archive layout before building: `scripts/install.sh` requires exactly one top-level project directory containing `scripts/program-build.sh` and `scripts/program-install.sh`, with a test in `tests/03-release-install.sh` (2026-12-21).
 * [x] make local corpus copies executable: `scripts/corpus-fetch.sh` installs local sources and `~/Applications` seeds through a temporary file with mode 755 like downloads, with a mode test in `tests/07-corpus-fetch.sh` (2026-12-21).

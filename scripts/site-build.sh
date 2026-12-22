@@ -125,6 +125,12 @@ if [ -d "$DIRECTORY_OUTPUT" ]; then
     find "$DIRECTORY_OUTPUT" -mindepth 1 -maxdepth 1 ! -name '.gitkeep' -exec rm -rf {} +
 fi
 mkdir -p "$DIRECTORY_OUTPUT"
+DIRECTORY_TEMP_FILES=$(mktemp -d)
+trap 'rm -rf "$DIRECTORY_TEMP_FILES"' EXIT HUP INT TERM
+
+make_temp_file() {
+    mktemp "$DIRECTORY_TEMP_FILES/tmp.XXXXXX"
+}
 
 count_built=0
 for file_input in "$DIRECTORY_INPUT"/*.txt; do
@@ -135,7 +141,7 @@ for file_input in "$DIRECTORY_INPUT"/*.txt; do
     title_html=$(page_title "$name_base" | html_escape)
     title_escaped=$(printf '%s' "$title_html" | sed 's/\\/\\\\/g; s/&/\\&/g; s|/|\\/|g')
     file_output="$DIRECTORY_OUTPUT/$name_base.html"
-    file_content=$(mktemp)
+    file_content=$(make_temp_file)
     cp "$file_input" "$file_content"
     substitute_state "$file_content"
     {
