@@ -99,14 +99,19 @@ is_current() {
         ! -name .gitkeep ! -name VERSION ! -name .bundle-sha256 \
         ! -name MANIFEST.sha256 | wc -l | tr -d ' ')
     [ "$listed_count" -eq "$actual_count" ] || return 1
-    for directory in "$DIRECTORY_RULES"/*; do
-        [ -d "$directory" ] || continue
-        rel_dir=$(basename -- "$directory")
-        if ! awk -v prefix="  $rel_dir/" 'index($0, prefix) > 0 { found = 1 } END { exit found ? 0 : 1 }' \
-            "$DIRECTORY_RULES/MANIFEST.sha256"; then
-            return 1
-        fi
-    done
+    if ! (
+        cd "$DIRECTORY_RULES" || exit 1
+        find . -mindepth 1 -type d | while IFS= read -r directory; do
+            rel_dir=${directory#./}
+            if ! awk -v prefix="  $rel_dir/" \
+                'index($0, prefix) > 0 { found = 1 } END { exit found ? 0 : 1 }' \
+                MANIFEST.sha256; then
+                exit 1
+            fi
+        done
+    ); then
+        return 1
+    fi
     return 0
 }
 
