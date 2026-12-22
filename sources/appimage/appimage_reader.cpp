@@ -395,6 +395,10 @@ bool appimage_reader_c::appimage_reader_read(const std::string &s_path, appimage
                 o_info.error = "cannot read the ELF section header table";
                 return false;
             }
+            if (0 == o_first.size || MAX_SECTION_COUNT < o_first.size) {
+                o_info.error = "ELF section header count is implausible";
+                return false;
+            }
             u_section_header_count = static_cast<std::uint32_t>(o_first.size);
             if (SECTION_INDEX_XINDEX == u_section_name_index) {
                 u_section_name_index = static_cast<std::uint16_t>(o_first.link);

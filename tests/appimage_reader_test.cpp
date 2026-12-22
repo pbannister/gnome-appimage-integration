@@ -218,6 +218,23 @@ int main(int i_argument_count, char **p_arguments) {
         CHECK(!appimage_reader_c::appimage_reader_read(s_bad_offset_path, o_bad_info));
         CHECK(std::string::npos != o_bad_info.error.find("beyond the file"));
 
+        if (b_elf64) {
+            const std::size_t i_extended_header = (s_elf.size() + 15) & ~std::size_t(15);
+            std::string s_bad_count = s_elf;
+            if (s_bad_count.size() < i_extended_header + 64) {
+                s_bad_count.resize(i_extended_header + 64, '\0');
+            }
+            write_le64(s_bad_count, i_shoff, static_cast<std::uint64_t>(i_extended_header));
+            write_le16(s_bad_count, i_shentsize, 64);
+            write_le16(s_bad_count, i_shnum, 0);
+            write_le16(s_bad_count, i_shstrndx, 0);
+            write_le64(s_bad_count, i_extended_header + 32, 0x100000001ULL);
+            const std::string s_bad_count_path = s_temporary + "/bad-count.elf";
+            CHECK(write_file_bytes(s_bad_count_path, s_bad_count));
+            CHECK(!appimage_reader_c::appimage_reader_read(s_bad_count_path, o_bad_info));
+            CHECK(std::string::npos != o_bad_info.error.find("implausible"));
+        }
+
         const std::uint64_t u_shoff = b_elf64 ? read_le64(s_elf, i_shoff)
                                               : read_le32(s_elf, i_shoff);
         const std::uint16_t u_shentsize = read_le16(s_elf, i_shentsize);

@@ -3,7 +3,7 @@
 ## Pending
 
 * [x] clean up `site-condense.sh` temporary files on failure: temporary lists and pages live in one removable directory and an exit trap deletes them when a page cannot be written, with a test in `tests/01-site-condense.sh` (2026-12-21).
-* [ ] reject oversized extended ELF section counts: `appimage_reader_read` refuses an extended section count above the limit before narrowing it to 32 bits, with a unit test in `tests/appimage_reader_test.cpp` (2026-12-21).
+* [x] reject oversized extended ELF section counts: `appimage_reader_read` refuses an extended section count above the limit before narrowing it to 32 bits, with a unit test in `tests/appimage_reader_test.cpp` (2026-12-21).
 * [ ] stop `desktop_exec_program` at tabs as well as spaces: the Exec first-token parser handles both separators with a unit test in `tests/desktop_entry_reader_test.cpp` (2026-12-21).
 
 * [x] make tarball safety checks fail closed: `scripts/install.sh` checks archive paths and member types with a required `awk` instead of `grep`, so a missing helper cannot skip path validation, with a restricted-`PATH` test in `tests/03-release-install.sh` (2026-12-21).
