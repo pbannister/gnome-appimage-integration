@@ -2711,11 +2711,10 @@ std::string join_sentences(const std::vector<std::string> &o_parts,
 }
 
 bool is_usable_offered_name(const std::string &s_name) {
-    const std::string s_base = fs::path(s_name).filename().string();
-    if (s_base.empty() || "." == s_base || ".." == s_base) {
+    if (s_name.empty() || "." == s_name || ".." == s_name) {
         return false;
     }
-    for (const char c_character : s_base) {
+    for (const char c_character : s_name) {
         const unsigned char u_character = static_cast<unsigned char>(c_character);
         if ('/' == c_character || '\\' == c_character || 0x20 > u_character
             || 0x7f == u_character) {

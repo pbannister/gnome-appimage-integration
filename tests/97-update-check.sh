@@ -365,7 +365,7 @@ Length: 12x' ;;
     "https://example.invalid/dotdot.AppImage.zsync")
         emit_json "HTTP/1.1 200 OK" '' \
             'zsync: 0.6.2
-Filename: ..' ;;
+Filename: ../Probe-2.0.0-x86_64.AppImage' ;;
     "https://example.invalid/huge.AppImage.zsync")
         trap '' TERM
         printf 'HTTP/1.1 200 OK\r\n\r\n'
