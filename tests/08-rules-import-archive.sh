@@ -166,5 +166,17 @@ if [ -e "$DIRECTORY_PROJECT_FETCH/common.in/stray.txt" ]; then
     fail_test "rules-import kept an unlisted file in common.in"
 fi
 
+echo "=== an unlisted directory in common.in is removed by reimport ==="
+mkdir "$DIRECTORY_PROJECT_FETCH/common.in/unlisted-dir"
+env RULES_BUNDLE="$FILE_GOOD" \
+    RULES_CACHE_DIR="$DIRECTORY_TEMP/cache" RULES_STORE_DIR="$DIRECTORY_TEMP/store" \
+    TMPDIR="$DIRECTORY_TEMP/tmp" \
+    sh "$REPOSITORY_ROOT/scripts/rules-import.sh" "$DIRECTORY_PROJECT_FETCH" \
+    > "$DIRECTORY_TEMP/stray-dir.txt" 2>&1 \
+    || fail_test "rules-import failed when removing an unlisted directory: $(cat "$DIRECTORY_TEMP/stray-dir.txt")"
+if [ -e "$DIRECTORY_PROJECT_FETCH/common.in/unlisted-dir" ]; then
+    fail_test "rules-import kept an unlisted directory in common.in"
+fi
+
 echo '08-rules-import-archive: ok'
 exit 0
