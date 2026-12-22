@@ -360,4 +360,20 @@ if [ "$(awk -F"$(printf '\t')" '!/^#/ {print $9}' "$FILE_ORDER_RESTORE")" != "Ri
     fail_test "the snapshot took Name from the wrong group: $(cat "$FILE_ORDER_RESTORE")"
 fi
 
+echo "=== a dry-run reset creates nothing in the corpus ==="
+DIRECTORY_DRY_CORPUS="$DIRECTORY_TEMP/dry-corpus"
+DIRECTORY_DRY_TMP="$DIRECTORY_TEMP/dry-tmp"
+mkdir -p "$DIRECTORY_DRY_TMP"
+run_sandboxed env APPIMAGE_CORPUS_DIR="$DIRECTORY_DRY_CORPUS" \
+    TMPDIR="$DIRECTORY_DRY_TMP" NO_SNAPSHOT=1 \
+    sh "$REPOSITORY_ROOT/scripts/live-state-reset.sh" --dry-run \
+    > "$DIRECTORY_TEMP/dry-reset.txt" 2>&1 \
+    || fail_test "the dry-run reset failed: $(cat "$DIRECTORY_TEMP/dry-reset.txt")"
+if [ -e "$DIRECTORY_DRY_CORPUS" ]; then
+    fail_test "a dry-run reset created the corpus directory"
+fi
+if find "$DIRECTORY_DRY_TMP" -mindepth 1 -print -quit | grep -q .; then
+    fail_test "a dry-run reset left a sweep temporary file behind"
+fi
+
 pass_test "live state snapshot, reset, and restore"

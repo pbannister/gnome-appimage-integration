@@ -49,6 +49,15 @@ fail() {
     exit 1
 }
 
+FILE_SWEEP=
+cleanup_sweep() {
+    if [ -n "$FILE_SWEEP" ]; then
+        rm -f "$FILE_SWEEP"
+        FILE_SWEEP=
+    fi
+}
+trap cleanup_sweep EXIT HUP INT TERM
+
 run() {
     if [ 1 -eq "$DRY_RUN" ]; then
         echo "  would run: $*"
@@ -131,15 +140,15 @@ count_swept=0
 sweep() { # <description> <find-expression...>
     description=$1
     shift
-    mkdir -p "$DIRECTORY_WORK"
-    file_sweep="$DIRECTORY_WORK/.live-state-sweep"
-    find "$@" 2>/dev/null | LC_ALL=C sort > "$file_sweep"
+    FILE_SWEEP=$(mktemp "${TMPDIR:-/tmp}/live-state-sweep.XXXXXX")
+    find "$@" 2>/dev/null | LC_ALL=C sort > "$FILE_SWEEP"
     while IFS= read -r path_swept; do
         [ -n "$path_swept" ] || continue
         count_swept=$((count_swept + 1))
         remove "$path_swept"
-    done < "$file_sweep"
-    rm -f "$file_sweep"
+    done < "$FILE_SWEEP"
+    rm -f "$FILE_SWEEP"
+    FILE_SWEEP=
 }
 
 # Launchers this tool wrote but no record claims (a run that was interrupted, or a
