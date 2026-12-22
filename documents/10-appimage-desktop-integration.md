@@ -219,6 +219,10 @@ The tool does what it can without the compositor, and the window helps rather th
 command line: `plan`, `explain`, `install`, and the activator read the running application's class
 automatically when no explicit choice exists, so starting the application and integrating again
 normally settles it.
+The activator notes in Status whether the application is running and whether the expected class is
+present, refreshes that check when it regains focus, carries the explanation for omissions such as
+a missing `StartupWMClass` on its About page, and offers Fix window class when the running window
+reports a different class from the launcher's expected value.
 When the application is running the tool still offers the plain commands:
 
 ```

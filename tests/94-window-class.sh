@@ -137,6 +137,17 @@ grep -q 'read automatically' "$DIRECTORY_TEMP/plan-noclass.txt" \
     || fail_test "the missing-class warning does not say the running class is read automatically"
 grep -q -- '--wm-class CLASS' "$DIRECTORY_TEMP/plan-noclass.txt" \
     || fail_test "the missing-class warning does not name the explicit option"
+"$DIRECTORY_BUILD/appimage-integrate" explain --json "$FILE_NOCLASS_APPIMAGE" \
+    > "$DIRECTORY_TEMP/explain-noclass.json" 2>&1
+python3 - "$DIRECTORY_TEMP/explain-noclass.json" <<'PYTHON'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+explanations = data.get("explanations", [])
+assert any("StartupWMClass" in text and "WM_CLASS" in text for text in explanations), explanations
+print("missing-class explanation ok")
+PYTHON
 
 echo "=== a class only the embedded entry names is warned about ==="
 # The embedded value is the AppImage author's guess and nothing can check it until the
@@ -153,6 +164,17 @@ grep -q 'read automatically' "$DIRECTORY_TEMP/plan-embedded.txt" \
     || fail_test "the embedded-class warning does not say the running class is read automatically"
 grep -q -- '--wm-class-from-window' "$DIRECTORY_TEMP/plan-embedded.txt" \
     || fail_test "the warning does not name the way to read the class the window reports"
+"$DIRECTORY_BUILD/appimage-integrate" explain --json "$FILE_APPIMAGE" \
+    > "$DIRECTORY_TEMP/explain-embedded.json" 2>&1
+python3 - "$DIRECTORY_TEMP/explain-embedded.json" <<'PYTHON'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+explanations = data.get("explanations", [])
+assert any("StartupWMClass" in text and "WM_CLASS" in text for text in explanations), explanations
+print("embedded-class explanation ok")
+PYTHON
 
 echo "=== a class chosen explicitly is not warned about ==="
 "$DIRECTORY_BUILD/appimage-integrate" plan --wm-class ProbeEmbedded "$FILE_APPIMAGE" \

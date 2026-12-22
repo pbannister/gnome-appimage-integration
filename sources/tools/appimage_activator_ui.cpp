@@ -906,6 +906,7 @@ enum class action_e {
     run_now,
     cancel,
     press_escape,
+    fix_window_class,
     report,
 };
 
@@ -933,6 +934,8 @@ std::string action_description(action_e e_action) {
             return "Stop the running update check or download.";
         case action_e::press_escape:
             return "Do what the Escape key does: leave the conflict prompt, or take the guarded close.";
+        case action_e::fix_window_class:
+            return "Write the running application's window class as StartupWMClass.";
         case action_e::report:
             return "Print the current window state (test hook).";
     }
@@ -973,11 +976,22 @@ std::optional<action_e> action_from_name(const std::string &s_name) {
     if ("press-escape" == s_name) {
         return action_e::press_escape;
     }
+    if ("fix-window-class" == s_name) {
+        return action_e::fix_window_class;
+    }
     if ("report" == s_name) {
         return action_e::report;
     }
     return std::nullopt;
 }
+
+// What the running-application query found for this AppImage.
+struct running_application_o {
+    bool b_running = false;
+    std::string s_class;
+    std::string s_source;
+    std::vector<std::string> o_classes;
+};
 
 // The window: its widgets, the description it renders, and every action a button
 // can take.
@@ -989,12 +1003,15 @@ public:
     activator_c(GtkApplication *p_application, std::string s_tool, std::string s_path)
         : p_application_(p_application), s_tool_(std::move(s_tool)), s_path_(std::move(s_path)) {
         activator_load_description();
+        activator_load_running();
         p_window_ = gtk_application_window_new(p_application_);
         gtk_window_set_title(GTK_WINDOW(p_window_), "AppImage Activator");
         accessible_set(GTK_WIDGET(p_window_), "AppImage Activator",
                        "Inspect, integrate, update, or run an AppImage.");
         activator_build_content();
         activator_watch_geometry();
+        g_signal_connect(p_window_, "notify::is-active",
+                         G_CALLBACK(activator_on_is_active), this);
         // Escape and Ctrl+Q take the same guarded close the Close button takes, so
         // the keyboard reaches every decision the mouse does.
         GtkEventController *p_key_controller = gtk_event_controller_key_new();
@@ -1005,6 +1022,7 @@ public:
         activator_show_initial_buttons();
         activator_refresh_status();
         activator_refresh_discovered();
+        activator_refresh_about();
         activator_set_tab(tab_e::actions, "No action has changed the system yet.\n");
     }
 
@@ -1047,6 +1065,9 @@ public:
                 return;
             case action_e::press_escape:
                 activator_press_escape();
+                return;
+            case action_e::fix_window_class:
+                activator_on_fix_window_class();
                 return;
             case action_e::report:
                 // Test hook: print the live window state while work is in flight.
@@ -1313,7 +1334,18 @@ public:
         o_out << "=== Discovered ===\n" << activator_tab_text(tab_e::discovered);
         o_out << "=== Actions ===\n" << activator_tab_text(tab_e::actions);
         o_out << "\n=== About ===\n" << activator_about_name() << "\n" << activator_about_project() << "\n"
-              << activator_inspector_version() << "\n" << activator_about_url() << "\n";
+              << activator_inspector_version() << "\n" << activator_about_url() << "\n\n";
+        o_out << "=== About window ===\n" << activator_about_window_text() << "\n";
+        o_out << "=== about fix: "
+              << (activator_fix_window_class_offered() ? "shown" : "hidden") << " ===\n";
+        const std::vector<std::string> o_explanations = activator_explanations();
+        o_out << "=== about explanations: "
+              << (o_explanations.empty() ? std::string("(none)")
+                                         : std::to_string(o_explanations.size()))
+              << " ===\n";
+        for (const std::string &s_explanation : o_explanations) {
+            o_out << "  explanation: " << s_explanation << "\n";
+        }
     }
 
     static const char *activator_tab_name(tab_e e_tab) {
@@ -1381,6 +1413,159 @@ private:
 
     std::vector<value_c> activator_conflicts() const {
         return o_data_.value_array_or_empty("conflicts");
+    }
+
+    static bool activator_paths_match(const std::string &s_left, const std::string &s_right) {
+        std::error_code o_error;
+        const fs::path o_left = fs::weakly_canonical(fs::path(s_left), o_error);
+        const fs::path o_left_path = o_error ? fs::path(s_left) : o_left;
+        o_error.clear();
+        const fs::path o_right = fs::weakly_canonical(fs::path(s_right), o_error);
+        const fs::path o_right_path = o_error ? fs::path(s_right) : o_right;
+        return o_left_path == o_right_path;
+    }
+
+    // The running application and the class its window reports, asked of the tool.
+    void activator_load_running() {
+        o_running_ = running_application_o{};
+        const process_result_o o_result = run_tool(s_tool_, {"windows", "--json"});
+        std::string s_error;
+        const value_c o_parsed = value_c::value_parse(trim_spaces(o_result.out), s_error);
+        if (!s_error.empty() || !o_parsed.value_is_array()) {
+            return;
+        }
+        std::vector<std::pair<std::string, std::string>> o_window_classes;
+        std::vector<std::pair<std::string, std::string>> o_process_classes;
+        for (const value_c &o_entry : o_parsed.value_items()) {
+            if (!o_entry.value_is_object()) {
+                continue;
+            }
+            const std::string s_appimage = o_entry.value_string_or("appimage");
+            if (s_appimage.empty() || !activator_paths_match(s_appimage, s_path_)) {
+                continue;
+            }
+            o_running_.b_running = true;
+            const std::string s_window_class = o_entry.value_string_or("wm_class");
+            const std::string s_window_id = o_entry.value_string_or("window_id");
+            const std::string s_window_instance = o_entry.value_string_or("wm_instance");
+            if (!s_window_class.empty()) {
+                const std::string s_source =
+                    "window " + (s_window_id.empty() ? std::string("(unknown)") : s_window_id)
+                    + (s_window_instance.empty() ? std::string()
+                                                 : " (" + s_window_instance + "/" + s_window_class
+                                                       + ")");
+                o_window_classes.emplace_back(s_window_class, s_source);
+                continue;
+            }
+            const std::string s_process = o_entry.value_string_or("process");
+            if (!s_process.empty()) {
+                const std::string s_executable = o_entry.value_string_or("executable");
+                o_process_classes.emplace_back(
+                    s_process, "program name" + (s_executable.empty() ? std::string()
+                                                                     : " of " + s_executable));
+            }
+        }
+        std::vector<std::pair<std::string, std::string>> o_candidates = o_window_classes;
+        o_candidates.insert(o_candidates.end(), o_process_classes.begin(), o_process_classes.end());
+        for (const std::pair<std::string, std::string> &o_candidate : o_candidates) {
+            o_running_.o_classes.push_back(o_candidate.first);
+            if (o_running_.s_class.empty()) {
+                o_running_.s_class = o_candidate.first;
+                o_running_.s_source = o_candidate.second;
+            }
+        }
+    }
+
+    // What the launcher currently expects.  A launcher already installed for this
+    // AppImage carries its StartupWMClass in the conflict's wm_class; otherwise the
+    // plan's value is what integration would write.
+    std::string activator_expected_window_class() const {
+        const std::vector<value_c> o_conflicts = activator_conflicts();
+        for (const value_c &o_conflict : o_conflicts) {
+            if (o_conflict.value_boolean_or("upgrade", false)) {
+                return o_conflict.value_string_or("wm_class");
+            }
+        }
+        return o_data_.value_string_or("startup_wm_class");
+    }
+
+    bool activator_running_class_matches() const {
+        if (!o_running_.b_running || o_running_.s_class.empty()) {
+            return false;
+        }
+        const std::string s_expected = activator_expected_window_class();
+        if (s_expected.empty()) {
+            return false;
+        }
+        return o_running_.o_classes.end()
+               != std::find(o_running_.o_classes.begin(), o_running_.o_classes.end(), s_expected);
+    }
+
+    bool activator_fix_window_class_offered() const {
+        return o_running_.b_running && !o_running_.s_class.empty()
+               && !activator_running_class_matches();
+    }
+
+    std::string activator_running_status_sentence() const {
+        const std::string s_expected = activator_expected_window_class();
+        if (!o_running_.b_running) {
+            if (s_expected.empty()) {
+                return "The application is not running; no window class is expected yet.";
+            }
+            return "The application is not running; the expected window class \"" + s_expected
+                   + "\" is not present yet.";
+        }
+        if (o_running_.s_class.empty()) {
+            return "The application is running, but no window class has been reported yet.";
+        }
+        if (s_expected.empty()) {
+            return "The application is running and reports window class \"" + o_running_.s_class
+                   + "\"; no StartupWMClass is expected yet. See About to fix it.";
+        }
+        if (activator_running_class_matches()) {
+            return "The application is running and the expected window class \"" + s_expected
+                   + "\" is present.";
+        }
+        return "The application is running and reports window class \"" + o_running_.s_class
+               + "\"; the expected window class \"" + s_expected
+               + "\" is not present. See About to fix it.";
+    }
+
+    std::string activator_about_window_text() const {
+        std::ostringstream o_text;
+        o_text << "Application running: " << (o_running_.b_running ? "yes" : "no") << '\n';
+        if (o_running_.s_class.empty()) {
+            o_text << "Window class present: (none)\n";
+        } else {
+            o_text << "Window class present: " << o_running_.s_class;
+            if (!o_running_.s_source.empty()) {
+                o_text << "  (" << o_running_.s_source << ')';
+            }
+            o_text << '\n';
+        }
+        const std::string s_expected = activator_expected_window_class();
+        o_text << "Expected window class: "
+               << (s_expected.empty() ? "(none)" : s_expected) << '\n';
+        std::string s_match = "(application not running)";
+        if (o_running_.b_running) {
+            if (o_running_.s_class.empty()) {
+                s_match = "(no window class present)";
+            } else {
+                s_match = activator_running_class_matches() ? "yes" : "no";
+            }
+        }
+        o_text << "Window class match: " << s_match;
+        return o_text.str();
+    }
+
+    std::vector<std::string> activator_explanations() const {
+        std::vector<std::string> o_explanations;
+        for (const value_c &o_explanation : o_data_.value_array_or_empty("explanations")) {
+            if (o_explanation.value_is_string()) {
+                o_explanations.push_back(o_explanation.value_as_string());
+            }
+        }
+        return o_explanations;
     }
 
     // The advisories the tool reported about this file: the AppDir conformance
@@ -1617,6 +1802,28 @@ private:
         accessible_set(p_link_, "Project website",
                        "Open the gnome-appimage-integration repository on GitHub.");
         gtk_box_append(GTK_BOX(p_page), p_link_);
+
+        gtk_box_append(GTK_BOX(p_page), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+
+        GtkWidget *p_window_heading = gtk_label_new(nullptr);
+        gtk_label_set_markup(GTK_LABEL(p_window_heading),
+                             "<span weight='bold'>Application window</span>");
+        gtk_label_set_xalign(GTK_LABEL(p_window_heading), 0.0F);
+        gtk_box_append(GTK_BOX(p_page), p_window_heading);
+        p_about_window_label_ = activator_make_label("", true);
+        gtk_label_set_selectable(GTK_LABEL(p_about_window_label_), TRUE);
+        gtk_box_append(GTK_BOX(p_page), p_about_window_label_);
+        p_about_fix_button_ = gtk_button_new_with_label("Fix window class");
+        gtk_widget_set_halign(p_about_fix_button_, GTK_ALIGN_START);
+        accessible_set(p_about_fix_button_, "Fix window class",
+                       action_description(action_e::fix_window_class));
+        g_signal_connect(p_about_fix_button_, "clicked",
+                         G_CALLBACK(activator_on_about_fix_clicked), this);
+        gtk_widget_set_visible(p_about_fix_button_, FALSE);
+        gtk_box_append(GTK_BOX(p_page), p_about_fix_button_);
+
+        p_about_explanations_box_ = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+        gtk_box_append(GTK_BOX(p_page), p_about_explanations_box_);
 
         GtkWidget *p_tab_label = gtk_label_new("About");
         gtk_accessible_update_relation(GTK_ACCESSIBLE(p_page),
@@ -2186,6 +2393,7 @@ private:
         if (!s_installed.empty() && s_installed != s_path_) {
             o_text << "\nThe managed copy lives at:\n  " << s_installed << '\n';
         }
+        o_text << '\n' << activator_running_status_sentence() << '\n';
         return o_text.str();
     }
 
@@ -2295,6 +2503,68 @@ private:
 
     void activator_refresh_discovered() {
         activator_set_tab(tab_e::discovered, activator_compose_discovered());
+    }
+
+    void activator_refresh_about() {
+        if (nullptr != p_about_window_label_) {
+            const std::string s_text = activator_about_window_text();
+            gtk_label_set_text(GTK_LABEL(p_about_window_label_), s_text.c_str());
+        }
+        if (nullptr != p_about_fix_button_) {
+            gtk_widget_set_visible(p_about_fix_button_,
+                                   activator_fix_window_class_offered() ? TRUE : FALSE);
+        }
+        if (nullptr == p_about_explanations_box_) {
+            return;
+        }
+        activator_clear_container(p_about_explanations_box_);
+        const std::vector<std::string> o_explanations = activator_explanations();
+        if (o_explanations.empty()) {
+            return;
+        }
+        GtkWidget *p_heading = gtk_label_new(nullptr);
+        gtk_label_set_markup(GTK_LABEL(p_heading), "<span weight='bold'>Explanations</span>");
+        gtk_label_set_xalign(GTK_LABEL(p_heading), 0.0F);
+        gtk_box_append(GTK_BOX(p_about_explanations_box_), p_heading);
+        for (const std::string &s_explanation : o_explanations) {
+            GtkWidget *p_explanation = activator_make_label(s_explanation, true);
+            gtk_label_set_selectable(GTK_LABEL(p_explanation), TRUE);
+            gtk_box_append(GTK_BOX(p_about_explanations_box_), p_explanation);
+        }
+    }
+
+    // Refresh the running state when the window regains focus, so an application
+    // started after Run is noticed when the owner comes back.
+    void activator_refresh_running() {
+        activator_load_running();
+        activator_refresh_status();
+        activator_refresh_about();
+    }
+
+    static void activator_on_is_active(GObject *p_object, GParamSpec *p_spec, gpointer p_data) {
+        static_cast<void>(p_object);
+        static_cast<void>(p_spec);
+        activator_c *p_activator = static_cast<activator_c *>(p_data);
+        if (p_activator->b_window_destroyed_) {
+            return;
+        }
+        if (!gtk_window_is_active(GTK_WINDOW(p_activator->p_window_))) {
+            return;
+        }
+        p_activator->activator_refresh_running();
+    }
+
+    static gboolean activator_on_running_timer(gpointer p_data) {
+        activator_c *p_activator = static_cast<activator_c *>(p_data);
+        if (!p_activator->b_window_destroyed_) {
+            p_activator->activator_refresh_running();
+        }
+        return G_SOURCE_REMOVE;
+    }
+
+    static void activator_on_about_fix_clicked(GtkButton *p_button, gpointer p_data) {
+        static_cast<void>(p_button);
+        static_cast<activator_c *>(p_data)->activator_on_fix_window_class();
     }
 
     // A JSON document in an action's output is shown formatted for reading (two
@@ -2426,6 +2696,9 @@ private:
         }
         const std::string s_report = combined_output(run_tool(s_tool_, o_arguments));
         activator_log_action(activator_command_line("appimage-integrate", o_arguments), s_report);
+        // The application takes a few seconds to map its first window.  Look once
+        // more shortly after starting; returning focus to this window checks again.
+        g_timeout_add_seconds(2, activator_on_running_timer, this);
     }
 
     void activator_on_run_once() {
@@ -2958,6 +3231,7 @@ private:
             // Switch to the file that was downloaded: the window is about that one now.
             s_path_ = s_new_path;
             activator_load_description();
+            activator_load_running();
             s_update_notice_.clear();
             s_update_detail_.clear();
             b_update_disabled_ = false;
@@ -2966,6 +3240,7 @@ private:
             activator_update_progress();
             activator_refresh_status();
             activator_refresh_discovered();
+            activator_refresh_about();
             activator_update_details();
             activator_show_initial_buttons();
             activator_show_tab(tab_e::status);
@@ -3058,9 +3333,9 @@ private:
         activator_show_tab(tab_e::status);
     }
 
-    void activator_run_install(const std::vector<std::string> &o_policy) {
+    bool activator_run_install(const std::vector<std::string> &o_policy) {
         if (activator_refuse_integration_if_unrunnable()) {
-            return;
+            return false;
         }
         // The typed name decides Name= in the launcher, so two launchers for one
         // application can be told apart in the menu.
@@ -3091,19 +3366,47 @@ private:
                 s_path_ = s_installed;
                 activator_load_description();
             }
+            activator_load_running();
             b_prompt_active_ = false;
             s_status_note_.clear();
             activator_refresh_status();
             activator_refresh_discovered();
+            activator_refresh_about();
             activator_update_details();
             activator_set_buttons({{"Run now", action_e::run_now, true, activator_can_run_here()},
                          {"Inspect", action_e::inspect, false},
                          {"Close", action_e::close, false}});
-            return;
+            return true;
         }
         s_status_note_ = "The integration did not complete.";
         activator_refresh_status();
         activator_show_initial_buttons();
+        return false;
+    }
+
+    void activator_on_fix_window_class() {
+        if (!activator_fix_window_class_offered()) {
+            return;
+        }
+        const std::string s_class = o_running_.s_class;
+        bool b_has_other_launcher = false;
+        for (const value_c &o_conflict : activator_conflicts()) {
+            if (!o_conflict.value_boolean_or("upgrade", false)) {
+                b_has_other_launcher = true;
+                break;
+            }
+        }
+        std::vector<std::string> o_policy;
+        if (b_has_other_launcher) {
+            o_policy.push_back("--replace");
+        }
+        o_policy.push_back("--wm-class");
+        o_policy.push_back(s_class);
+        if (activator_run_install(o_policy)) {
+            s_status_note_ =
+                "Set StartupWMClass=" + s_class + " from the running application.";
+            activator_refresh_status();
+        }
     }
 
     GtkApplication *p_application_ = nullptr;
@@ -3122,6 +3425,10 @@ private:
     GtkWidget *p_name_entry_ = nullptr;
     GtkWidget *p_link_ = nullptr;
     GtkWidget *p_about_page_ = nullptr;
+    GtkWidget *p_about_window_label_ = nullptr;
+    GtkWidget *p_about_fix_button_ = nullptr;
+    GtkWidget *p_about_explanations_box_ = nullptr;
+    running_application_o o_running_;
     GtkWidget *p_button_box_ = nullptr;
     GtkWidget *p_notebook_ = nullptr;
     GtkWidget *p_status_view_ = nullptr;
@@ -3232,7 +3539,7 @@ void print_usage(std::ostream &o_out) {
           << "                           --tool <appimage-integrate> <AppImage>\n"
           << "\n"
           << "actions: run-once, integrate, inspect, close, back, add-alongside,\n"
-          << "         replace-existing, run-now, cancel, press-escape, report\n";
+          << "         replace-existing, run-now, cancel, press-escape, fix-window-class, report\n";
 }
 
 }  // namespace

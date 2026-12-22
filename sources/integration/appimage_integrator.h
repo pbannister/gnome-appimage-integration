@@ -238,6 +238,9 @@ struct integration_plan_o {
     std::vector<integration_optout_o> optouts;
     std::vector<std::string> warnings;
     std::vector<std::string> notes;
+    // Plain-language explanations for omissions or warnings that need more context than
+    // the warning sentence alone.  The graphical window shows these on its About page.
+    std::vector<std::string> explanations;
     std::vector<integration_action_o> actions;
 };
 

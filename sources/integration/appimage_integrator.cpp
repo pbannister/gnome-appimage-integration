@@ -129,6 +129,33 @@ std::string trim_spaces(const std::string &s_text) {
 
 // A Name= value is shown in the menu and may not contain a newline; any control
 // character becomes a single separating space.
+const char *startup_wm_class_explanation_text() {
+    return "StartupWMClass tells the dock which running window belongs to this launcher. "
+           "Under X11/XWayland it is the class half of the window's WM_CLASS pair; under Wayland "
+           "GNOME matches the window application id, which must equal the launcher's desktop "
+           "file id. The application can set its identity (a Gtk.Application id or "
+           "g_set_prgname(), Qt's setDesktopFileName() and application name, or an X11 "
+           "WM_CLASS), and the AppImage author can put the value in the embedded desktop "
+           "entry. This tool reads the class from the running application when possible, "
+           "keeps a remembered explicit choice or an existing launcher's class, and otherwise "
+           "uses the embedded value. Start the application and return to this window to see "
+           "the class it reports; when the running window reports a different class, Fix "
+           "window class writes it as the expected StartupWMClass.";
+}
+
+const char *appdir_conformance_explanation_text() {
+    return "AppDir conformance warnings name missing or malformed items at the AppDir root. "
+           "/AppRun launches the application, the root desktop entry supplies its identity "
+           "and launcher metadata, and /.DirIcon supplies its icon. These findings are "
+           "advisory: the AppImage can still be inspected and integrated, but one of them "
+           "may stop it from starting or from showing the right icon.";
+}
+
+const char *missing_icon_explanation_text() {
+    return "No icon was found inside the AppImage payload, so the launcher will show a "
+           "generic dock and menu icon until an icon is added and the AppImage is rebuilt.";
+}
+
 std::string sanitize_name(const std::string &s_name) {    std::string s_result;
     for (const char c_character : s_name) {
         const unsigned char u_character = static_cast<unsigned char>(c_character);
@@ -1537,6 +1564,9 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
                 o_plan.warnings.push_back(
                     "AppDir conformance: " + appdir_conformance_finding_sentence(o_finding));
             }
+            if (!o_conformance.empty()) {
+                o_plan.explanations.push_back(appdir_conformance_explanation_text());
+            }
         }
 
         std::vector<squashfs_entry_o> o_desktop_entries;
@@ -1833,6 +1863,7 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
                 "so the dock may show a generic icon; start the application and integrate again "
                 "(the running window's class is read automatically), or set --wm-class CLASS "
                 "(or --wm-class-from-window; appimage-integrate windows lists what is running)");
+            o_plan.explanations.push_back(startup_wm_class_explanation_text());
         } else if (b_class_from_embedded_entry && !o_plan.startup_wm_class_is_explicit) {
             // The embedded value is the AppImage author's guess and nothing here can
             // check it, so say so rather than let a wrong class fail silently at the
@@ -1846,6 +1877,7 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
                   "application and integrate again (the running window's class is read "
                   "automatically), or set --wm-class CLASS (or --wm-class-from-window; "
                   "appimage-integrate windows lists what is running)");
+            o_plan.explanations.push_back(startup_wm_class_explanation_text());
         }
 
         // How this file's version compares with what is already installed.  The
@@ -2089,6 +2121,7 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
         }
         if (o_plan.icons.empty() && o_options.write_icons) {
             o_plan.warnings.push_back("no icon was found in the payload");
+            o_plan.explanations.push_back(missing_icon_explanation_text());
         }
 
         // MIME definition files shipped by the AppImage.

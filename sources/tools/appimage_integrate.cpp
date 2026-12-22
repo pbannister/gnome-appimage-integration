@@ -737,6 +737,15 @@ int command_explain_json(const std::string &s_path, const integration_options_o 
         b_first = false;
         std::cout << '"' << json_escape(s_warning) << '"';
     }
+    std::cout << "],\"explanations\":[";
+    b_first = true;
+    for (const std::string &s_explanation : o_plan.explanations) {
+        if (!b_first) {
+            std::cout << ',';
+        }
+        b_first = false;
+        std::cout << '"' << json_escape(s_explanation) << '"';
+    }
     std::cout << "],\"desktop_integration_optout\":[";
     b_first = true;
     for (const integration_optout_o &o_optout : o_plan.optouts) {

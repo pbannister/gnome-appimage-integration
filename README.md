@@ -320,6 +320,8 @@ A class chosen with `--wm-class` is recorded as an explicit override and survive
 Warnings and notes are collected at the end of the text report and emphasised on a terminal.
 
 The window helps rather than sending the owner to a command line: if the embedded entry names no class or names one the window may not report, the tool says so, and starting the application and integrating again (or clicking Integrate / Replace existing in the window) reads the running class automatically.
+Status notes whether the application is running and whether the expected window class is present; returning focus to the window after starting it checks again.
+The About tab carries the explanations for such omissions, reports the running application's window class, the expected class, and whether they match, and offers **Fix window class** when the running window reports a different class (or no class is expected yet).
 GNOME does not let another program enumerate native Wayland windows, so for an application that is already running and still not identified, the class can be read in Looking Glass (`Alt+F2`, `lg`, Windows tab, `wmclass`); `windows` says so when it finds nothing.
 The command line offers the same facts: `windows` lists running AppImages and the class each reports, `install --wm-class-from-window <AppImage>` applies the running class, and `install --wm-class CLASS <AppImage>` sets it by hand.
 **OrcaSlicer is the case that catches people**, in both of the ways this goes wrong: the V2.4.2 AppImage names no `StartupWMClass` at all, so nothing matches the `orca-slicer` window to its launcher, and an earlier build named `OrcaSlicer`, which matches nothing either because the class is case-sensitive.

@@ -219,6 +219,37 @@ emit_warnings() {
     fi
     printf ']'
 }
+emit_explanations() {
+    # STUB_EXPLANATIONS holds pipe-separated explanatory paragraphs; the default is none.
+    printf ',"explanations":['
+    if [ -n "${STUB_EXPLANATIONS:-}" ]; then
+        FIRST_EXPLANATION=1
+        OLD_IFS="$IFS"
+        IFS='|'
+        for EXPLANATION in $STUB_EXPLANATIONS; do
+            if [ "$FIRST_EXPLANATION" != "1" ]; then
+                printf ','
+            fi
+            printf '"%s"' "$EXPLANATION"
+            FIRST_EXPLANATION=0
+        done
+        IFS="$OLD_IFS"
+    fi
+    printf ']'
+}
+if [ "$1" = "windows" ]; then
+    if [ -n "${STUB_WINDOW_CLASS:-}" ] || [ -n "${STUB_WINDOW_PROCESS:-}" ]; then
+        printf '[{"appimage":"%s","pid":4242,"process":"%s","executable":"/tmp/.mount_probe/usr/bin/%s","window_id":"%s","wm_instance":"probe","wm_class":"%s","title":"Probe App"}]\n' \
+            "${STUB_WINDOWS_APPIMAGE:-/tmp/Probe.AppImage}" \
+            "${STUB_WINDOW_PROCESS:-probe}" \
+            "${STUB_WINDOW_PROCESS:-probe}" \
+            "${STUB_WINDOW_ID:-0x200001}" \
+            "${STUB_WINDOW_CLASS:-}"
+    else
+        printf '[]\n'
+    fi
+    exit 0
+fi
 if [ "$1" = "explain" ] && [ "$2" != "--json" ]; then
     # The story of the human report Inspect appends to the Discovered tab.  A
     # delay makes the report slow, which is what the async Inspect has to survive.
@@ -270,21 +301,22 @@ if [ "$1" = "explain" ]; then
     if [ -n "${STUB_UPDATE_INSTALLED:-}" ] && [ "$3" = "$STUB_UPDATE_INSTALLED" ]; then
         STUB_VERSION_NOW="${STUB_UPDATE_VERSION:-2.0.0}"
     fi
-    printf '{"path":"%s","name":"Probe App","generic_name":"Probe Tool","comment":"Probe comment","version":"%s","version_source":"X-AppImage-Version","mode":"%s","installed_version":"%s","version_relation":"%s","signature_mismatch":%s,"signature_stored":"%s","signature_computed":"%s","update_information":"%s","update_usable":%s,"update_description":"%s","update_problem":"%s","valid":false,"file_size":1024,"installed":"","error":"1 existing launcher(s) already represent this application:\\n  /home/u/.local/share/applications/org.example.Probe-2.desktop  (this tool)\\nchoose --replace to back them up and install this version in their place, or --add to install alongside them","conflicts":[' \
+    printf '{"path":"%s","name":"Probe App","generic_name":"Probe Tool","comment":"Probe comment","version":"%s","version_source":"X-AppImage-Version","mode":"%s","installed_version":"%s","version_relation":"%s","signature_mismatch":%s,"signature_stored":"%s","signature_computed":"%s","update_information":"%s","update_usable":%s,"update_description":"%s","update_problem":"%s","startup_wm_class":"%s","valid":false,"file_size":1024,"installed":"","error":"1 existing launcher(s) already represent this application:\\n  /home/u/.local/share/applications/org.example.Probe-2.desktop  (this tool)\\nchoose --replace to back them up and install this version in their place, or --add to install alongside them","conflicts":[' \
         "$3" "$STUB_VERSION_NOW" \
         "${STUB_MODE:-another launcher already represents this application}" \
         "${STUB_INSTALLED_VERSION:-9.9.9}" "${STUB_RELATION:-same}" \
         "${STUB_SIGNATURE_MISMATCH:-false}" "${STUB_SIGNATURE_STORED:-}" \
         "${STUB_SIGNATURE_COMPUTED:-}" "${STUB_UPDATE_INFORMATION:-}" \
         "${STUB_UPDATE_USABLE:-false}" "${STUB_UPDATE_DESCRIPTION:-}" \
-        "${STUB_UPDATE_PROBLEM:-}"
+        "${STUB_UPDATE_PROBLEM:-}" "${STUB_STARTUP_WM_CLASS:-}"
     CONFLICT_INDEX=1
     while [ "$CONFLICT_INDEX" -le "${STUB_CONFLICTS:-1}" ]; do
         if [ "$CONFLICT_INDEX" -gt 1 ]; then
             printf ','
         fi
-        printf '{"desktop_id":"org.example.Probe%s.desktop","path":"/tmp/org.example.Probe%s.desktop","name":"Probe App","origin":"this tool (upgrade)","upgrade":true,"repair":false,"exec_exists":true,"version":"%s","appimage":"/tmp/Probe.AppImage"}' \
-            "$CONFLICT_INDEX" "$CONFLICT_INDEX" "${STUB_INSTALLED_VERSION:-9.9.9}"
+        printf '{"desktop_id":"org.example.Probe%s.desktop","path":"/tmp/org.example.Probe%s.desktop","name":"Probe App","origin":"this tool (upgrade)","upgrade":true,"repair":false,"exec_exists":true,"version":"%s","wm_class":"%s","appimage":"/tmp/Probe.AppImage"}' \
+            "$CONFLICT_INDEX" "$CONFLICT_INDEX" "${STUB_INSTALLED_VERSION:-9.9.9}" \
+            "${STUB_CONFLICT_WM_CLASS:-}"
         CONFLICT_INDEX=$((CONFLICT_INDEX + 1))
     done
     printf ']'
@@ -297,6 +329,7 @@ if [ "$1" = "explain" ]; then
     fi
     printf ',"can_run":%s,"run_problem":"%s"' "${STUB_CAN_RUN:-true}" "${STUB_RUN_PROBLEM:-}"
     emit_warnings
+    emit_explanations
     printf ',"firejail_available":%s,"sandbox":"%s","extract_and_run":%s}\n' \
         "${STUB_FIREJAIL:-false}" "${STUB_SANDBOX_MODE:-none}" "${STUB_EXTRACT_AND_RUN:-false}"
     exit 0
@@ -339,6 +372,13 @@ run_driven() {
         STUB_EXTRACT_AND_RUN="${STUB_EXTRACT_AND_RUN:-}" \
         STUB_INSPECT_DELAY="${STUB_INSPECT_DELAY:-}" \
         STUB_WARNINGS="${STUB_WARNINGS:-}" \
+        STUB_EXPLANATIONS="${STUB_EXPLANATIONS:-}" \
+        STUB_STARTUP_WM_CLASS="${STUB_STARTUP_WM_CLASS:-}" \
+        STUB_CONFLICT_WM_CLASS="${STUB_CONFLICT_WM_CLASS:-}" \
+        STUB_WINDOW_CLASS="${STUB_WINDOW_CLASS:-}" \
+        STUB_WINDOW_PROCESS="${STUB_WINDOW_PROCESS:-}" \
+        STUB_WINDOW_ID="${STUB_WINDOW_ID:-}" \
+        STUB_WINDOWS_APPIMAGE="$FILE_FAKE_IMAGE" \
         STUB_OPTOUT="${STUB_OPTOUT:-}" \
         STUB_OPTOUT_CONDITION="${STUB_OPTOUT_CONDITION:-}" \
         STUB_OPTOUT_CONSEQUENCE="${STUB_OPTOUT_CONSEQUENCE:-}" \
@@ -1085,6 +1125,52 @@ ABOUT_ROWS=$(awk '/^=== About ===$/{found=1; next} found && /^$/{exit} found' \
 if [ "$ABOUT_ROWS" != "4" ]; then
     fail_test "the About panel has $ABOUT_ROWS rows rather than four, so a row split: $(awk '/^=== About ===$/{found=1} found' "$DIRECTORY_TEMP/driven.txt")"
 fi
+
+echo "=== About carries explanations for omissions ==="
+STUB_EXPLANATIONS="StartupWMClass tells the dock which window belongs to the launcher; this tool reads it from the running application.|AppDir conformance findings are advisory." \
+    run_driven --activate back > "$DIRECTORY_TEMP/about-explanations.txt" 2>&1
+grep -q '^=== about explanations: 2 ===$' "$DIRECTORY_TEMP/about-explanations.txt" \
+    || fail_test "the About panel did not report the tool's explanations: $(sed -n '/^=== About ===/,$p' "$DIRECTORY_TEMP/about-explanations.txt")"
+grep -q '^  explanation: StartupWMClass tells the dock which window belongs to the launcher' \
+    "$DIRECTORY_TEMP/about-explanations.txt" \
+    || fail_test "the StartupWMClass explanation is not on the About panel"
+grep -q '^  explanation: AppDir conformance findings are advisory.' \
+    "$DIRECTORY_TEMP/about-explanations.txt" \
+    || fail_test "the AppDir explanation is not on the About panel"
+
+echo "=== the window notes a running application and a matching class ==="
+STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeReal STUB_WINDOW_CLASS=ProbeReal \
+    run_driven --activate back > "$DIRECTORY_TEMP/running-match.txt" 2>&1
+grep -q '^The application is running and the expected window class "ProbeReal" is present.$' \
+    "$DIRECTORY_TEMP/running-match.txt" \
+    || fail_test "Status did not note the running application and matching class: $(sed -n '/^=== Status ===/,/^=== Discovered ===/p' "$DIRECTORY_TEMP/running-match.txt")"
+sed -n '/^=== About window ===$/,/^=== about fix:/p' "$DIRECTORY_TEMP/running-match.txt" \
+    > "$DIRECTORY_TEMP/running-match-about.txt"
+grep -qx 'Application running: yes' "$DIRECTORY_TEMP/running-match-about.txt" \
+    || fail_test "About does not say the application is running"
+grep -q '^Window class present: ProbeReal' "$DIRECTORY_TEMP/running-match-about.txt" \
+    || fail_test "About does not report the running window class"
+grep -qx 'Expected window class: ProbeReal' "$DIRECTORY_TEMP/running-match-about.txt" \
+    || fail_test "About does not report the expected window class"
+grep -qx 'Window class match: yes' "$DIRECTORY_TEMP/running-match-about.txt" \
+    || fail_test "About does not report the matching class"
+grep -q '^=== about fix: hidden ===$' "$DIRECTORY_TEMP/running-match.txt" \
+    || fail_test "Fix is offered although the running class already matches"
+
+echo "=== a mismatch is reported and Fix writes the running class ==="
+: > "$FILE_RECORD"
+STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeExpected STUB_WINDOW_CLASS=ProbeReal \
+    run_driven --activate report,fix-window-class > "$DIRECTORY_TEMP/running-mismatch.txt" 2>&1
+grep -q 'the expected window class "ProbeExpected" is not present' \
+    "$DIRECTORY_TEMP/running-mismatch.txt" \
+    || fail_test "Status did not note the missing expected class: $(sed -n '/^=== Status ===/,/^=== Discovered ===/p' "$DIRECTORY_TEMP/running-mismatch.txt")"
+grep -q '^=== about fix: shown ===$' "$DIRECTORY_TEMP/running-mismatch.txt" \
+    || fail_test "Fix is not offered for a mismatched window class"
+grep -Fq 'install|--yes|--wm-class|ProbeReal|' "$FILE_RECORD" \
+    || fail_test "Fix did not write the running class: $(cat "$FILE_RECORD")"
+grep -q '^Set StartupWMClass=ProbeReal from the running application.$' \
+    "$DIRECTORY_TEMP/running-mismatch.txt" \
+    || fail_test "Fix did not report the class it wrote: $(sed -n '/^=== Status ===/,/^=== Discovered ===/p' "$DIRECTORY_TEMP/running-mismatch.txt" | head -6)"
 
 echo "=== and it says so when there is no inspector to ask ==="
 mkdir -p "$DIRECTORY_TEMP/alone"
