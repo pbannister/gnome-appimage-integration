@@ -156,9 +156,27 @@ check_tarball() { # <tarball>
     fi
 }
 
+require_tarball_member() { # <path>
+    case "
+$members_tarball
+" in
+        *"
+$1
+"*|*"
+./$1
+"*)
+            return 0
+            ;;
+    esac
+    fail "the tarball does not contain $1"
+}
+
 install_tarball() { # <tarball>
     file_tarball=$1
     check_tarball "$file_tarball"
+    for program_name in appimage-inspect desktop-inspect appimage-integrate; do
+        require_tarball_member "bin/$program_name"
+    done
     mkdir -p "$PREFIX" "$PREFIX/bin"
     # Unpack into the prefix: the tarball holds bin/ and share/, which is the layout
     # $PREFIX is meant to have.
