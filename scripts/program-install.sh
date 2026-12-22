@@ -40,6 +40,18 @@ install_program() { # <source> <destination>
     echo "program-install: $2"
 }
 
+install_data_file() { # <source> <destination>
+    directory_destination=${2%/*}
+    mkdir -p "$directory_destination"
+    file_temporary=$(mktemp "$directory_destination/.installing.XXXXXX")
+    DIRECTORY_TEMPORARY=$file_temporary
+    cp "$1" "$file_temporary"
+    chmod 644 "$file_temporary"
+    mv -f "$file_temporary" "$2"
+    DIRECTORY_TEMPORARY=
+    echo "program-install: $2"
+}
+
 for program_name in appimage-inspect desktop-inspect appimage-integrate; do
     if [ ! -x "$DIRECTORY_BUILD/$program_name" ]; then
         echo "program-install: missing $DIRECTORY_BUILD/$program_name; run 'make build' first" >&2
@@ -63,33 +75,27 @@ rm -f "$DIRECTORY_BIN/icons/appimage-handler.svg"
 # The activator icon, both next to the tool and in the icon theme.
 DIRECTORY_ICON="$DIRECTORY_BUILD/icons"
 if [ -f "$DIRECTORY_ICON/appimage-activator.svg" ]; then
-    mkdir -p "$DIRECTORY_BIN/icons"
-    cp "$DIRECTORY_ICON/appimage-activator.svg" "$DIRECTORY_BIN/icons/appimage-activator.svg"
+    install_data_file "$DIRECTORY_ICON/appimage-activator.svg" \
+        "$DIRECTORY_BIN/icons/appimage-activator.svg"
     # Raster copies travel next to the tool too, so `handler install` can find
     # them the same way it finds the SVG.
     for size_icon in 16 24 32 48 64 128 256 512; do
         if [ -f "$DIRECTORY_ICON/appimage-activator-$size_icon.png" ]; then
-            cp "$DIRECTORY_ICON/appimage-activator-$size_icon.png" \
+            install_data_file "$DIRECTORY_ICON/appimage-activator-$size_icon.png" \
                 "$DIRECTORY_BIN/icons/appimage-activator-$size_icon.png"
         fi
     done
     DIRECTORY_THEME="$PREFIX/share/icons/hicolor/scalable/apps"
-    mkdir -p "$DIRECTORY_THEME"
-    cp "$DIRECTORY_ICON/appimage-activator.svg" "$DIRECTORY_THEME/appimage-activator.svg"
-    chmod 644 "$DIRECTORY_THEME/appimage-activator.svg"
+    install_data_file "$DIRECTORY_ICON/appimage-activator.svg" \
+        "$DIRECTORY_THEME/appimage-activator.svg"
     # The pre-rename icon in the theme would keep answering for the old name.
     rm -f "$DIRECTORY_THEME/appimage-handler.svg"
-    echo "program-install: $DIRECTORY_THEME/appimage-activator.svg"
     # Raster copies of the same mark, so the dock icon resolves even where the
     # shell does not rasterise the scalable SVG in the user theme.
     for size_icon in 16 24 32 48 64 128 256 512; do
         if [ -f "$DIRECTORY_ICON/appimage-activator-$size_icon.png" ]; then
-            directory_theme_size="$PREFIX/share/icons/hicolor/${size_icon}x${size_icon}/apps"
-            mkdir -p "$directory_theme_size"
-            cp "$DIRECTORY_ICON/appimage-activator-$size_icon.png" \
-                "$directory_theme_size/appimage-activator.png"
-            chmod 644 "$directory_theme_size/appimage-activator.png"
-            echo "program-install: $directory_theme_size/appimage-activator.png"
+            install_data_file "$DIRECTORY_ICON/appimage-activator-$size_icon.png" \
+                "$PREFIX/share/icons/hicolor/${size_icon}x${size_icon}/apps/appimage-activator.png"
         fi
     done
     # A stale cache hides the icon from GTK, which trusts a cache that is not
