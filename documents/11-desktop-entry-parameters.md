@@ -77,7 +77,7 @@ Notes:
 
 - `Exec` is the key that integration must rewrite, because the embedded value usually names a program inside the payload rather than the AppImage itself.
 - `TryExec` is the key that makes a stale launcher disappear instead of appearing broken.
-- `StartupWMClass` is what makes the dock show the right icon for a running AppImage; without it the window is anonymous. The embedded value is the AppImage author's guess, so it can disagree with the class the application actually reports: read the real one with `appimage-integrate windows` and set it with `--wm-class`, which then outranks the embedded entry.
+- `StartupWMClass` is what makes the dock show the right icon for a running AppImage; without it the window is anonymous. The standard value is the class half of the window's `WM_CLASS` under X11/XWayland (on Wayland, the window application id that matches the launcher's desktop file id). The embedded value is the AppImage author's guess, so it can disagree with the class the application actually reports: plan, explain, install, and the activator read the class from the running application automatically when no explicit choice exists; `appimage-integrate windows` lists the class each running AppImage reports; `--wm-class` (or `--wm-class-from-window`) records an explicit choice that outranks the embedded entry. An application can also set its own identity (a `Gtk.Application` id, `g_set_prgname()`, Qt's `setDesktopFileName()`/application name, or an X11 `WM_CLASS`).
 - `Path` inside an AppImage is usually wrong, because the working directory should be the mount point or the AppImage's own directory.
 
 ## Exec Field Codes

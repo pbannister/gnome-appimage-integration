@@ -303,18 +303,36 @@ The practical choices are:
 Position is saved and restored only through the XWayland path; on a Wayland session the handler still remembers and restores the size.
 The `.desktop` file is never installed as an icon, and a replaced launcher is backed up rather than deleted.
 Every icon write refreshes the icon theme cache with `gtk4-update-icon-cache`, because GTK trusts a cache that is not older than the theme directory and then never rescans it — a stale cache hides every newly installed icon.
-Re-running `install` for the same AppImage is harmless: it overwrites its own launcher, icons, and manifest, so it also repairs a faulty install. A missing `StartupWMClass` is recovered from a previous manifest, from a conflicting launcher, from one this tool displaced, or from the running application when it is already running (plan, explain, and install read that class automatically when no explicit choice exists), and the chosen class is remembered. Use `--wm-class` when the embedded entry does not name the class the dock matches on; a class chosen that way is recorded as an explicit override and survives later re-integrations that the embedded entry would otherwise win back. `windows` and `--wm-class-from-window` read the class from the running application instead: from the program inside the AppImage's mount, or from an X11 window's `WM_CLASS`. Warnings and notes are collected at the end of the text report and emphasised on a terminal. GNOME does not let another program list windows, so a native Wayland window has to be read in Looking Glass; `windows` says so when it finds nothing.
 
-The dock matches a launcher to a running window by `StartupWMClass`, and only the running application knows the class it really reports. **OrcaSlicer is the case that catches people**, in both of the ways this goes wrong: the V2.4.2 AppImage names no `StartupWMClass` at all, so nothing matches the `orca-slicer` window to its launcher, and an earlier build named `OrcaSlicer`, which matches nothing either because the class is case-sensitive. Either way the launcher runs with no icon in the dock — and sometimes the window is grouped under a second, unnamed entry. When a dock icon is wrong:
+A *different* AppImage that wants an identifier this tool already owns is never a silent takeover: `explain` and `plan` name it, and `install` refuses until `--replace` (the displaced launcher is backed up and restored by `uninstall`) or `--add` (the existing launcher, its record, and its icon are kept, and this AppImage is installed alongside as `<id>-2.desktop` with the record `<identifier>-2`) is chosen. `audit` reports any launcher whose record disagrees with the AppImage it actually runs.
+
+## Window Class and Dock Icons
+
+A launcher's `StartupWMClass` is what lets the dock match a running window to its launcher, and only the running application knows the value it really reports.
+Under X11 and XWayland the value is the **class** half of the window's `WM_CLASS` pair (the instance and class, such as `code` and `Code`), not the instance half.
+Under Wayland GNOME matches on the window application id, which GTK takes from the `Gtk.Application` id when one is set and from the program name otherwise; that id must equal the launcher's desktop file id (its file name without `.desktop`) as well as being named by `StartupWMClass`.
+The application itself can therefore make the match reliable: a GTK application can set its `Gtk.Application` id or `g_set_prgname()`, a Qt application can call `QGuiApplication::setDesktopFileName()` and set its application name, and an X11 application can set its `WM_CLASS` class; the AppImage author's embedded desktop entry can then carry the matching `StartupWMClass`, and the launcher keeps it when this tool reads the entry.
+
+Re-running `install` for the same AppImage is harmless: it overwrites its own launcher, icons, and manifest, so it also repairs a faulty install.
+The tool obtains the class in this order: an explicit `--wm-class`; a class remembered from an earlier explicit choice in the manifest; the running application's class when it is running, read automatically by `plan`, `explain`, `install`, and the window (from an X11 window's `WM_CLASS` first, otherwise the program name inside the AppImage mount, which is the id GTK falls back to); a class in this tool's previous launcher or a launcher it adopted; and finally the AppImage's embedded `StartupWMClass`.
+A missing class is recovered from the manifest, from a conflicting launcher, from one this tool displaced, or from the running application, and the chosen class is recorded in the manifest so later installs keep it.
+A class chosen with `--wm-class` is recorded as an explicit override and survives later re-integrations that the embedded entry would otherwise win back.
+Warnings and notes are collected at the end of the text report and emphasised on a terminal.
+
+The window helps rather than sending the owner to a command line: if the embedded entry names no class or names one the window may not report, the tool says so, and starting the application and integrating again (or clicking Integrate / Replace existing in the window) reads the running class automatically.
+GNOME does not let another program enumerate native Wayland windows, so for an application that is already running and still not identified, the class can be read in Looking Glass (`Alt+F2`, `lg`, Windows tab, `wmclass`); `windows` says so when it finds nothing.
+The command line offers the same facts: `windows` lists running AppImages and the class each reports, `install --wm-class-from-window <AppImage>` applies the running class, and `install --wm-class CLASS <AppImage>` sets it by hand.
+**OrcaSlicer is the case that catches people**, in both of the ways this goes wrong: the V2.4.2 AppImage names no `StartupWMClass` at all, so nothing matches the `orca-slicer` window to its launcher, and an earlier build named `OrcaSlicer`, which matches nothing either because the class is case-sensitive.
+Either way the launcher runs with no icon in the dock — and sometimes the window is grouped under a second, unnamed entry.
 
 ```sh
 appimage-integrate windows                                          # the class each running AppImage reports
 appimage-integrate install --wm-class-from-window OrcaSlicer.AppImage
 ```
 
-`--wm-class CLASS` sets it from the command line instead — for OrcaSlicer the value is `orca-slicer` — and either way the class is recorded as an explicit override, so later re-integrations keep it. `install` and `plan` warn when the class they would write is the embedded entry's, and when the embedded entry names none at all, precisely because neither can be checked until the application runs.
-
-A *different* AppImage that wants an identifier this tool already owns is never a silent takeover: `explain` and `plan` name it, and `install` refuses until `--replace` (the displaced launcher is backed up and restored by `uninstall`) or `--add` (the existing launcher, its record, and its icon are kept, and this AppImage is installed alongside as `<id>-2.desktop` with the record `<identifier>-2`) is chosen. `audit` reports any launcher whose record disagrees with the AppImage it actually runs.
+`--wm-class CLASS` sets it from the command line instead — for OrcaSlicer the value is `orca-slicer` — and either way the class is recorded as an explicit override, so later re-integrations keep it.
+`install` and `plan` warn when the class they would write is the embedded entry's, and when the embedded entry names none at all, precisely because neither can be checked until the application runs.
+Editing the installed `.desktop` file by hand is not durable because the next `install` rewrites it; use the running application's class or `--wm-class`, or the window's Integrate flow while the application is open.
 
 ## Project Pages (publishing conventions)
 

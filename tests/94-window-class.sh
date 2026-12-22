@@ -87,6 +87,23 @@ ENTRY
 FILE_APPIMAGE="$DIRECTORY_TEMP/Probe.AppImage"
 build_synthetic_appimage "$FILE_ELF" "$DIRECTORY_PAYLOAD" "$FILE_APPIMAGE" gzip
 
+# The same fixture without a StartupWMClass: the missing value must be reported
+# with guidance a user can act on, not guessed from the name or icon.
+DIRECTORY_NOCLASS="$DIRECTORY_TEMP/noclass"
+mkdir -p "$DIRECTORY_NOCLASS/usr/share/icons/hicolor/48x48/apps"
+printf 'fake-png' > "$DIRECTORY_NOCLASS/usr/share/icons/hicolor/48x48/apps/noclass.png"
+printf 'fake-diricon' > "$DIRECTORY_NOCLASS/.DirIcon"
+cat > "$DIRECTORY_NOCLASS/org.example.NoClass.desktop" <<'ENTRY'
+[Desktop Entry]
+Type=Application
+Name=No Class App
+Exec=noclass %U
+Icon=noclass
+Categories=Utility;
+ENTRY
+FILE_NOCLASS_APPIMAGE="$DIRECTORY_TEMP/NoClass.AppImage"
+build_synthetic_appimage "$FILE_ELF" "$DIRECTORY_NOCLASS" "$FILE_NOCLASS_APPIMAGE" gzip
+
 # A program inside a mounted AppImage: this is the layout a real AppImage has, and
 # the program name is what GTK falls back to as the window's application id.
 #
@@ -107,6 +124,20 @@ PROGRAM
     || fail_test "the probe program could not be compiled"
 FILE_IN_MOUNT="$DIRECTORY_MOUNT/orca-slicer"
 
+echo "=== a missing class is reported with actionable guidance ==="
+"$DIRECTORY_BUILD/appimage-integrate" plan "$FILE_NOCLASS_APPIMAGE" \
+    > "$DIRECTORY_TEMP/plan-noclass.txt" 2>&1
+grep -q '^startup-wm-class: (none)$' "$DIRECTORY_TEMP/plan-noclass.txt" \
+    || fail_test "plan guessed a class for an entry that has none: $(cat "$DIRECTORY_TEMP/plan-noclass.txt")"
+grep -q '^warning: the embedded entry has no StartupWMClass' "$DIRECTORY_TEMP/plan-noclass.txt" \
+    || fail_test "plan did not warn about the missing class: $(cat "$DIRECTORY_TEMP/plan-noclass.txt")"
+grep -q 'integrate again' "$DIRECTORY_TEMP/plan-noclass.txt" \
+    || fail_test "the missing-class warning does not say to integrate again with the application running"
+grep -q 'read automatically' "$DIRECTORY_TEMP/plan-noclass.txt" \
+    || fail_test "the missing-class warning does not say the running class is read automatically"
+grep -q -- '--wm-class CLASS' "$DIRECTORY_TEMP/plan-noclass.txt" \
+    || fail_test "the missing-class warning does not name the explicit option"
+
 echo "=== a class only the embedded entry names is warned about ==="
 # The embedded value is the AppImage author's guess and nothing can check it until the
 # window exists, so plan says so -- and names the way to read the real one.  This is
@@ -116,6 +147,10 @@ echo "=== a class only the embedded entry names is warned about ==="
 grep -q 'warning: StartupWMClass=ProbeEmbedded is the value in the AppImage' \
     "$DIRECTORY_TEMP/plan-embedded.txt" \
     || fail_test "plan did not warn that the class came only from the embedded entry: $(cat "$DIRECTORY_TEMP/plan-embedded.txt")"
+grep -q 'integrate again' "$DIRECTORY_TEMP/plan-embedded.txt" \
+    || fail_test "the embedded-class warning does not say to integrate again with the application running"
+grep -q 'read automatically' "$DIRECTORY_TEMP/plan-embedded.txt" \
+    || fail_test "the embedded-class warning does not say the running class is read automatically"
 grep -q -- '--wm-class-from-window' "$DIRECTORY_TEMP/plan-embedded.txt" \
     || fail_test "the warning does not name the way to read the class the window reports"
 
@@ -277,6 +312,39 @@ else
         || fail_test "the X11 class was not read from the window"
     grep -q 'startup-wm-class: appimage-activator' "$DIRECTORY_TEMP/x11-plan.txt" \
         || fail_test "the X11 class did not reach the plan"
+
+    echo "=== the activator's own window is not the AppImage's window ==="
+    # Started normally, the activator has the AppImage path as an argument, not as
+    # its program name.  Its own window must not be attributed to the AppImage and
+    # become a StartupWMClass of appimage-activator.  The no-class fixture has no
+    # other process running, so any class the plan reports came from this window.
+    xvfb-run -a env \
+        PROBE_APPIMAGE="$FILE_NOCLASS_APPIMAGE" \
+        PROBE_ACTIVATOR="$DIRECTORY_BUILD/appimage-activator" \
+        PROBE_TOOL="$DIRECTORY_BUILD/appimage-integrate" \
+        PROBE_LOG="$DIRECTORY_TEMP/activator-normal.log" \
+        PROBE_WINDOWS="$DIRECTORY_TEMP/activator-normal-windows.txt" \
+        PROBE_PLAN="$DIRECTORY_TEMP/activator-normal-plan.txt" \
+        "$FILE_BASH" -c '
+            export GDK_BACKEND=x11
+            "$PROBE_ACTIVATOR" --tool "$PROBE_TOOL" "$PROBE_APPIMAGE" \
+                > "$PROBE_LOG" 2>&1 &
+            PID_ACTIVATOR=$!
+            sleep 3
+            "$PROBE_TOOL" windows > "$PROBE_WINDOWS" 2>&1 || true
+            "$PROBE_TOOL" plan "$PROBE_APPIMAGE" > "$PROBE_PLAN" 2>&1 || true
+            kill "$PID_ACTIVATOR" 2>/dev/null || true
+        '
+    if grep -q 'appimage-activator' "$DIRECTORY_TEMP/activator-normal-windows.txt"; then
+        fail_test "windows attributed the activator's own window to the AppImage: $(cat "$DIRECTORY_TEMP/activator-normal-windows.txt")"
+    fi
+    grep -q '^startup-wm-class: (none)$' "$DIRECTORY_TEMP/activator-normal-plan.txt" \
+        || fail_test "plan took a class from the activator window: $(cat "$DIRECTORY_TEMP/activator-normal-plan.txt")"
+    grep -q '^warning: the embedded entry has no StartupWMClass' "$DIRECTORY_TEMP/activator-normal-plan.txt" \
+        || fail_test "plan did not keep warning about the missing class while the activator was open: $(cat "$DIRECTORY_TEMP/activator-normal-plan.txt")"
+    if grep -q 'startup-wm-class: appimage-activator' "$DIRECTORY_TEMP/activator-normal-plan.txt"; then
+        fail_test "plan took the activator window class as the AppImage's class: $(cat "$DIRECTORY_TEMP/activator-normal-plan.txt")"
+    fi
 fi
 
 pass_test "window class discovery"

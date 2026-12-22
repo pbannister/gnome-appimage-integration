@@ -636,6 +636,9 @@ int command_plan_or_explain(const std::string &s_path,
     } else {
         print_plan_text(o_plan);
         std::cout << "desktop-entry-contents:\n" << o_plan.desktop_entry_text;
+        if (!o_plan.desktop_entry_text.empty() && '\n' != o_plan.desktop_entry_text.back()) {
+            std::cout << '\n';
+        }
         print_plan_advisories(o_plan);
     }
     return EXIT_OK;
@@ -783,6 +786,9 @@ int command_install(const std::string &s_path,
     }
     print_plan_text(o_plan);
     std::cout << "desktop-entry-contents:\n" << o_plan.desktop_entry_text;
+    if (!o_plan.desktop_entry_text.empty() && '\n' != o_plan.desktop_entry_text.back()) {
+        std::cout << '\n';
+    }
     bool b_advisories_printed = false;
     if (!b_assume_yes) {
         if (0 == isatty(STDIN_FILENO)) {
@@ -996,17 +1002,33 @@ bool looks_like_appimage_path(const std::string &s_text) {
                                  APPIMAGE_SUFFIX_LENGTH, ".AppImage");
 }
 
+// The AppImage path named by a process's own program name or executable.  Only
+// argv[0] counts: another argument that happens to end in .AppImage is not what
+// the process is, or the activator opened on an AppImage would be mistaken for it
+// and its own window would supply the window class.  The AppImage runtime puts the
+// file in APPIMAGE for the payload, which is where the rest of the answer lives.
+std::string appimage_from_process_start(int i_pid) {
+    const std::vector<std::string> o_arguments = read_command_line(i_pid);
+    if (!o_arguments.empty() && looks_like_appimage_path(o_arguments[0])) {
+        return o_arguments[0];
+    }
+    const std::string s_executable = process_executable(i_pid);
+    if (looks_like_appimage_path(s_executable)) {
+        return s_executable;
+    }
+    return {};
+}
+
 // The AppImage a process belongs to.  The AppImage runtime puts the file in the
 // APPIMAGE environment variable of everything it starts, and that survives the
 // runtime process exiting, which is what happens in practice: the payload is
-// reparented and no ancestor names the file any more.  The command line is checked
+// reparented and no ancestor names the file any more.  The program name is checked
 // first because it also covers the runtime process itself and a program started
 // with an AppImage path as its argv[0]; the ancestry is the last resort.
 std::string appimage_of_process(int i_pid) {
-    for (const std::string &s_argument : read_command_line(i_pid)) {
-        if (looks_like_appimage_path(s_argument)) {
-            return s_argument;
-        }
+    const std::string s_from_start = appimage_from_process_start(i_pid);
+    if (!s_from_start.empty()) {
+        return s_from_start;
     }
     const std::string s_from_environment = process_environment_value(i_pid, "APPIMAGE");
     if (!s_from_environment.empty()) {
@@ -1014,10 +1036,9 @@ std::string appimage_of_process(int i_pid) {
     }
     int i_current = process_parent(i_pid);
     for (int i_depth = 0; i_depth < 8 && 0 < i_current; i_depth++) {
-        for (const std::string &s_argument : read_command_line(i_current)) {
-            if (looks_like_appimage_path(s_argument)) {
-                return s_argument;
-            }
+        const std::string s_from_parent_start = appimage_from_process_start(i_current);
+        if (!s_from_parent_start.empty()) {
+            return s_from_parent_start;
         }
         const std::string s_parent_environment =
             process_environment_value(i_current, "APPIMAGE");
@@ -1286,7 +1307,8 @@ std::string window_class_for_appimage(const std::string &s_path, std::string &s_
             o_message << "\n  " << o_entry.appimage;
         }
     }
-    o_message << "\nstart the application, then try again, or pass --wm-class CLASS";
+    o_message << "\nstart the application, then try again so its window class is read automatically,"
+                 " or pass --wm-class CLASS";
     s_error = o_message.str();
     return {};
 }
@@ -1318,10 +1340,12 @@ int command_windows(bool b_json) {
     }
     if (o_running.empty()) {
         std::cout << "no running AppImage was found\n";
-        std::cout << "GNOME does not let other programs list windows, so a native Wayland\n"
-                     "window's class can only be read in Looking Glass: press Alt+F2, run 'lg',\n"
-                     "open the Windows tab and read 'wmclass' for the window, then\n"
-                     "re-integrate with: appimage-integrate install --wm-class <that value> <AppImage>\n";
+        std::cout << "Start the application, then run this command again or integrate it again;\n"
+                     "the running application's window class is read automatically.\n"
+                     "GNOME does not let other programs list a native Wayland window, so if the\n"
+                     "application is running and still not found: press Alt+F2, run 'lg', open the\n"
+                     "Windows tab, read 'wmclass', then re-integrate with:\n"
+                     "  appimage-integrate install --wm-class <that value> <AppImage>\n";
         return EXIT_OK;
     }
     std::string s_current_appimage;

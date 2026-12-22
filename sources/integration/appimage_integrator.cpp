@@ -1829,9 +1829,10 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
         }
         if (o_plan.startup_wm_class.empty()) {
             o_plan.warnings.push_back(
-                "the embedded entry has no StartupWMClass and no earlier launcher supplied one; "
-                "the dock may show a generic icon until one is set (read the window app id with "
-                "'lg', then reinstall with --wm-class)");
+                "the embedded entry has no StartupWMClass and no earlier launcher supplied one, "
+                "so the dock may show a generic icon; start the application and integrate again "
+                "(the running window's class is read automatically), or set --wm-class CLASS "
+                "(or --wm-class-from-window; appimage-integrate windows lists what is running)");
         } else if (b_class_from_embedded_entry && !o_plan.startup_wm_class_is_explicit) {
             // The embedded value is the AppImage author's guess and nothing here can
             // check it, so say so rather than let a wrong class fail silently at the
@@ -1841,9 +1842,10 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
             o_plan.warnings.push_back(
                 "StartupWMClass=" + o_plan.startup_wm_class
                 + " is the value in the AppImage's own desktop entry, which can name a class "
-                  "the window does not report; if the dock shows a generic icon, read the class "
-                  "while the application runs (appimage-integrate windows), then reinstall with "
-                  "--wm-class CLASS or --wm-class-from-window");
+                  "the window does not report; if the dock shows a generic icon, start the "
+                  "application and integrate again (the running window's class is read "
+                  "automatically), or set --wm-class CLASS (or --wm-class-from-window; "
+                  "appimage-integrate windows lists what is running)");
         }
 
         // How this file's version compares with what is already installed.  The
@@ -2979,6 +2981,9 @@ std::string appimage_integrator_c::appimage_integrator_describe_plan(const integ
         }
     }
     o_out << "\nlauncher contents:\n" << o_plan.desktop_entry_text;
+    if (!o_plan.desktop_entry_text.empty() && '\n' != o_plan.desktop_entry_text.back()) {
+        o_out << '\n';
+    }
     if (!o_plan.warnings.empty() || !o_plan.notes.empty()) {
         o_out << "\n";
         for (const std::string &s_warning : o_plan.warnings) {
@@ -3131,8 +3136,9 @@ std::vector<audit_finding_o> appimage_integrator_c::appimage_integrator_audit() 
                         {audit_finding_o::severity_e::warning, o_candidate.id,
                          "AppImage launcher has no StartupWMClass, so the dock may not match the "
                          "window to it",
-                         "run: appimage-integrate windows to read the class while the application "
-                         "runs, then reinstall with --wm-class (or --wm-class-from-window)"});
+                         "start the application and integrate it again to read the class "
+                         "automatically, or run: appimage-integrate windows while it runs, then "
+                         "reinstall with --wm-class (or --wm-class-from-window)"});
                 }
                 std::string s_key = o_entry.desktop_entry_file_value("Desktop Entry", "Name").value_or("");
                 const std::size_t i_suffix = s_key.rfind(" (");

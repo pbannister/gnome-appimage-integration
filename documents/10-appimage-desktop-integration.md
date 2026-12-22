@@ -195,7 +195,19 @@ Best practice is to install the icon under the hicolor theme and set `Icon=` to 
 Without it, GNOME cannot prove that a running window belongs to a launcher, so the dock shows
 a generic icon and a second, anonymous dock entry.
 
-The correct value is the application's WM class, which is visible at runtime:
+The freedesktop standard defines `StartupWMClass` as the window class the application maps its
+window with, so it is a runtime fact rather than something the AppImage file can prove.
+Under X11 and XWayland that is the **class** half of `WM_CLASS` (the pair's second string, such
+as `Code` beside instance `code`); the instance half is not the value to use.
+Under Wayland GNOME matches on the window application id: GTK takes it from the `Gtk.Application`
+id when one is set and from the program name otherwise, and it must equal the launcher's desktop
+file id (the launcher's file name without `.desktop`). A launcher can only fix the entry; the
+application can also set its own identity with `Gtk.Application` or `g_set_prgname()`, Qt's
+`QGuiApplication::setDesktopFileName()` and application name, or an explicit X11 `WM_CLASS`.
+The AppImage author can carry that same value in the embedded desktop entry, and the integrator
+keeps it, but it is still only the author's claim until the window exists.
+
+The current value is visible at runtime:
 
 ```
 xprop WM_CLASS          # then click the running window
@@ -203,11 +215,16 @@ xprop WM_CLASS          # then click the running window
 
 or, for a running application, `lg` (Looking Glass) in GNOME shows the window's `wmclass`.
 
-The tool does what it can without the compositor:
+The tool does what it can without the compositor, and the window helps rather than requiring a
+command line: `plan`, `explain`, `install`, and the activator read the running application's class
+automatically when no explicit choice exists, so starting the application and integrating again
+normally settles it.
+When the application is running the tool still offers the plain commands:
 
 ```
 appimage-integrate windows                      # running AppImages and their window classes
 appimage-integrate install --wm-class-from-window <AppImage>
+appimage-integrate install --wm-class CLASS <AppImage>
 ```
 
 `windows` answers from three sources.  A process whose executable sits under `/.mount_` or
@@ -239,7 +256,7 @@ The order the class is chosen in, because it is what makes a chosen class surviv
 | Source | Why it wins where it does |
 | ------ | ------------------------- |
 | `--wm-class` | the owner said so |
-| the running application (`--wm-class-from-window`) | a fact about the window now |
+| the running application (read automatically, or by `--wm-class-from-window`) | a fact about the window now |
 | a remembered `override` in the manifest | a choice made earlier, and the only record of it |
 | **the launcher this tool already installed** | better evidence than the embedded entry: its class was chosen by hand or read from the window, and the embedded value is only the AppImage author's guess |
 | the embedded entry | the author's guess, used when nothing better exists |

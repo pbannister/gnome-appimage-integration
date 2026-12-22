@@ -784,6 +784,26 @@ sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/tool-warnin
     | grep -q 'AppDir conformance: /AppRun is missing' \
     || fail_test "the Status tab does not carry the conformance warning"
 
+echo "=== the warnings block is separated from the lines before it ==="
+STUB_WARNINGS="StartupWMClass=krita is the value in the AppImage's own desktop entry, which can name a class the window does not report" \
+    run_driven --activate report > "$DIRECTORY_TEMP/class-warning.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/class-warning.txt" \
+    > "$DIRECTORY_TEMP/class-warning-status.txt"
+grep -qx 'Warnings from the tool:' "$DIRECTORY_TEMP/class-warning-status.txt" \
+    || fail_test "the Status tab has no warning heading on its own line: $(cat "$DIRECTORY_TEMP/class-warning-status.txt")"
+grep -qx "  StartupWMClass=krita is the value in the AppImage's own desktop entry, which can name a class the window does not report" \
+    "$DIRECTORY_TEMP/class-warning-status.txt" \
+    || fail_test "the class warning is not on its own line: $(cat "$DIRECTORY_TEMP/class-warning-status.txt")"
+if grep -q 'StartupWMClass=kritaWarnings from the tool:' "$DIRECTORY_TEMP/class-warning.txt"; then
+    fail_test "the warning heading is joined to the class value"
+fi
+awk '
+    /^Warnings from the tool:$/ { if (previous != "") bad = 1 }
+    { previous = $0 }
+    END { exit bad ? 0 : 1 }
+' "$DIRECTORY_TEMP/class-warning-status.txt" \
+    && fail_test "the warning block is not separated from the preceding line: $(cat "$DIRECTORY_TEMP/class-warning-status.txt")"
+
 echo "=== the update check shows both versions, and the notes when there are any ==="
 STUB_UPDATE_USABLE=true STUB_UPDATE_INFORMATION="zsync|https://example.invalid/x.zsync" \
     STUB_UPDATE_RELATION=older STUB_UPDATE_AVAILABLE=false \
