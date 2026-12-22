@@ -5070,16 +5070,25 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
     const std::string s_icon_source = handler_icon_source(s_tool);
     if (!s_icon_source.empty()) {
         const fs::path o_theme_directory = o_data_home / "icons/hicolor/scalable/apps";
+        o_error.clear();
         fs::create_directories(o_theme_directory, o_error);
+        if (o_error) {
+            std::cerr << "error: cannot install the handler icon: cannot create "
+                      << o_theme_directory.string() << ": " << o_error.message() << '\n';
+            return EXIT_ERROR;
+        }
         std::error_code o_icon_error;
         const std::string s_icon_target =
             (o_theme_directory / (std::string(HANDLER_ICON_NAME) + ".svg")).string();
         fs::copy_file(s_icon_source, s_icon_target, fs::copy_options::overwrite_existing,
                       o_icon_error);
-        if (!o_icon_error) {
-            s_icon_installed = s_icon_target;
-            refresh_icon_cache((o_data_home / "icons/hicolor").string());
+        if (o_icon_error) {
+            std::cerr << "error: cannot install the handler icon " << s_icon_target
+                      << ": " << o_icon_error.message() << '\n';
+            return EXIT_ERROR;
         }
+        s_icon_installed = s_icon_target;
+        refresh_icon_cache((o_data_home / "icons/hicolor").string());
     }
 
     // Raster copies of the same mark, one per standard size.  Every other
@@ -5098,15 +5107,24 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
             }
             const fs::path o_png_directory =
                 o_data_home / ("icons/hicolor/" + std::string(s_size) + "x" + s_size + "/apps");
+            o_error.clear();
             fs::create_directories(o_png_directory, o_error);
+            if (o_error) {
+                std::cerr << "error: cannot install the handler icon: cannot create "
+                          << o_png_directory.string() << ": " << o_error.message() << '\n';
+                return EXIT_ERROR;
+            }
             std::error_code o_png_error;
             const std::string s_png_target =
                 (o_png_directory / (std::string(HANDLER_ICON_NAME) + ".png")).string();
             fs::copy_file(o_png_source, s_png_target, fs::copy_options::overwrite_existing,
                           o_png_error);
-            if (!o_png_error) {
-                o_raster_icons_installed.push_back(s_png_target);
+            if (o_png_error) {
+                std::cerr << "error: cannot install the handler icon " << s_png_target
+                          << ": " << o_png_error.message() << '\n';
+                return EXIT_ERROR;
             }
+            o_raster_icons_installed.push_back(s_png_target);
         }
         if (!o_raster_icons_installed.empty()) {
             refresh_icon_cache((o_data_home / "icons/hicolor").string());
@@ -5121,7 +5139,13 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
     std::vector<std::string> o_mime_icons_installed;
     if (!s_icon_source.empty()) {
         const fs::path o_mime_directory = o_data_home / "icons/hicolor/scalable/mimetypes";
+        o_error.clear();
         fs::create_directories(o_mime_directory, o_error);
+        if (o_error) {
+            std::cerr << "error: cannot install the handler icon: cannot create "
+                      << o_mime_directory.string() << ": " << o_error.message() << '\n';
+            return EXIT_ERROR;
+        }
         for (const char *s_mime_icon :
              {"application-vnd.appimage", "application-x-appimage",
               "application-x-iso9660-appimage"}) {
@@ -5130,9 +5154,12 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
                 (o_mime_directory / (std::string(s_mime_icon) + ".svg")).string();
             fs::copy_file(s_icon_source, s_mime_target, fs::copy_options::overwrite_existing,
                           o_mime_error);
-            if (!o_mime_error) {
-                o_mime_icons_installed.push_back(s_mime_target);
+            if (o_mime_error) {
+                std::cerr << "error: cannot install the handler icon " << s_mime_target
+                          << ": " << o_mime_error.message() << '\n';
+                return EXIT_ERROR;
             }
+            o_mime_icons_installed.push_back(s_mime_target);
         }
         if (!o_mime_icons_installed.empty()) {
             refresh_icon_cache((o_data_home / "icons/hicolor").string());

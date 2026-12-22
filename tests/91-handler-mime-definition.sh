@@ -235,6 +235,26 @@ if [ ! -f "$DIRECTORY_NOMIME_DATA/mime" ]; then
     fail_test "handler install replaced the blocking MIME path"
 fi
 
+echo "=== a handler icon that cannot be installed is reported ==="
+DIRECTORY_NOICON="$DIRECTORY_TEMP/noicon"
+DIRECTORY_NOICON_DATA="$DIRECTORY_NOICON/home/.local/share"
+mkdir -p "$DIRECTORY_NOICON_DATA" "$DIRECTORY_NOICON/home/.config"
+printf 'not a directory' > "$DIRECTORY_NOICON_DATA/icons"
+if env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+        HOME="$DIRECTORY_NOICON/home" \
+        XDG_DATA_HOME="$DIRECTORY_NOICON_DATA" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_NOICON/home/.config" \
+        "$DIRECTORY_BUILD/appimage-integrate" handler install \
+        > "$DIRECTORY_TEMP/noicon.txt" 2>&1; then
+    fail_test "handler install succeeded although the handler icon could not be installed"
+fi
+grep -q 'cannot install the handler icon' "$DIRECTORY_TEMP/noicon.txt" \
+    || fail_test "the refusal does not name the handler icon failure: $(cat "$DIRECTORY_TEMP/noicon.txt")"
+if [ ! -f "$DIRECTORY_NOICON_DATA/icons" ]; then
+    fail_test "handler install replaced the blocking icon path"
+fi
+
 echo "=== a handler file that cannot be removed is reported ==="
 DIRECTORY_UNLINK="$DIRECTORY_TEMP/unlink"
 DIRECTORY_UNLINK_DATA="$DIRECTORY_UNLINK/home/.local/share"
