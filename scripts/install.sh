@@ -209,8 +209,16 @@ build_from_source() {
     check_tarball "$DIRECTORY_WORK/source.tar.gz"
     tar --extract --file "$DIRECTORY_WORK/source.tar.gz" --directory "$DIRECTORY_WORK" \
         --no-same-owner
-    DIRECTORY_SOURCE=$(find "$DIRECTORY_WORK" -maxdepth 1 -type d -name "$PROGRAM_NAME-*" | head -1)
-    if [ -z "$DIRECTORY_SOURCE" ]; then
+    DIRECTORY_SOURCE=
+    source_count=0
+    for directory_candidate in "$DIRECTORY_WORK/$PROGRAM_NAME"-*; do
+        [ -d "$directory_candidate" ] || continue
+        DIRECTORY_SOURCE=$directory_candidate
+        source_count=$((source_count + 1))
+    done
+    if [ "$source_count" -ne 1 ] \
+        || [ ! -f "$DIRECTORY_SOURCE/scripts/program-build.sh" ] \
+        || [ ! -f "$DIRECTORY_SOURCE/scripts/program-install.sh" ]; then
         fail "the source archive is not shaped as expected"
     fi
     say "building; this needs zlib development files, and GTK4 for the window"
