@@ -312,6 +312,55 @@ if [ ! -f "$FILE_UNLINK_MANIFEST" ]; then
     fail_test "handler uninstall removed its record although its entry could not be removed"
 fi
 
+echo "=== a missing MIME backup is reported on uninstall ==="
+DIRECTORY_NOBACKUPFILE="$DIRECTORY_TEMP/nobackupfile"
+DIRECTORY_NOBACKUPFILE_DATA="$DIRECTORY_NOBACKUPFILE/home/.local/share"
+mkdir -p "$DIRECTORY_NOBACKUPFILE_DATA/mime/packages" \
+    "$DIRECTORY_NOBACKUPFILE/home/.config"
+cat > "$DIRECTORY_NOBACKUPFILE_DATA/mime/packages/appimage.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.appimage">
+    <comment>AppImage application bundle (Type 2)</comment>
+    <generic-icon name="application-x-executable"/>
+    <glob pattern="*.AppImage"/>
+  </mime-type>
+</mime-info>
+XML
+env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+    HOME="$DIRECTORY_NOBACKUPFILE/home" \
+    XDG_DATA_HOME="$DIRECTORY_NOBACKUPFILE_DATA" \
+    XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
+    XDG_CONFIG_HOME="$DIRECTORY_NOBACKUPFILE/home/.config" \
+    "$DIRECTORY_BUILD/appimage-integrate" handler install \
+    > "$DIRECTORY_TEMP/nobackupfile-install.txt" 2>&1 \
+    || fail_test "handler install failed before the missing-backup check: $(cat "$DIRECTORY_TEMP/nobackupfile-install.txt")"
+FILE_NOBACKUPFILE_BACKUP="$DIRECTORY_NOBACKUPFILE_DATA/gnome-appimage-integration/backup/appimage.xml"
+if [ ! -f "$FILE_NOBACKUPFILE_BACKUP" ]; then
+    fail_test "handler install did not back up the existing MIME definition"
+fi
+rm -f "$FILE_NOBACKUPFILE_BACKUP"
+if env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+        HOME="$DIRECTORY_NOBACKUPFILE/home" \
+        XDG_DATA_HOME="$DIRECTORY_NOBACKUPFILE_DATA" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_NOBACKUPFILE/home/.config" \
+        "$DIRECTORY_BUILD/appimage-integrate" handler uninstall \
+        > "$DIRECTORY_TEMP/nobackupfile-uninstall.txt" 2>&1; then
+    fail_test "handler uninstall succeeded although its MIME backup was missing"
+fi
+grep -q 'cannot restore the MIME definition: backup .*appimage.xml is missing' \
+    "$DIRECTORY_TEMP/nobackupfile-uninstall.txt" \
+    || fail_test "the refusal does not name the missing MIME backup: $(cat "$DIRECTORY_TEMP/nobackupfile-uninstall.txt")"
+if [ ! -f "$DIRECTORY_NOBACKUPFILE_DATA/gnome-appimage-integration/appimage-activator.manifest" ]; then
+    fail_test "handler uninstall removed its record although the MIME backup was missing"
+fi
+if [ ! -f "$DIRECTORY_NOBACKUPFILE_DATA/applications/appimage-activator.desktop" ]; then
+    fail_test "handler uninstall removed its entry although the MIME backup was missing"
+fi
+grep -q 'appimage-activator' "$DIRECTORY_NOBACKUPFILE_DATA/mime/packages/appimage.xml" \
+    || fail_test "handler uninstall rewrote the MIME definition although its backup was missing"
+
 echo "=== xdg-mime default failures are reported ==="
 REAL_XDG_MIME=$(command -v xdg-mime)
 DIRECTORY_FAKE_XDG_MIME="$DIRECTORY_TEMP/fake-xdg-mime"

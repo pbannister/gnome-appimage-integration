@@ -2,6 +2,10 @@
 
 ## Pending
 
+* [x] report missing handler MIME backup on uninstall: `handler uninstall` refuses when a recorded backup for an existing MIME definition is missing or cannot be inspected instead of leaving this tool's definition in place, with a test in `tests/91-handler-mime-definition.sh` (2026-12-21).
+* [ ] require the release tarball's products before extracting: `scripts/install.sh` refuses a tarball that lacks `bin/appimage-inspect`, `bin/desktop-inspect`, or `bin/appimage-integrate` before writing anything, with a test in `tests/03-release-install.sh` (2026-12-21).
+* [ ] remove dangling integration symlinks during reset: `scripts/live-state-reset.sh` treats symlinks matching its MIME-definition and icon namespaces as sweepable and removes them even when their target is missing, with a test in `tests/06-live-state.sh` (2026-12-21).
+
 * [x] bound captured helper stdout: `capture_command_stdout` stops and kills a command after 1 MiB and retries `EINTR`, so a huge `gh auth token` answer cannot be read into memory or hang, with a test in `tests/97-update-check.sh` (2026-12-21).
 * [x] verify rule-file digests on the import fast path: `scripts/rules-import.sh` checks each file listed in `MANIFEST.sha256` before deciding `common.in/` is current, with a test in `tests/08-rules-import-archive.sh` (2026-12-21).
 * [x] report xdg-mime default failures: `handler install` and `handler uninstall` fail and report when `xdg-mime default` cannot set the handler or restore a previous default, with a fake-tool test in `tests/91-handler-mime-definition.sh` (2026-12-21).

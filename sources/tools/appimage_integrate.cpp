@@ -5520,8 +5520,19 @@ int command_handler_uninstall(const appimage_integrator_c &o_integrator) {
         }
     }
     refresh_icon_cache(s_icon_directory);
-    if (!s_mime_package.empty() && !s_mime_backup.empty()
-        && fs::exists(s_mime_backup, o_error)) {
+    if (!s_mime_package.empty() && !s_mime_backup.empty()) {
+        o_error.clear();
+        const bool b_backup_exists = fs::exists(s_mime_backup, o_error);
+        if (o_error) {
+            std::cerr << "error: cannot inspect the MIME backup " << s_mime_backup
+                      << ": " << o_error.message() << '\n';
+            return EXIT_ERROR;
+        }
+        if (!b_backup_exists) {
+            std::cerr << "error: cannot restore the MIME definition: backup "
+                      << s_mime_backup << " is missing\n";
+            return EXIT_ERROR;
+        }
         std::error_code o_restore_error;
         fs::copy_file(s_mime_backup, s_mime_package, fs::copy_options::overwrite_existing,
                       o_restore_error);
