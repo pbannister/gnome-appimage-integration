@@ -80,7 +80,7 @@ printf '%s\n' "$manifest_expected" | grep -Eq '^[0-9a-f]{64}$' \
     || fail 'rules.lock declares no valid 64-hex manifest_sha256'
 
 # Fast path: common.in/ is already unpacked at the locked bundle and manifest,
-# and every file listed in MANIFEST.sha256 is present on disk.
+# and every file listed in MANIFEST.sha256 is present on disk with its digest.
 is_current() {
     [ -f "$DIRECTORY_RULES/VERSION" ] || return 1
     [ "$(tr -d '[:space:]' < "$DIRECTORY_RULES/VERSION")" = "$version" ] || return 1
@@ -88,9 +88,10 @@ is_current() {
     [ "$(tr -d '[:space:]' < "$DIRECTORY_RULES/.bundle-sha256")" = "$sha256_expected" ] || return 1
     [ -f "$DIRECTORY_RULES/MANIFEST.sha256" ] || return 1
     [ "$(hash_file "$DIRECTORY_RULES/MANIFEST.sha256")" = "$manifest_expected" ] || return 1
-    while read -r _digest rel; do
+    while read -r digest rel; do
         [ -n "$rel" ] || continue
         [ -f "$DIRECTORY_RULES/$rel" ] || return 1
+        [ "$(hash_file "$DIRECTORY_RULES/$rel")" = "$digest" ] || return 1
     done < "$DIRECTORY_RULES/MANIFEST.sha256"
     return 0
 }

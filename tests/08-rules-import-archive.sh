@@ -142,5 +142,17 @@ grep -q -- '^=https,http$' "$FILE_CURL_LOG" \
 grep -q -- '^--proto-redir$' "$FILE_CURL_LOG" \
     || fail_test "rules-import did not restrict redirect protocols: $(cat "$FILE_CURL_LOG")"
 
+echo "=== a modified imported file is repaired instead of being treated as current ==="
+printf 'tampered\n' > "$DIRECTORY_PROJECT_FETCH/common.in/ok.txt"
+env RULES_BUNDLE="$FILE_GOOD" \
+    RULES_CACHE_DIR="$DIRECTORY_TEMP/cache" RULES_STORE_DIR="$DIRECTORY_TEMP/store" \
+    TMPDIR="$DIRECTORY_TEMP/tmp" \
+    sh "$REPOSITORY_ROOT/scripts/rules-import.sh" "$DIRECTORY_PROJECT_FETCH" \
+    > "$DIRECTORY_TEMP/repair.txt" 2>&1 \
+    || fail_test "rules-import did not repair a modified imported file: $(cat "$DIRECTORY_TEMP/repair.txt")"
+if [ "$(cat "$DIRECTORY_PROJECT_FETCH/common.in/ok.txt")" != "ok" ]; then
+    fail_test "rules-import kept a modified imported file: $(cat "$DIRECTORY_PROJECT_FETCH/common.in/ok.txt")"
+fi
+
 echo '08-rules-import-archive: ok'
 exit 0
