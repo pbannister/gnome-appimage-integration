@@ -110,6 +110,8 @@ int main(int i_argument_count, char **p_arguments) {
 
     const fs::path o_absolute_icon = o_root / "absolute-icon.png";
     write_file(o_absolute_icon, "png");
+    const fs::path o_absolute_dir = o_root / "absolute-dir";
+    fs::create_directories(o_absolute_dir);
 
     std::map<std::string, std::string> o_environment;
     o_environment["HOME"] = o_home.string();
@@ -209,6 +211,11 @@ int main(int i_argument_count, char **p_arguments) {
         CHECK(o_absolute_lookup.candidates.front().size.empty());
         CHECK(o_absolute_lookup.candidates.front().context.empty());
     }
+
+    const icon_lookup_o o_absolute_dir_lookup =
+        o_locator.icon_theme_locator_lookup(o_absolute_dir.string());
+    CHECK(!o_absolute_dir_lookup.found);
+    CHECK(o_absolute_dir_lookup.candidates.empty());
 
     const icon_lookup_o o_missing_lookup = o_locator.icon_theme_locator_lookup((o_root / "missing.png").string());
     CHECK(!o_missing_lookup.found);

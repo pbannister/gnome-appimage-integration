@@ -457,7 +457,7 @@ icon_lookup_o icon_theme_locator_c::icon_theme_locator_lookup(const std::string 
             o_result.searched_directories.push_back(s_base_directory);
         }
         std::error_code o_error;
-        if (fs::exists(s_icon_name, o_error) && !o_error) {
+        if (fs::is_regular_file(s_icon_name, o_error) && !o_error) {
             icon_candidate_o o_candidate;
             o_candidate.path = s_icon_name;
             o_candidate.priority = 0;
