@@ -54,6 +54,15 @@ fi
 [ -f "$FILE_RESTORE" ] || fail "no such restore point: $FILE_RESTORE"
 say "restoring from $FILE_RESTORE"
 
+entry_has_line() { # <desktop-entry> <expected line>
+    [ -z "$2" ] && return 0
+    EXPECTED_LINE="$2" awk '
+        /^\[/ { in_entry = ($0 == "[Desktop Entry]"); next }
+        in_entry && $0 == ENVIRON["EXPECTED_LINE"] { found = 1 }
+        END { exit found ? 0 : 1 }
+    ' "$1"
+}
+
 # The launcher must carry what the record says it carried.
 verify() { # <desktop-entry> <name> <icon-name> <wm-class> <appimage-path>
     file_entry=$1
@@ -62,9 +71,9 @@ verify() { # <desktop-entry> <name> <icon-name> <wm-class> <appimage-path>
         return 1
     fi
     status_verify=0
-    [ -z "$2" ] || grep -qxF "Name=$2" "$file_entry" || { echo "  Name= is not $2" >&2; status_verify=1; }
-    [ -z "$3" ] || grep -qxF "Icon=$3" "$file_entry" || { echo "  Icon= is not $3" >&2; status_verify=1; }
-    [ -z "$4" ] || grep -qxF "StartupWMClass=$4" "$file_entry" || { echo "  StartupWMClass= is not $4" >&2; status_verify=1; }
+    [ -z "$2" ] || entry_has_line "$file_entry" "Name=$2" || { echo "  Name= is not $2" >&2; status_verify=1; }
+    [ -z "$3" ] || entry_has_line "$file_entry" "Icon=$3" || { echo "  Icon= is not $3" >&2; status_verify=1; }
+    [ -z "$4" ] || entry_has_line "$file_entry" "StartupWMClass=$4" || { echo "  StartupWMClass= is not $4" >&2; status_verify=1; }
     if ! TARGET_APPIMAGE="$5" awk '
         /^\[/ { in_entry = ($0 == "[Desktop Entry]"); next }
         in_entry && /^Exec=/ && index($0, ENVIRON["TARGET_APPIMAGE"]) > 0 { found = 1 }

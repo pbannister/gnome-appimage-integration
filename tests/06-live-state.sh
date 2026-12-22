@@ -272,4 +272,51 @@ fi
 grep -q 'Exec= does not name' "$DIRECTORY_TEMP/fake-restore.txt" \
     || fail_test "the restore failure does not name Exec: $(cat "$DIRECTORY_TEMP/fake-restore.txt")"
 
+echo "=== restore checks launcher fields only in Desktop Entry ==="
+DIRECTORY_FAKE_GROUPS="$DIRECTORY_TEMP/fake-integrate-groups"
+cat > "$DIRECTORY_FAKE_GROUPS" <<'FAKE_GROUPS_EOF'
+#!/bin/sh
+desktop_id=
+last=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --desktop-file-name) desktop_id=$2; shift ;;
+        --icon-name|--wm-class) shift ;;
+    esac
+    last=$1
+    shift
+done
+mkdir -p "$XDG_DATA_HOME/applications"
+cat > "$XDG_DATA_HOME/applications/$desktop_id" <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=WrongName
+Exec=$last
+Comment=generated
+
+[Desktop Action Probe]
+Name=ExpectedName
+Icon=expected-icon
+StartupWMClass=ExpectedClass
+ENTRY
+FAKE_GROUPS_EOF
+chmod 755 "$DIRECTORY_FAKE_GROUPS"
+FILE_GROUPS_RESTORE="$DIRECTORY_TEMP/groups-restore.tsv"
+printf 'groups\t%s\t%s\tgroups.desktop\t%s\texpected-icon\tExpectedClass\toverride\tExpectedName\t%s\n' \
+    "$DIRECTORY_TEMP/probe-one.AppImage" "$DIRECTORY_TEMP/probe-one.AppImage" \
+    "$DIRECTORY_DATA/applications/groups.desktop" "$DIRECTORY_XDG/home/Applications" \
+    > "$FILE_GROUPS_RESTORE"
+if env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+        HOME="$DIRECTORY_XDG/home" XDG_DATA_HOME="$DIRECTORY_DATA" \
+        APPIMAGE_CORPUS_DIR="$DIRECTORY_CORPUS" APPIMAGE_INTEGRATE="$DIRECTORY_FAKE_GROUPS" \
+        sh "$REPOSITORY_ROOT/scripts/live-state-restore.sh" "$FILE_GROUPS_RESTORE" \
+        > "$DIRECTORY_TEMP/groups-restore.txt" 2>&1; then
+    fail_test "restore accepted launcher fields that were only in an action group"
+fi
+for field_message in 'Name= is not ExpectedName' 'Icon= is not expected-icon' \
+    'StartupWMClass= is not ExpectedClass'; do
+    grep -qF "$field_message" "$DIRECTORY_TEMP/groups-restore.txt" \
+        || fail_test "the restore failure did not name $field_message: $(cat "$DIRECTORY_TEMP/groups-restore.txt")"
+done
+
 pass_test "live state snapshot, reset, and restore"

@@ -3,7 +3,7 @@
 ## Pending
 
 * [x] report handler icon install failures: `handler install` refuses when it cannot create the icon directories or copy the SVG, raster, or MIME-named icons instead of silently installing a handler with no icon, with a test in `tests/91-handler-mime-definition.sh` (2026-12-21).
-* [ ] verify restored launcher fields only in `[Desktop Entry]`: `scripts/live-state-restore.sh` checks `Name=`, `Icon=`, and `StartupWMClass=` in the main group instead of anywhere in the file, with a fake-tool test in `tests/06-live-state.sh` (2026-12-21).
+* [x] verify restored launcher fields only in `[Desktop Entry]`: `scripts/live-state-restore.sh` checks `Name=`, `Icon=`, and `StartupWMClass=` in the main group instead of anywhere in the file, with a fake-tool test in `tests/06-live-state.sh` (2026-12-21).
 * [ ] substitute site state placeholders in one pass: `scripts/site-build.sh` treats substituted values as literal text rather than re-expanding placeholders that happen to appear in them, with a test in `tests/01-site-build.sh` (2026-12-21).
 
 * [x] report handler MIME write failures: `handler install` refuses when it cannot inspect, create, or rewrite the AppImage MIME definition instead of silently reporting success, with a test in `tests/91-handler-mime-definition.sh` (2026-12-21).
