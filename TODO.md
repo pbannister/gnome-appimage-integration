@@ -3,7 +3,7 @@
 ## Pending
 
 * [x] require absolute icon paths to be regular files: `icon_theme_locator_lookup` does not report a directory as a found icon, with a unit test in `tests/icon_theme_locator_test.cpp` (2026-12-21).
-* [ ] detect extra files on the rules import fast path: `scripts/rules-import.sh` treats `common.in/` as stale when it holds unlisted files, so an import removes them, with a test in `tests/08-rules-import-archive.sh` (2026-12-21).
+* [x] detect extra files on the rules import fast path: `scripts/rules-import.sh` treats `common.in/` as stale when it holds unlisted files, so an import removes them, with a test in `tests/08-rules-import-archive.sh` (2026-12-21).
 * [ ] sweep dangling record and backup symlinks during reset: `scripts/live-state-reset.sh` includes symlinks in its record and backup sweeps, with a test in `tests/06-live-state.sh` (2026-12-21).
 
 * [x] clean up `site-build.sh` temporary files on failure: page content temporary files live in one removable directory removed by an exit trap, with a failing-`awk` test in `tests/01-site-build.sh` (2026-12-21).

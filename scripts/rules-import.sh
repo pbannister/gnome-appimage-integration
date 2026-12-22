@@ -88,11 +88,17 @@ is_current() {
     [ "$(tr -d '[:space:]' < "$DIRECTORY_RULES/.bundle-sha256")" = "$sha256_expected" ] || return 1
     [ -f "$DIRECTORY_RULES/MANIFEST.sha256" ] || return 1
     [ "$(hash_file "$DIRECTORY_RULES/MANIFEST.sha256")" = "$manifest_expected" ] || return 1
+    listed_count=0
     while read -r digest rel; do
         [ -n "$rel" ] || continue
         [ -f "$DIRECTORY_RULES/$rel" ] || return 1
         [ "$(hash_file "$DIRECTORY_RULES/$rel")" = "$digest" ] || return 1
+        listed_count=$((listed_count + 1))
     done < "$DIRECTORY_RULES/MANIFEST.sha256"
+    actual_count=$(find "$DIRECTORY_RULES" \( -type f -o -type l \) \
+        ! -name .gitkeep ! -name VERSION ! -name .bundle-sha256 \
+        ! -name MANIFEST.sha256 | wc -l | tr -d ' ')
+    [ "$listed_count" -eq "$actual_count" ] || return 1
     return 0
 }
 

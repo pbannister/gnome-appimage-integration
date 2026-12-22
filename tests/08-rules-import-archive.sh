@@ -154,5 +154,17 @@ if [ "$(cat "$DIRECTORY_PROJECT_FETCH/common.in/ok.txt")" != "ok" ]; then
     fail_test "rules-import kept a modified imported file: $(cat "$DIRECTORY_PROJECT_FETCH/common.in/ok.txt")"
 fi
 
+echo "=== an unlisted file in common.in is removed by reimport ==="
+printf 'stray\n' > "$DIRECTORY_PROJECT_FETCH/common.in/stray.txt"
+env RULES_BUNDLE="$FILE_GOOD" \
+    RULES_CACHE_DIR="$DIRECTORY_TEMP/cache" RULES_STORE_DIR="$DIRECTORY_TEMP/store" \
+    TMPDIR="$DIRECTORY_TEMP/tmp" \
+    sh "$REPOSITORY_ROOT/scripts/rules-import.sh" "$DIRECTORY_PROJECT_FETCH" \
+    > "$DIRECTORY_TEMP/stray.txt" 2>&1 \
+    || fail_test "rules-import failed when removing an unlisted file: $(cat "$DIRECTORY_TEMP/stray.txt")"
+if [ -e "$DIRECTORY_PROJECT_FETCH/common.in/stray.txt" ]; then
+    fail_test "rules-import kept an unlisted file in common.in"
+fi
+
 echo '08-rules-import-archive: ok'
 exit 0
