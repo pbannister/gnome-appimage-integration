@@ -5184,16 +5184,32 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
     bool b_mime_created = false;
     const fs::path o_mime_package = o_data_home / "mime/packages/appimage.xml";
     std::error_code o_mime_error;
-    if (!fs::exists(o_mime_package, o_mime_error)) {
+    const bool b_mime_package_exists = fs::exists(o_mime_package, o_mime_error);
+    if (o_mime_error) {
+        std::cerr << "error: cannot inspect the MIME definition "
+                  << o_mime_package.string() << ": " << o_mime_error.message() << '\n';
+        return EXIT_ERROR;
+    }
+    if (!b_mime_package_exists) {
         fs::create_directories(o_mime_package.parent_path(), o_mime_error);
-        if (write_text_file(o_mime_package.string(), handler_mime_definition())) {
-            s_mime_package = o_mime_package.string();
-            b_mime_created = true;
-            if (command_exists("update-mime-database")) {
-                const std::string s_update =
-                    capture_command({"update-mime-database", (o_data_home / "mime").string()});
-                static_cast<void>(s_update);
-            }
+        if (o_mime_error) {
+            std::cerr << "error: cannot write the MIME definition "
+                      << o_mime_package.string() << ": cannot create "
+                      << o_mime_package.parent_path().string() << ": "
+                      << o_mime_error.message() << '\n';
+            return EXIT_ERROR;
+        }
+        if (!write_text_file(o_mime_package.string(), handler_mime_definition())) {
+            std::cerr << "error: cannot write the MIME definition "
+                      << o_mime_package.string() << '\n';
+            return EXIT_ERROR;
+        }
+        s_mime_package = o_mime_package.string();
+        b_mime_created = true;
+        if (command_exists("update-mime-database")) {
+            const std::string s_update =
+                capture_command({"update-mime-database", (o_data_home / "mime").string()});
+            static_cast<void>(s_update);
         }
     } else {
         std::string s_content = read_text_file(o_mime_package.string());
@@ -5232,13 +5248,16 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
                     i_position += std::string(HANDLER_ICON_NAME).size();
                 }
             }
-            if (write_text_file(o_mime_package.string(), s_content)) {
-                s_mime_package = o_mime_package.string();
-                if (command_exists("update-mime-database")) {
-                    const std::string s_update = capture_command(
-                        {"update-mime-database", (o_data_home / "mime").string()});
-                    static_cast<void>(s_update);
-                }
+            if (!write_text_file(o_mime_package.string(), s_content)) {
+                std::cerr << "error: cannot write the MIME definition "
+                          << o_mime_package.string() << '\n';
+                return EXIT_ERROR;
+            }
+            s_mime_package = o_mime_package.string();
+            if (command_exists("update-mime-database")) {
+                const std::string s_update = capture_command(
+                    {"update-mime-database", (o_data_home / "mime").string()});
+                static_cast<void>(s_update);
             }
         }
         // The definition on disk is already this tool's own from an earlier install, so

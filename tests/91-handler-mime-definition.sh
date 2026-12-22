@@ -215,6 +215,26 @@ grep -q 'application-x-executable' \
     "$DIRECTORY_NOBACKUP_DATA/mime/packages/appimage.xml" \
     || fail_test "the MIME definition was rewritten although its backup failed"
 
+echo "=== a MIME definition that cannot be written is reported ==="
+DIRECTORY_NOMIME="$DIRECTORY_TEMP/nomime"
+DIRECTORY_NOMIME_DATA="$DIRECTORY_NOMIME/home/.local/share"
+mkdir -p "$DIRECTORY_NOMIME_DATA" "$DIRECTORY_NOMIME/home/.config"
+printf 'not a directory' > "$DIRECTORY_NOMIME_DATA/mime"
+if env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+        HOME="$DIRECTORY_NOMIME/home" \
+        XDG_DATA_HOME="$DIRECTORY_NOMIME_DATA" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_NOMIME/home/.config" \
+        "$DIRECTORY_BUILD/appimage-integrate" handler install \
+        > "$DIRECTORY_TEMP/nomime.txt" 2>&1; then
+    fail_test "handler install succeeded although the MIME definition could not be written"
+fi
+grep -q 'MIME definition' "$DIRECTORY_TEMP/nomime.txt" \
+    || fail_test "the refusal does not name the MIME definition failure: $(cat "$DIRECTORY_TEMP/nomime.txt")"
+if [ ! -f "$DIRECTORY_NOMIME_DATA/mime" ]; then
+    fail_test "handler install replaced the blocking MIME path"
+fi
+
 echo "=== a handler file that cannot be removed is reported ==="
 DIRECTORY_UNLINK="$DIRECTORY_TEMP/unlink"
 DIRECTORY_UNLINK_DATA="$DIRECTORY_UNLINK/home/.local/share"
