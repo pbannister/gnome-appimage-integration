@@ -43,6 +43,18 @@ size_of() { # <file>
     wc -c < "$1" | tr -d ' '
 }
 
+copy_corpus_file() { # <source> <target>
+    if ! cp "$1" "$2.part"; then
+        rm -f "$2.part"
+        return 1
+    fi
+    if ! chmod 755 "$2.part" || ! mv -f "$2.part" "$2"; then
+        rm -f "$2.part"
+        return 1
+    fi
+    return 0
+}
+
 count_total=0
 count_cached=0
 count_seeded=0
@@ -96,7 +108,11 @@ while IFS="$(printf '\t')" read -r app url size note; do
             echo "corpus-fetch: $app is $size_source bytes, the list says $size" >&2
             continue
         fi
-        cp "$file_source" "$file_target"
+        if ! copy_corpus_file "$file_source" "$file_target"; then
+            count_failed=$((count_failed + 1))
+            echo "corpus-fetch: $app: could not copy $file_source" >&2
+            continue
+        fi
         count_seeded=$((count_seeded + 1))
         printf '%s\t%s\t%s\t%s\t%s\n' "$app" "$file_target" "$(size_of "$file_target")" \
             "$(sha256sum "$file_target" | cut -d' ' -f1)" "local" >> "$FILE_FETCHED"
@@ -106,8 +122,8 @@ while IFS="$(printf '\t')" read -r app url size note; do
 
     # Already on this machine: copy it rather than download it again.
     if [ -f "$HOME/Applications/$name_file" ] \
-        && [ "$(size_of "$HOME/Applications/$name_file")" = "$size" ]; then
-        cp "$HOME/Applications/$name_file" "$file_target"
+        && [ "$(size_of "$HOME/Applications/$name_file")" = "$size" ] \
+        && copy_corpus_file "$HOME/Applications/$name_file" "$file_target"; then
         count_seeded=$((count_seeded + 1))
         printf '%s\t%s\t%s\t%s\t%s\n' "$app" "$file_target" "$size" \
             "$(sha256sum "$file_target" | cut -d' ' -f1)" "seeded" >> "$FILE_FETCHED"

@@ -108,5 +108,34 @@ if grep -q 'Local' "$DIRECTORY_LOCAL_CORPUS/corpus/fetched.tsv"; then
     fail_test "corpus-fetch recorded a wrong-size local copy as fetched"
 fi
 
+echo "=== a local source is copied and made executable ==="
+dd if=/dev/zero of="$DIRECTORY_LOCAL_HOME/Applications/GoodLocal.AppImage" \
+    bs=1 count=123 2>/dev/null
+chmod 644 "$DIRECTORY_LOCAL_HOME/Applications/GoodLocal.AppImage"
+printf 'GoodLocal\tlocal:Applications/GoodLocal.AppImage\t123\ttest\n' \
+    > "$DIRECTORY_TEMP/list-local-ok.tsv"
+DIRECTORY_LOCAL_OK="$DIRECTORY_TEMP/corpus-local-ok"
+HOME="$DIRECTORY_LOCAL_HOME" \
+    FAKE_CURL_LOG="$DIRECTORY_TEMP/curl-local-ok.log" \
+    APPIMAGE_CORPUS_DIR="$DIRECTORY_LOCAL_OK" \
+    CORPUS_LIST="$DIRECTORY_TEMP/list-local-ok.tsv" \
+    PATH="$DIRECTORY_BIN:$PATH" \
+    sh "$REPOSITORY_ROOT/scripts/corpus-fetch.sh" \
+    > "$DIRECTORY_TEMP/fetch-local-ok.txt" 2>&1 \
+    || fail_test "corpus-fetch failed for a good local source: $(cat "$DIRECTORY_TEMP/fetch-local-ok.txt")"
+FILE_LOCAL_OK="$DIRECTORY_LOCAL_OK/appimages/GoodLocal.AppImage"
+if [ ! -f "$FILE_LOCAL_OK" ]; then
+    fail_test "corpus-fetch did not copy the local source"
+fi
+if [ "$(stat -c %a "$FILE_LOCAL_OK" 2>/dev/null)" != "755" ]; then
+    fail_test "the copied local AppImage is not executable: $(stat -c %a "$FILE_LOCAL_OK" 2>/dev/null)"
+fi
+if ! grep -q 'local$' "$DIRECTORY_LOCAL_OK/corpus/fetched.tsv"; then
+    fail_test "corpus-fetch did not record the local source: $(cat "$DIRECTORY_LOCAL_OK/corpus/fetched.tsv")"
+fi
+if [ -e "$DIRECTORY_LOCAL_OK/appimages/GoodLocal.AppImage.part" ]; then
+    fail_test "corpus-fetch left a partial local copy behind"
+fi
+
 echo '07-corpus-fetch: ok'
 exit 0
