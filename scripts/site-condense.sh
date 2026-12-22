@@ -40,6 +40,8 @@ trap 'rm -rf "$DIRECTORY_TEMP_FILES"' EXIT HUP INT TERM
 make_temp_file() {
     mktemp "$DIRECTORY_TEMP_FILES/tmp.XXXXXX"
 }
+FILE_USED_NAMES="$DIRECTORY_TEMP_FILES/used-names"
+: > "$FILE_USED_NAMES"
 
 # html_escape: escape & < > " for safe inclusion in HTML text and attributes.
 html_escape() {
@@ -202,6 +204,11 @@ publish_tree() {
         [ -n "$file" ] || continue
         rel=${file#"$REPOSITORY_ROOT"/}
         base=$(flat_name "$rel")
+        if grep -qxF "$base" "$FILE_USED_NAMES"; then
+            echo "site-condense: two files map to $base.html" >&2
+            exit 1
+        fi
+        printf '%s\n' "$base" >> "$FILE_USED_NAMES"
         heading=$(first_heading "$file")
         [ -n "$heading" ] || heading=$(basename "$rel")
         tmp_page=$(make_temp_file)

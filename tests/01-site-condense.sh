@@ -103,6 +103,21 @@ grep -qF '~/.local/share/applications/probe.desktop' \
     "$DIRECTORY_REPOSITORY/site.out/appimages.html" \
     || fail_test "the app-images page did not replace the launcher home prefix"
 
+echo "=== colliding page names are refused ==="
+printf '# Collide One\n' > "$DIRECTORY_REPOSITORY/records/nested-collide.md"
+mkdir -p "$DIRECTORY_REPOSITORY/records/nested"
+printf '# Collide Two\n' > "$DIRECTORY_REPOSITORY/records/nested/collide.md"
+if TMPDIR="$DIRECTORY_TEMP/tmp" HOME="$DIRECTORY_TEMP" \
+    PATH="$DIRECTORY_TEMP/bin:$PATH" \
+    sh "$DIRECTORY_REPOSITORY/scripts/site-condense.sh" \
+    > "$DIRECTORY_TEMP/build-collide.txt" 2>&1; then
+    fail_test "site-condense accepted two pages mapping to one output name"
+fi
+grep -q 'two files map to records-nested-collide.html' "$DIRECTORY_TEMP/build-collide.txt" \
+    || fail_test "the collision refusal does not name the output page: $(cat "$DIRECTORY_TEMP/build-collide.txt")"
+rm -f "$DIRECTORY_REPOSITORY/records/nested-collide.md"
+rm -rf "$DIRECTORY_REPOSITORY/records/nested"
+
 echo "=== temporary files are cleaned when a page cannot be written ==="
 FILE_COLLIDE="$DIRECTORY_REPOSITORY/site.out/records-01-heading.html"
 rm -f "$FILE_COLLIDE"
