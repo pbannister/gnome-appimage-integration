@@ -5354,8 +5354,12 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
     for (const std::string &s_type : o_types) {
         o_command.push_back(s_type);
     }
-    const std::string s_result = capture_command(o_command);
-    static_cast<void>(s_result);
+    std::string s_result;
+    int i_mime_status = -1;
+    if (!capture_command_stdout(o_command, s_result, i_mime_status) || 0 != i_mime_status) {
+        std::cerr << "error: xdg-mime could not register the handler defaults\n";
+        return EXIT_ERROR;
+    }
     if (command_exists("update-desktop-database")) {
         const std::string s_update = capture_command(
             {"update-desktop-database",
@@ -5458,9 +5462,15 @@ int command_handler_uninstall(const appimage_integrator_c &o_integrator) {
             continue;
         }
         if (command_exists("xdg-mime")) {
-            const std::string s_result =
-                capture_command({"xdg-mime", "default", s_previous, s_type});
-            static_cast<void>(s_result);
+            std::string s_result;
+            int i_mime_status = -1;
+            if (!capture_command_stdout({"xdg-mime", "default", s_previous, s_type},
+                                        s_result, i_mime_status)
+                || 0 != i_mime_status) {
+                std::cerr << "error: xdg-mime could not restore the default for "
+                          << s_type << '\n';
+                return EXIT_ERROR;
+            }
         }
     }
     o_input.close();

@@ -312,4 +312,69 @@ if [ ! -f "$FILE_UNLINK_MANIFEST" ]; then
     fail_test "handler uninstall removed its record although its entry could not be removed"
 fi
 
+echo "=== xdg-mime default failures are reported ==="
+REAL_XDG_MIME=$(command -v xdg-mime)
+DIRECTORY_FAKE_XDG_MIME="$DIRECTORY_TEMP/fake-xdg-mime"
+mkdir -p "$DIRECTORY_FAKE_XDG_MIME"
+cat > "$DIRECTORY_FAKE_XDG_MIME/xdg-mime" <<EOF
+#!/bin/sh
+if [ "\$1" = "default" ] && [ "\${FAKE_XDG_MIME_FAIL:-0}" = "1" ]; then
+    exit 2
+fi
+exec "$REAL_XDG_MIME" "\$@"
+EOF
+chmod 755 "$DIRECTORY_FAKE_XDG_MIME/xdg-mime"
+
+DIRECTORY_MIME_FAIL="$DIRECTORY_TEMP/xdg-mime-fail"
+DIRECTORY_MIME_FAIL_DATA="$DIRECTORY_MIME_FAIL/home/.local/share"
+mkdir -p "$DIRECTORY_MIME_FAIL_DATA" "$DIRECTORY_MIME_FAIL/home/.config"
+if env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+        HOME="$DIRECTORY_MIME_FAIL/home" \
+        XDG_DATA_HOME="$DIRECTORY_MIME_FAIL_DATA" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_MIME_FAIL/home/.config" \
+        PATH="$DIRECTORY_FAKE_XDG_MIME:$PATH" FAKE_XDG_MIME_FAIL=1 \
+        "$DIRECTORY_BUILD/appimage-integrate" handler install \
+        > "$DIRECTORY_TEMP/xdg-install-fail.txt" 2>&1; then
+    fail_test "handler install succeeded although xdg-mime could not set the default"
+fi
+grep -q 'xdg-mime could not register the handler' "$DIRECTORY_TEMP/xdg-install-fail.txt" \
+    || fail_test "the refusal does not name the xdg-mime registration failure: $(cat "$DIRECTORY_TEMP/xdg-install-fail.txt")"
+
+DIRECTORY_MIME_RESTORE="$DIRECTORY_TEMP/xdg-mime-restore"
+DIRECTORY_MIME_RESTORE_DATA="$DIRECTORY_MIME_RESTORE/home/.local/share"
+mkdir -p "$DIRECTORY_MIME_RESTORE_DATA" "$DIRECTORY_MIME_RESTORE/home/.config"
+if ! env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+        HOME="$DIRECTORY_MIME_RESTORE/home" \
+        XDG_DATA_HOME="$DIRECTORY_MIME_RESTORE_DATA" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_MIME_RESTORE/home/.config" \
+        "$DIRECTORY_BUILD/appimage-integrate" handler install \
+        > "$DIRECTORY_TEMP/xdg-install-ok.txt" 2>&1; then
+    fail_test "handler install failed before the restore-failure check: $(cat "$DIRECTORY_TEMP/xdg-install-ok.txt")"
+fi
+FILE_MIME_RESTORE_MANIFEST="$DIRECTORY_MIME_RESTORE_DATA/gnome-appimage-integration/appimage-activator.manifest"
+sed "s|^previous_default=application/vnd.appimage.*|previous_default=application/vnd.appimage$(printf '\t')legacy.desktop|" \
+    "$FILE_MIME_RESTORE_MANIFEST" > "$FILE_MIME_RESTORE_MANIFEST.tmp"
+mv "$FILE_MIME_RESTORE_MANIFEST.tmp" "$FILE_MIME_RESTORE_MANIFEST"
+if env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+        HOME="$DIRECTORY_MIME_RESTORE/home" \
+        XDG_DATA_HOME="$DIRECTORY_MIME_RESTORE_DATA" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_MIME_RESTORE/home/.config" \
+        PATH="$DIRECTORY_FAKE_XDG_MIME:$PATH" FAKE_XDG_MIME_FAIL=1 \
+        "$DIRECTORY_BUILD/appimage-integrate" handler uninstall \
+        > "$DIRECTORY_TEMP/xdg-uninstall-fail.txt" 2>&1; then
+    fail_test "handler uninstall succeeded although xdg-mime could not restore the default"
+fi
+grep -q 'xdg-mime could not restore the default for application/vnd.appimage' \
+    "$DIRECTORY_TEMP/xdg-uninstall-fail.txt" \
+    || fail_test "the refusal does not name the xdg-mime restore failure: $(cat "$DIRECTORY_TEMP/xdg-uninstall-fail.txt")"
+if [ ! -f "$FILE_MIME_RESTORE_MANIFEST" ]; then
+    fail_test "handler uninstall removed its record although xdg-mime could not restore a default"
+fi
+if [ ! -f "$DIRECTORY_MIME_RESTORE_DATA/applications/appimage-activator.desktop" ]; then
+    fail_test "handler uninstall removed its entry although xdg-mime could not restore a default"
+fi
+
 pass_test "handler MIME definition"
