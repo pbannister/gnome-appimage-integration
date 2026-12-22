@@ -402,6 +402,44 @@ std::string embedded_name(const std::string &s_appimage_path) {
     return o_entry.desktop_entry_file_value("Desktop Entry", "Name").value_or(std::string());
 }
 
+bool output_supports_emphasis() {
+    if (nullptr != std::getenv("NO_COLOR")) {
+        return false;
+    }
+    const char *p_force = std::getenv("CLICOLOR_FORCE");
+    if (nullptr != p_force && '\0' != p_force[0] && '0' != p_force[0]) {
+        return true;
+    }
+    if (0 == isatty(STDOUT_FILENO)) {
+        return false;
+    }
+    const char *p_term = std::getenv("TERM");
+    return nullptr != p_term && 0 != std::strcmp(p_term, "dumb");
+}
+
+void print_advisory_line(const char *s_prefix, const char *s_style,
+                         const std::string &s_text) {
+    if (output_supports_emphasis()) {
+        std::cout << "\033[" << s_style << 'm' << s_prefix << "\033[0m ";
+    } else {
+        std::cout << s_prefix << ' ';
+    }
+    std::cout << s_text << '\n';
+}
+
+void print_plan_advisories(const integration_plan_o &o_plan) {
+    if (o_plan.warnings.empty() && o_plan.notes.empty()) {
+        return;
+    }
+    std::cout << '\n';
+    for (const std::string &s_warning : o_plan.warnings) {
+        print_advisory_line("warning:", "1;33", s_warning);
+    }
+    for (const std::string &s_note : o_plan.notes) {
+        print_advisory_line("note:", "1", s_note);
+    }
+}
+
 void print_plan_text(const integration_plan_o &o_plan) {
     std::cout << "this-run: " << (o_plan.mode.empty() ? "(unknown)" : o_plan.mode) << '\n'
               << "appimage: " << o_plan.appimage_path << '\n'
@@ -470,12 +508,6 @@ void print_plan_text(const integration_plan_o &o_plan) {
                       << o_package.installed_name << "  (" << o_package.component_id << ")\n";
         }
     }
-    for (const std::string &s_warning : o_plan.warnings) {
-        std::cout << "warning: " << s_warning << '\n';
-    }
-    for (const std::string &s_note : o_plan.notes) {
-        std::cout << "note: " << s_note << '\n';
-    }
     std::cout << "actions:\n";
     for (const auto &o_action : o_plan.actions) {
         std::cout << "  " << o_action.description << ": "
@@ -525,6 +557,8 @@ void print_plan_json(const integration_plan_o &o_plan) {
 
 bool appimaged_is_running();
 std::vector<std::string> mount_reasons_for_file(const std::string &s_path);
+std::string window_class_for_appimage(const std::string &s_path, std::string &s_source,
+                                      std::string &s_error);
 
 integration_options_o options_from(const std::string &s_install_dir,
                                   const std::string &s_desktop_file_name,
@@ -556,6 +590,34 @@ integration_options_o options_from(const std::string &s_install_dir,
     return o_options;
 }
 
+bool plan_with_running_class(const appimage_integrator_c &o_integrator,
+                             const std::string &s_path,
+                             integration_options_o &o_options,
+                             integration_plan_o &o_plan) {
+    const bool b_valid = o_integrator.appimage_integrator_plan(s_path, o_options, o_plan);
+    if (!b_valid || !o_options.startup_wm_class_override.empty()
+        || o_plan.startup_wm_class_is_explicit) {
+        return b_valid;
+    }
+    std::string s_source;
+    std::string s_error;
+    const std::string s_class = window_class_for_appimage(s_path, s_source, s_error);
+    if (s_class.empty()) {
+        return true;
+    }
+    integration_options_o o_with_class = o_options;
+    o_with_class.startup_wm_class_override = s_class;
+    integration_plan_o o_replanned;
+    if (!o_integrator.appimage_integrator_plan(s_path, o_with_class, o_replanned)) {
+        return true;
+    }
+    o_replanned.notes.push_back("read StartupWMClass=" + s_class + " from " + s_source
+                                + " because the application is running");
+    o_options = std::move(o_with_class);
+    o_plan = std::move(o_replanned);
+    return true;
+}
+
 int command_plan_or_explain(const std::string &s_path,
                             const integration_options_o &o_options,
                             bool b_json) {
@@ -565,7 +627,7 @@ int command_plan_or_explain(const std::string &s_path,
         o_effective.tool_path = tool_path(o_integrator);
     }
     integration_plan_o o_plan;
-    if (!o_integrator.appimage_integrator_plan(s_path, o_effective, o_plan)) {
+    if (!plan_with_running_class(o_integrator, s_path, o_effective, o_plan)) {
         std::cerr << "error: " << o_plan.error << '\n';
         return EXIT_ERROR;
     }
@@ -574,6 +636,7 @@ int command_plan_or_explain(const std::string &s_path,
     } else {
         print_plan_text(o_plan);
         std::cout << "desktop-entry-contents:\n" << o_plan.desktop_entry_text;
+        print_plan_advisories(o_plan);
     }
     return EXIT_OK;
 }
@@ -588,7 +651,7 @@ int command_explain_json(const std::string &s_path, const integration_options_o 
         o_effective.tool_path = tool_path(o_integrator);
     }
     integration_plan_o o_plan;
-    const bool b_valid = o_integrator.appimage_integrator_plan(s_path, o_effective, o_plan);
+    const bool b_valid = plan_with_running_class(o_integrator, s_path, o_effective, o_plan);
     const update_information_o o_update =
         understand_update_information(o_plan.update_information);
     std::cout << "{\"path\":\"" << json_escape(s_path) << "\""
@@ -698,7 +761,10 @@ int command_explain_json(const std::string &s_path, const integration_options_o 
 
 int command_explain(const std::string &s_path, const integration_options_o &o_options) {
     const appimage_integrator_c o_integrator;
-    std::cout << o_integrator.appimage_integrator_describe(s_path, o_options);
+    integration_options_o o_effective = o_options;
+    integration_plan_o o_plan;
+    static_cast<void>(plan_with_running_class(o_integrator, s_path, o_effective, o_plan));
+    std::cout << o_integrator.appimage_integrator_describe(s_path, o_effective);
     return EXIT_OK;
 }
 
@@ -711,18 +777,21 @@ int command_install(const std::string &s_path,
         o_effective.tool_path = tool_path(o_integrator);
     }
     integration_plan_o o_plan;
-    if (!o_integrator.appimage_integrator_plan(s_path, o_effective, o_plan)) {
+    if (!plan_with_running_class(o_integrator, s_path, o_effective, o_plan)) {
         std::cerr << "error: " << o_plan.error << '\n';
         return EXIT_ERROR;
     }
     print_plan_text(o_plan);
     std::cout << "desktop-entry-contents:\n" << o_plan.desktop_entry_text;
-
+    bool b_advisories_printed = false;
     if (!b_assume_yes) {
         if (0 == isatty(STDIN_FILENO)) {
+            print_plan_advisories(o_plan);
             std::cerr << "error: refusing to write without --yes on a non-interactive input\n";
             return EXIT_ERROR;
         }
+        print_plan_advisories(o_plan);
+        b_advisories_printed = true;
         std::cout << "Proceed with these changes? [y/N] " << std::flush;
         std::string s_answer;
         std::getline(std::cin, s_answer);
@@ -734,12 +803,18 @@ int command_install(const std::string &s_path,
 
     std::string s_error;
     if (!o_integrator.appimage_integrator_install(o_plan, s_error)) {
+        if (!b_advisories_printed) {
+            print_plan_advisories(o_plan);
+        }
         std::cerr << "error: " << s_error << '\n';
         return EXIT_ERROR;
     }
     std::cout << "installed: " << o_plan.desktop_entry_path << '\n'
               << "appimage: " << o_plan.installed_path << '\n'
               << "identifier: " << o_plan.identifier << '\n';
+    if (!b_advisories_printed) {
+        print_plan_advisories(o_plan);
+    }
     return EXIT_OK;
 }
 
@@ -4689,7 +4764,7 @@ int command_migrate(const std::string &s_target, bool b_assume_yes, bool b_dry_r
     o_effective.tool_path = tool_path(o_integrator);
 
     integration_plan_o o_plan;
-    if (!o_integrator.appimage_integrator_plan(s_appimage, o_effective, o_plan)) {
+    if (!plan_with_running_class(o_integrator, s_appimage, o_effective, o_plan)) {
         if (b_json) {
             o_print_json(false, o_plan.error, nullptr);
         } else {
@@ -4702,16 +4777,25 @@ int command_migrate(const std::string &s_target, bool b_assume_yes, bool b_dry_r
     } else {
         print_plan_text(o_plan);
     }
+    bool b_advisories_printed = false;
     if (b_dry_run) {
         if (!b_json) {
             std::cout << "dry run: nothing was written\n";
+            print_plan_advisories(o_plan);
         }
         return EXIT_OK;
     }
     if (!b_assume_yes) {
         if (b_json || 0 == isatty(STDIN_FILENO)) {
+            if (!b_json) {
+                print_plan_advisories(o_plan);
+            }
             std::cerr << "error: refusing to write without --yes on a non-interactive input\n";
             return EXIT_ERROR;
+        }
+        if (!b_json) {
+            print_plan_advisories(o_plan);
+            b_advisories_printed = true;
         }
         std::cout << "Migrate " << s_name << " to this tool and back up " << s_launcher
                   << "? [y/N] " << std::flush;
@@ -4725,6 +4809,9 @@ int command_migrate(const std::string &s_target, bool b_assume_yes, bool b_dry_r
 
     std::string s_error;
     if (!o_integrator.appimage_integrator_install(o_plan, s_error)) {
+        if (!b_json && !b_advisories_printed) {
+            print_plan_advisories(o_plan);
+        }
         if (b_json) {
             o_print_json(false, s_error, nullptr);
         } else {
@@ -4746,6 +4833,9 @@ int command_migrate(const std::string &s_target, bool b_assume_yes, bool b_dry_r
         std::cout << "note: the AppImage moved from " << o_plan.appimage_path << " to "
                   << o_plan.installed_path
                   << "; the restored launcher will name the path it had before\n";
+    }
+    if (!b_advisories_printed) {
+        print_plan_advisories(o_plan);
     }
     return EXIT_OK;
 }
@@ -5819,6 +5909,8 @@ int command_handle(const std::string &s_path, bool b_update) {
         o_options.conflict_policy = integration_conflict_policy_e::fail;
         o_options.tool_path = tool_path(o_integrator);
         o_options.appimaged_running = appimaged_is_running();
+        integration_plan_o o_plan;
+        static_cast<void>(plan_with_running_class(o_integrator, s_path, o_options, o_plan));
         show_text_info(s_label, o_integrator.appimage_integrator_describe(s_path, o_options));
         return EXIT_OK;
     }
@@ -5832,7 +5924,7 @@ int command_handle(const std::string &s_path, bool b_update) {
         }
         o_options.appimaged_running = appimaged_is_running();
         integration_plan_o o_plan;
-        if (!o_integrator.appimage_integrator_plan(s_path, o_options, o_plan)) {
+        if (!plan_with_running_class(o_integrator, s_path, o_options, o_plan)) {
             if (o_plan.conflicts.empty()) {
                 show_text_info("AppImage", "Cannot integrate " + s_label + ":\n\n" + o_plan.error);
                 return EXIT_ERROR;
@@ -5853,7 +5945,7 @@ int command_handle(const std::string &s_path, bool b_update) {
             } else {
                 return EXIT_OK;
             }
-            if (!o_integrator.appimage_integrator_plan(s_path, o_options, o_plan)) {
+            if (!plan_with_running_class(o_integrator, s_path, o_options, o_plan)) {
                 show_text_info("AppImage", "Cannot integrate " + s_label + ":\n\n" + o_plan.error);
                 return EXIT_ERROR;
             }

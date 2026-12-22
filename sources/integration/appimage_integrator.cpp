@@ -2978,13 +2978,16 @@ std::string appimage_integrator_c::appimage_integrator_describe_plan(const integ
                   << o_package.installed_name << "  (" << o_package.component_id << ")\n";
         }
     }
-    for (const std::string &s_warning : o_plan.warnings) {
-        o_out << "warning: " << s_warning << "\n";
-    }
-    for (const std::string &s_note : o_plan.notes) {
-        o_out << "note: " << s_note << "\n";
-    }
     o_out << "\nlauncher contents:\n" << o_plan.desktop_entry_text;
+    if (!o_plan.warnings.empty() || !o_plan.notes.empty()) {
+        o_out << "\n";
+        for (const std::string &s_warning : o_plan.warnings) {
+            o_out << "warning: " << s_warning << "\n";
+        }
+        for (const std::string &s_note : o_plan.notes) {
+            o_out << "note: " << s_note << "\n";
+        }
+    }
     return o_out.str();
 }
 

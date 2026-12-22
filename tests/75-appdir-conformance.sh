@@ -88,6 +88,18 @@ printf '%s\n' "$PLAN_BROKEN" | grep -q '^warning: AppDir conformance: /.DirIcon 
     || fail_test "plan did not warn about the malformed .DirIcon"
 printf '%s\n' "$PLAN_BROKEN" | grep -q '^warning: AppDir conformance: /broken.desktop has a malformed desktop entry' \
     || fail_test "plan did not warn about the malformed desktop entry"
+if printf '%s\n' "$PLAN_BROKEN" | awk '
+    /^warning: / || /^note: / { in_advisory = 1; next }
+    in_advisory && NF > 0 { bad = 1 }
+    END { exit bad ? 0 : 1 }
+'; then
+    fail_test "plan printed a non-advisory line after its advisories: $PLAN_BROKEN"
+fi
+PLAN_BROKEN_EMPHASIS=$(env -u NO_COLOR CLICOLOR_FORCE=1 \
+    "$DIRECTORY_BUILD/appimage-integrate" plan "$DIRECTORY_TEMP/Broken.AppImage" 2>&1) \
+    || fail_test "plan with emphasis failed"
+printf '%s\n' "$PLAN_BROKEN_EMPHASIS" | grep -q "$(printf '\033\[1;33mwarning:\033\[0m ')" \
+    || fail_test "plan did not emphasise its warnings when colour is forced"
 
 echo "=== audit reports the findings for an installed AppImage ==="
 DIRECTORY_XDG="$DIRECTORY_TEMP/xdg"
@@ -104,6 +116,9 @@ run_in_sandbox() {
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --yes --no-move \
     "$DIRECTORY_TEMP/Broken.AppImage" > "$DIRECTORY_TEMP/install-broken.txt" 2>&1 \
     || fail_test "install refused a readable AppImage because of conformance findings"
+if ! tail -n 1 "$DIRECTORY_TEMP/install-broken.txt" | grep -Eq '^(warning|note): '; then
+    fail_test "install did not end with its advisories: $(cat "$DIRECTORY_TEMP/install-broken.txt")"
+fi
 AUDIT_BROKEN=$(run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" audit 2>&1 || true)
 printf '%s\n' "$AUDIT_BROKEN" \
     | grep -q '^warning: Broken.AppImage: AppDir conformance: /AppRun is missing$' \

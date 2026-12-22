@@ -157,6 +157,19 @@ grep -q '"process":"orca-slicer"' "$DIRECTORY_TEMP/windows.json" \
 grep -q '"executable":"'"$FILE_IN_MOUNT"'"' "$DIRECTORY_TEMP/windows.json" \
     || fail_test "windows --json did not report the executable"
 
+echo "=== a running application supplies the class automatically ==="
+"$DIRECTORY_BUILD/appimage-integrate" plan "$FILE_APPIMAGE" \
+    > "$DIRECTORY_TEMP/plan-auto.txt" 2>&1
+grep -q '^startup-wm-class: orca-slicer' "$DIRECTORY_TEMP/plan-auto.txt" \
+    || fail_test "plan did not read the running class automatically: $(cat "$DIRECTORY_TEMP/plan-auto.txt")"
+grep -q 'kept over the embedded entry' "$DIRECTORY_TEMP/plan-auto.txt" \
+    || fail_test "plan did not mark the running class as explicit: $(cat "$DIRECTORY_TEMP/plan-auto.txt")"
+grep -q '^note: read StartupWMClass=orca-slicer from process ' "$DIRECTORY_TEMP/plan-auto.txt" \
+    || fail_test "plan did not say where the running class came from: $(cat "$DIRECTORY_TEMP/plan-auto.txt")"
+if grep -q '^warning: StartupWMClass=' "$DIRECTORY_TEMP/plan-auto.txt"; then
+    fail_test "plan warned about the embedded class although the running window supplied one"
+fi
+
 echo "=== the class is applied with --wm-class-from-window ==="
 "$DIRECTORY_BUILD/appimage-integrate" plan --wm-class-from-window "$FILE_APPIMAGE" \
     > "$DIRECTORY_TEMP/plan.txt" 2> "$DIRECTORY_TEMP/plan.err"
@@ -195,6 +208,23 @@ grep -q '^StartupWMClass=OrcaClass$' "$DIRECTORY_HOME/.local/share/applications/
 grep -q 'kept StartupWMClass=OrcaClass, which an earlier install set explicitly' \
     "$DIRECTORY_TEMP/reinstall2.txt" \
     || fail_test "the re-integration does not say it kept the earlier choice"
+"$DIRECTORY_BUILD/appimage-integrate" uninstall --identifier \
+    "$("$DIRECTORY_BUILD/appimage-integrate" list | awk '{print $1}')" > /dev/null 2>&1
+
+echo "=== install uses the running class automatically ==="
+"$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes "$FILE_APPIMAGE" \
+    > "$DIRECTORY_TEMP/install-auto.txt" 2>&1
+grep -q '^StartupWMClass=orca-slicer$' \
+    "$DIRECTORY_HOME/.local/share/applications/org.example.Probe.desktop" \
+    || fail_test "install did not use the running class automatically"
+grep -q '^startup_wm_class_source=override$' \
+    "$DIRECTORY_HOME/.local/share/gnome-appimage-integration/"*.manifest \
+    || fail_test "the automatically read class was not recorded as an override"
+grep -q '^note: read StartupWMClass=orca-slicer from process ' "$DIRECTORY_TEMP/install-auto.txt" \
+    || fail_test "install did not report the running class it read"
+if ! tail -n 1 "$DIRECTORY_TEMP/install-auto.txt" | grep -q '^note: read StartupWMClass=orca-slicer'; then
+    fail_test "install did not end with its advisory note: $(cat "$DIRECTORY_TEMP/install-auto.txt")"
+fi
 "$DIRECTORY_BUILD/appimage-integrate" uninstall --identifier \
     "$("$DIRECTORY_BUILD/appimage-integrate" list | awk '{print $1}')" > /dev/null 2>&1
 

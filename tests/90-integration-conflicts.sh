@@ -334,6 +334,9 @@ grep -q '^this-run: properly integrated$' "$DIRECTORY_TEMP/mode-update.txt" \
     || fail_test "a complete integration is not reported as properly integrated"
 grep -q '^note: already integrated:' "$DIRECTORY_TEMP/mode-update.txt" \
     || fail_test "the properly-integrated run did not say why nothing is left to do"
+if ! tail -n 1 "$DIRECTORY_TEMP/mode-update.txt" | grep -q '^note: already integrated:'; then
+    fail_test "the already-integrated note is not at the end of the install output: $(cat "$DIRECTORY_TEMP/mode-update.txt")"
+fi
 COUNT_PLANS=$(grep -c '^this-run:' "$DIRECTORY_TEMP/mode-update.txt" || true)
 if [ "$COUNT_PLANS" -ne 1 ]; then
     fail_test "the plan was printed $COUNT_PLANS times instead of once"
