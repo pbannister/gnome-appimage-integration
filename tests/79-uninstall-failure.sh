@@ -92,5 +92,37 @@ if [ ! -f "$FILE_RESTORE_BACKUP" ]; then
     fail_test "uninstall removed the backup although it could not be restored"
 fi
 
+echo "=== install refuses when the backup directory cannot be created ==="
+DIRECTORY_BACKUP="$DIRECTORY_TEMP/backup-block"
+DIRECTORY_BACKUP_DATA="$DIRECTORY_BACKUP/home/.local/share"
+mkdir -p "$DIRECTORY_BACKUP_DATA" "$DIRECTORY_BACKUP/home/.config" \
+    "$DIRECTORY_BACKUP/share" "$DIRECTORY_BACKUP/etc"
+run_backup_sandbox() {
+    env -u DESKTOPINTEGRATION HOME="$DIRECTORY_BACKUP/home" \
+        XDG_DATA_HOME="$DIRECTORY_BACKUP_DATA" \
+        XDG_DATA_DIRS="$DIRECTORY_BACKUP/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_BACKUP/home/.config" \
+        XDG_CONFIG_DIRS="$DIRECTORY_BACKUP/etc" \
+        "$@"
+}
+run_backup_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes \
+    --wm-class FirstClass "$DIRECTORY_TEMP/Probe.AppImage" > /dev/null 2>&1 \
+    || fail_test "the first install in the backup sandbox failed"
+IDENTIFIER_BACKUP=$(run_backup_sandbox "$DIRECTORY_BUILD/appimage-integrate" list | awk '{print $1}')
+FILE_BACKUP_LAUNCHER="$DIRECTORY_BACKUP_DATA/applications/org.example.Probe.desktop"
+FILE_BACKUP_MANIFEST="$DIRECTORY_BACKUP_DATA/gnome-appimage-integration/$IDENTIFIER_BACKUP.manifest"
+printf 'not a directory' > "$DIRECTORY_BACKUP_DATA/gnome-appimage-integration/backup"
+if run_backup_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --no-move --yes \
+        --wm-class SecondClass "$DIRECTORY_TEMP/Probe.AppImage" \
+        > "$DIRECTORY_TEMP/backup-failure.txt" 2>&1; then
+    fail_test "install succeeded although the backup directory could not be created"
+fi
+grep -q 'cannot create the backup directory' "$DIRECTORY_TEMP/backup-failure.txt" \
+    || fail_test "the refusal does not name the backup directory failure: $(cat "$DIRECTORY_TEMP/backup-failure.txt")"
+grep -q '^StartupWMClass=FirstClass$' "$FILE_BACKUP_LAUNCHER" \
+    || fail_test "install changed the launcher although the backup directory failed"
+grep -q '^startup_wm_class=FirstClass$' "$FILE_BACKUP_MANIFEST" \
+    || fail_test "install replaced the record although the backup directory failed"
+
 pass_test "uninstall failure"
 exit 0

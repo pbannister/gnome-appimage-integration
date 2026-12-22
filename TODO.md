@@ -3,7 +3,7 @@
 ## Pending
 
 * [x] report handler MIME write failures: `handler install` refuses when it cannot inspect, create, or rewrite the AppImage MIME definition instead of silently reporting success, with a test in `tests/91-handler-mime-definition.sh` (2026-12-21).
-* [ ] report install backup failures: `appimage_integrator_install` refuses when it cannot create the backup directory or move a retired manifest aside before an in-place upgrade, leaving the existing record and launcher unchanged, with a test in `tests/79-uninstall-failure.sh` (2026-12-21).
+* [x] report install backup failures: `appimage_integrator_install` refuses when it cannot create the backup directory or move a retired manifest aside before an in-place upgrade, leaving the existing record and launcher unchanged, with a test in `tests/79-uninstall-failure.sh` (2026-12-21).
 * [ ] discard wrong-size local corpus copies: `scripts/corpus-fetch.sh` fails and does not record a `local:` source whose size differs from the list, with a test in `tests/07-corpus-fetch.sh` (2026-12-21).
 
 * [x] report AppStream backup failures during install: `appimage_integrator_install` refuses when it cannot create or fill the backup for an existing AppStream file instead of overwriting it without a copy, with a test in `tests/72-appstream-metadata.sh` (2026-12-21).

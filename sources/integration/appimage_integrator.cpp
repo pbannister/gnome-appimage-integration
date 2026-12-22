@@ -2361,7 +2361,13 @@ bool appimage_integrator_c::appimage_integrator_install(const integration_plan_o
         std::vector<std::pair<std::string, std::string>> o_removed_manifests;
         if (!o_plan.conflicts.empty()) {
             const std::string s_backup_directory = join_path(s_state_directory_, "backup");
+            o_error.clear();
             fs::create_directories(s_backup_directory, o_error);
+            if (o_error) {
+                s_error = "cannot create the backup directory " + s_backup_directory
+                          + ": " + o_error.message();
+                return false;
+            }
             for (const integration_conflict_o &o_conflict : o_plan.conflicts) {
                 const bool b_remove_launcher = !o_conflict.upgrade && o_plan.replace_conflicts;
                 // Retire a manifest only when this launcher really loses its place: it is
@@ -2389,7 +2395,13 @@ bool appimage_integrator_c::appimage_integrator_install(const integration_plan_o
                                       + ": " + o_move_error.message();
                             return false;
                         }
+                        o_move_error.clear();
                         fs::remove(o_conflict.path, o_move_error);
+                        if (o_move_error) {
+                            s_error = "cannot remove the replaced launcher " + o_conflict.path
+                                      + " after backing it up: " + o_move_error.message();
+                            return false;
+                        }
                     }
                     o_removed_conflicts.emplace_back(o_conflict.path, s_backup);
                 }
@@ -2402,10 +2414,28 @@ bool appimage_integrator_c::appimage_integrator_install(const integration_plan_o
                             s_backup_directory, o_entry.identifier + ".manifest");
                         std::error_code o_manifest_error;
                         fs::rename(o_entry.manifest_path, s_manifest_backup, o_manifest_error);
-                        if (!o_manifest_error) {
-                            o_removed_manifests.emplace_back(o_entry.manifest_path,
-                                                             s_manifest_backup);
+                        if (o_manifest_error) {
+                            o_manifest_error.clear();
+                            fs::copy_file(o_entry.manifest_path, s_manifest_backup,
+                                          fs::copy_options::overwrite_existing,
+                                          o_manifest_error);
+                            if (o_manifest_error) {
+                                s_error = "cannot back up the existing record "
+                                          + o_entry.manifest_path + ": "
+                                          + o_manifest_error.message();
+                                return false;
+                            }
+                            o_manifest_error.clear();
+                            fs::remove(o_entry.manifest_path, o_manifest_error);
+                            if (o_manifest_error) {
+                                s_error = "cannot remove the retired record "
+                                          + o_entry.manifest_path + ": "
+                                          + o_manifest_error.message();
+                                return false;
+                            }
                         }
+                        o_removed_manifests.emplace_back(o_entry.manifest_path,
+                                                         s_manifest_backup);
                         break;
                     }
                 }
