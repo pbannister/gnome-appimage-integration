@@ -62,26 +62,60 @@ page_title() {
     esac
 }
 
-# substitute_state: replace __KEY__ from the state file, in place.  A value may contain
-# the characters sed would read as syntax, so they are escaped; anything left over is a
-# key nobody set and becomes "unavailable".
+# substitute_state: replace __KEY__ from the state file, in place.  Values are
+# HTML-escaped once and inserted as literal text, so a value that happens to contain a
+# placeholder is not expanded again; an input placeholder with no value becomes
+# "unavailable".
 substitute_state() {
     file_text=$1
     if [ -f "$FILE_STATE" ]; then
-        while IFS= read -r line_text || [ -n "$line_text" ]; do
-            case "$line_text" in
-                '' | '#'*)
-                    continue
-                    ;;
-            esac
-            key_text=${line_text%%=*}
-            value_text=${line_text#*=}
-            value_html=$(printf '%s' "$value_text" | html_escape)
-            escaped_value=$(printf '%s' "$value_html" | sed 's/[\\&|]/\\&/g')
-            sed -i "s|__${key_text}__|${escaped_value}|g" "$file_text"
-        done < "$FILE_STATE"
+        file_state=$FILE_STATE
+    else
+        file_state=/dev/null
     fi
-    sed -i 's|__[A-Z][A-Z0-9_]*__|unavailable|g' "$file_text"
+    if ! awk -v state_path="$file_state" '
+        function html_escape_text(s,   out, i, c) {
+            out = ""
+            for (i = 1; i <= length(s); i++) {
+                c = substr(s, i, 1)
+                if ("&" == c) out = out "&amp;"
+                else if ("<" == c) out = out "&lt;"
+                else if (">" == c) out = out "&gt;"
+                else if ("\"" == c) out = out "&quot;"
+                else out = out c
+            }
+            return out
+        }
+        function replace_placeholders(s,   out, token) {
+            out = ""
+            while (match(s, /__[A-Z][A-Z0-9_]*__/)) {
+                out = out substr(s, 1, RSTART - 1)
+                token = substr(s, RSTART, RLENGTH)
+                if (token in values) out = out values[token]
+                else out = out "unavailable"
+                s = substr(s, RSTART + RLENGTH)
+            }
+            return out s
+        }
+        FILENAME == state_path {
+            if ($0 == "" || substr($0, 1, 1) == "#") {
+                next
+            }
+            eq = index($0, "=")
+            if (eq > 1) {
+                key = substr($0, 1, eq - 1)
+                values["__" key "__"] = html_escape_text(substr($0, eq + 1))
+            }
+            next
+        }
+        {
+            print replace_placeholders($0)
+        }
+    ' "$file_state" "$file_text" > "$file_text.new"; then
+        rm -f "$file_text.new"
+        return 1
+    fi
+    mv -f "$file_text.new" "$file_text"
 }
 
 # Start from an empty output tree: site.out/ is generated-only, so a renamed or

@@ -23,6 +23,7 @@ mkdir -p "$DIRECTORY_TEMPORARY/in"
 printf '%s\n' 'Hello from the site-build test.' > "$DIRECTORY_TEMPORARY/in/hello.txt"
 printf '%s\n' 'Fetched __FETCHED__ on __BRANCH__; unset is __MISSING__.' > "$DIRECTORY_TEMPORARY/in/dashboard.txt"
 printf '%s\n' 'Note: __NOTE__.' >> "$DIRECTORY_TEMPORARY/in/dashboard.txt"
+printf '%s\n' 'Alias: __ALIAS__.' > "$DIRECTORY_TEMPORARY/in/alias.txt"
 printf '%s\n' 'A & B page.' > "$DIRECTORY_TEMPORARY/in/a&b.txt"
 printf '%s\n' 'console.log("asset");' > "$DIRECTORY_TEMPORARY/in/asset.js"
 printf '%s\n' 'index.html|Summary' > "$DIRECTORY_TEMPORARY/in/pages.nav"
@@ -32,7 +33,7 @@ cp "$REPOSITORY_ROOT/site.in/template.html" "$DIRECTORY_TEMPORARY/in/template.ht
 # actual current state, so the assertions below are about substitution, not
 # about the live branch or fetch date.
 printf '%s\n' 'FETCHED=2026-09-24' 'BRANCH=main' 'NOTE=1 & 2 <3> "4"' \
-    > "$DIRECTORY_TEMPORARY/state.txt"
+    'ALIAS=__UNSET__' > "$DIRECTORY_TEMPORARY/state.txt"
 
 # Seed the output tree with a stale page and the tracked placeholder: the
 # build must remove the stale page and keep the placeholder.
@@ -56,6 +57,7 @@ fi
 
 FILE_OUTPUT="$DIRECTORY_TEMPORARY/out/hello.html"
 FILE_DASHBOARD="$DIRECTORY_TEMPORARY/out/dashboard.html"
+FILE_ALIAS="$DIRECTORY_TEMPORARY/out/alias.html"
 
 for file_check in "$FILE_OUTPUT" "$FILE_DASHBOARD"; do
     if [ ! -f "$file_check" ]; then
@@ -99,6 +101,10 @@ fi
 # State values and titles are HTML text, so markup in them is escaped.
 grep -q 'Note: 1 &amp; 2 &lt;3&gt; &quot;4&quot;.' "$FILE_DASHBOARD" || {
     echo '01-site-build: live-state value was not HTML-escaped' >&2
+    exit 1
+}
+grep -q 'Alias: __UNSET__.' "$FILE_ALIAS" || {
+    echo '01-site-build: a state value was re-expanded as a placeholder' >&2
     exit 1
 }
 grep -q '<title>A&amp;b</title>' "$DIRECTORY_TEMPORARY/out/a&b.html" || {
