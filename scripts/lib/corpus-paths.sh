@@ -32,6 +32,9 @@ sandbox_directory() {
     if [ -n "${APPIMAGE_SANDBOX_DIR:-}" ]; then
         printf '%s' "$APPIMAGE_SANDBOX_DIR"
     else
-        printf '%s' "${TMPDIR:-/tmp}/appimage-corpus-sandbox"
+        case "${TMPDIR:-}" in
+            /*) printf '%s/appimage-corpus-sandbox' "${TMPDIR%/}" ;;
+            *) printf '%s' "/tmp/appimage-corpus-sandbox" ;;
+        esac
     fi
 }

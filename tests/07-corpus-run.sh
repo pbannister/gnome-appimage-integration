@@ -81,6 +81,18 @@ printf '[Desktop Entry]\nType=Application\nName=Spaced App\nExec=spaced %%F\nIco
     > "$DIRECTORY_TEMP/p4/spaced.desktop"
 build_image "Spaced Image" "$DIRECTORY_TEMP/p4"
 
+echo "=== a relative TMPDIR falls back to /tmp for the sandbox ==="
+SANDBOX_RELATIVE=$(env -u APPIMAGE_SANDBOX_DIR TMPDIR=relative/tmp \
+    sh -c '. "$1"; sandbox_directory' _ "$REPOSITORY_ROOT/scripts/lib/corpus-paths.sh")
+if [ "$SANDBOX_RELATIVE" != "/tmp/appimage-corpus-sandbox" ]; then
+    fail_test "a relative TMPDIR produced sandbox path $SANDBOX_RELATIVE"
+fi
+SANDBOX_ABSOLUTE=$(env -u APPIMAGE_SANDBOX_DIR TMPDIR="$DIRECTORY_TEMP/abs-tmp" \
+    sh -c '. "$1"; sandbox_directory' _ "$REPOSITORY_ROOT/scripts/lib/corpus-paths.sh")
+if [ "$SANDBOX_ABSOLUTE" != "$DIRECTORY_TEMP/abs-tmp/appimage-corpus-sandbox" ]; then
+    fail_test "an absolute TMPDIR produced sandbox path $SANDBOX_ABSOLUTE"
+fi
+
 run_corpus() {
     env APPIMAGE_CORPUS_DIR="$DIRECTORY_CORPUS" \
         APPIMAGE_SANDBOX_DIR="$DIRECTORY_TEMP/sandbox" \
