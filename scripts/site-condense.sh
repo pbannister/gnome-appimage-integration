@@ -46,6 +46,16 @@ html_escape() {
     sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/"/\&quot;/g'
 }
 
+home_tilde() { # <path>
+    if [ -n "${HOME:-}" ]; then
+        case "$1" in
+            "$HOME") printf '~'; return 0 ;;
+            "$HOME"/*) printf '~/%s' "${1#"$HOME"/}"; return 0 ;;
+        esac
+    fi
+    printf '%s' "$1"
+}
+
 # page: wrap the given content file in the site template.
 # Usage: page TITLE CONTENT_FILE OUTPUT_FILE
 page() {
@@ -327,8 +337,8 @@ print("%s\t%s\t%s" % (name, data.get("version") or "(none)", data.get("mode") or
                 printf '  <tr><td>%s</td><td>%s</td><td><code>%s</code></td><td><code>%s</code></td><td>%s</td></tr>\n' \
                     "$(printf '%s' "$name" | html_escape)" \
                     "$(printf '%s' "$version" | html_escape)" \
-                    "$(printf '%s' "$appimage" | sed "s|$HOME|~|" | html_escape)" \
-                    "$(printf '%s' "$launcher" | sed "s|$HOME|~|" | html_escape)" \
+                    "$(home_tilde "$appimage" | html_escape)" \
+                    "$(home_tilde "$launcher" | html_escape)" \
                     "$(printf '%s' "$state" | html_escape)"
             done < "$file_listing"
             echo '</table>'

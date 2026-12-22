@@ -76,6 +76,33 @@ fi
 grep -qF 'href="records-03 &amp; more.html"' "$DIRECTORY_REPOSITORY/site.out/records.html" \
     || fail_test "the records index did not escape the href: $(cat "$DIRECTORY_REPOSITORY/site.out/records.html")"
 
+echo "=== the app-images page escapes a home path with sed metacharacters ==="
+DIRECTORY_WEIRD_HOME="$DIRECTORY_TEMP/home|pipe"
+DIRECTORY_WEIRD_TOOL="$DIRECTORY_REPOSITORY/dataflow.out/build/appimage-integrate"
+FAKE_HOME_IMAGE="$DIRECTORY_WEIRD_HOME/Applications/Probe.AppImage"
+FAKE_HOME_LAUNCHER="$DIRECTORY_WEIRD_HOME/.local/share/applications/probe.desktop"
+mkdir -p "$(dirname -- "$DIRECTORY_WEIRD_TOOL")"
+cat > "$DIRECTORY_WEIRD_TOOL" <<EOF
+#!/bin/sh
+if [ "\$1" = "list" ]; then
+    printf 'id\t%s\t%s\t\n' "$FAKE_HOME_IMAGE" "$FAKE_HOME_LAUNCHER"
+else
+    printf '{"name":"Probe App","version":"1.0","mode":"new integration"}\n'
+fi
+EOF
+chmod 755 "$DIRECTORY_WEIRD_TOOL"
+HOME="$DIRECTORY_WEIRD_HOME" TMPDIR="$DIRECTORY_TEMP/tmp" \
+    PATH="$DIRECTORY_TEMP/bin:$PATH" \
+    sh "$DIRECTORY_REPOSITORY/scripts/site-condense.sh" \
+    > "$DIRECTORY_TEMP/build-home.txt" 2>&1 \
+    || fail_test "site-condense failed with a HOME containing a pipe: $(cat "$DIRECTORY_TEMP/build-home.txt")"
+grep -qF '~/Applications/Probe.AppImage' \
+    "$DIRECTORY_REPOSITORY/site.out/appimages.html" \
+    || fail_test "the app-images page did not replace the home prefix: $(cat "$DIRECTORY_REPOSITORY/site.out/appimages.html")"
+grep -qF '~/.local/share/applications/probe.desktop' \
+    "$DIRECTORY_REPOSITORY/site.out/appimages.html" \
+    || fail_test "the app-images page did not replace the launcher home prefix"
+
 echo "=== temporary files are cleaned when a page cannot be written ==="
 FILE_COLLIDE="$DIRECTORY_REPOSITORY/site.out/records-01-heading.html"
 rm -f "$FILE_COLLIDE"

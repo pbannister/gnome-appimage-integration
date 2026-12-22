@@ -2,6 +2,10 @@
 
 ## Pending
 
+* [x] escape the home prefix in `site-condense.sh`: the app-images page replaces `$HOME` without treating it as a `sed` expression, with a test using a home path containing `|` in `tests/01-site-condense.sh` (2026-12-21).
+* [ ] validate the source archive layout before building: `scripts/install.sh` requires exactly one top-level project directory containing `scripts/program-build.sh` and `scripts/program-install.sh`, with a test in `tests/03-release-install.sh` (2026-12-21).
+* [ ] make local corpus copies executable: `scripts/corpus-fetch.sh` installs local sources and `~/Applications` seeds through a temporary file with mode 755 like downloads, with a mode test in `tests/07-corpus-fetch.sh` (2026-12-21).
+
 * [x] clean up `site-condense.sh` temporary files on failure: temporary lists and pages live in one removable directory and an exit trap deletes them when a page cannot be written, with a test in `tests/01-site-condense.sh` (2026-12-21).
 * [x] reject oversized extended ELF section counts: `appimage_reader_read` refuses an extended section count above the limit before narrowing it to 32 bits, with a unit test in `tests/appimage_reader_test.cpp` (2026-12-21).
 * [x] stop `desktop_exec_program` at tabs as well as spaces: the Exec first-token parser handles both separators with a unit test in `tests/desktop_entry_reader_test.cpp` (2026-12-21).
