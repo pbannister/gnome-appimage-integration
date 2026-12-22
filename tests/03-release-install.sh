@@ -486,6 +486,35 @@ fi
 grep -q 'source archive is not shaped as expected' "$DIRECTORY_TEMP/source-incomplete.txt" \
     || fail_test "the refusal does not name the source archive shape: $(cat "$DIRECTORY_TEMP/source-incomplete.txt")"
 
+echo "=== a source build that installs no tools is refused ==="
+python3 - "$DIRECTORY_TEMP/source-noop.tar.gz" <<'PYTHON'
+import io
+import sys
+import tarfile
+
+with tarfile.open(sys.argv[1], "w:gz") as archive:
+    for name in ("gnome-appimage-integration-noop/scripts/program-build.sh",
+                 "gnome-appimage-integration-noop/scripts/program-install.sh"):
+        data = b"#!/bin/sh\nexit 0\n"
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        info.mode = 0o755
+        archive.addfile(info, io.BytesIO(data))
+PYTHON
+if env -u DESKTOPINTEGRATION HOME="$DIRECTORY_HOME" \
+        XDG_DATA_HOME="$DIRECTORY_HOME/.local/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_HOME/.config" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/xdgshare" \
+        TMPDIR="$DIRECTORY_TEMP/tmp" PATH="$DIRECTORY_FAKE_CURL:$PATH" \
+        FAKE_SOURCE_ARCHIVE="$DIRECTORY_TEMP/source-noop.tar.gz" \
+        PREFIX="$DIRECTORY_TEMP/prefix-source-noop" \
+        APPIMAGE_INTEGRATION_NO_HANDLER=1 \
+        /bin/sh "$REPOSITORY_ROOT/scripts/install.sh" > "$DIRECTORY_TEMP/source-noop.txt" 2>&1; then
+    fail_test "the installer accepted a source build that installed no tools"
+fi
+grep -q 'the build did not install appimage-inspect' "$DIRECTORY_TEMP/source-noop.txt" \
+    || fail_test "the refusal does not name the missing built tool: $(cat "$DIRECTORY_TEMP/source-noop.txt")"
+
 echo "=== a local tarball can be installed without a network ==="
 DIRECTORY_PREFIX_FOUR="$DIRECTORY_TEMP/prefix-four"
 DIRECTORY_HOME_FOUR="$DIRECTORY_TEMP/home-four"

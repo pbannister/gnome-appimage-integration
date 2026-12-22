@@ -227,6 +227,10 @@ build_from_source() {
         sh scripts/program-build.sh
         PREFIX="$PREFIX" sh scripts/program-install.sh
     ) || fail "the build failed"
+    for program_name in appimage-inspect desktop-inspect appimage-integrate; do
+        [ -x "$PREFIX/bin/$program_name" ] \
+            || fail "the build did not install $program_name"
+    done
 }
 
 # ---------------------------------------------------------------------------

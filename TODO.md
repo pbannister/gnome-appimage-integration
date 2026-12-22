@@ -2,6 +2,10 @@
 
 ## Pending
 
+* [x] verify programs installed by the source build: `scripts/install.sh` refuses when `scripts/program-install.sh` leaves any of the three required tools missing from `$PREFIX/bin`, with a test in `tests/03-release-install.sh` (2026-12-22).
+* [ ] detect nested unlisted directories on the rules import fast path: `scripts/rules-import.sh` checks every directory under `common.in/`, not only top-level ones, so an unlisted nested directory triggers reimport, with a test in `tests/08-rules-import-archive.sh` (2026-12-22).
+* [ ] refuse colliding page names in `site-condense.sh`: two markdown files that flatten to the same output path fail with an error instead of one overwriting the other, with a test in `tests/01-site-condense.sh` (2026-12-22).
+
 * [x] reject path components in offered AppImage names: `is_usable_offered_name` refuses a zsync or release `Filename` containing `/` or `\` instead of checking only its basename, with a test in `tests/97-update-check.sh` (2026-12-22).
 * [x] ignore a relative `TMPDIR` for the corpus sandbox: `scripts/lib/corpus-paths.sh` uses `/tmp/appimage-corpus-sandbox` when `TMPDIR` is not absolute, with a test in `tests/07-corpus-run.sh` (2026-12-22).
 * [x] detect extra directories on the rules import fast path: `scripts/rules-import.sh` treats `common.in/` as stale when it holds an unlisted top-level directory, with a test in `tests/08-rules-import-archive.sh` (2026-12-22).
