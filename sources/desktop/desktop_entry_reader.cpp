@@ -235,7 +235,7 @@ std::string desktop_exec_program(const std::string &s_exec) {
         return {};
     }
     if ('"' != s_trimmed[0]) {
-        const std::size_t i_space = s_trimmed.find(' ');
+        const std::size_t i_space = s_trimmed.find_first_of(" \t");
         return std::string::npos == i_space ? s_trimmed : s_trimmed.substr(0, i_space);
     }
     std::string s_result;

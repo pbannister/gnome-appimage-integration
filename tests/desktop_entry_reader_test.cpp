@@ -10,6 +10,7 @@ using gnome_appimage::desktop::desktop_entry_diagnostic_o;
 using gnome_appimage::desktop::desktop_entry_file_o;
 using gnome_appimage::desktop::desktop_entry_reader_c;
 using gnome_appimage::desktop::desktop_entry_severity_e;
+using gnome_appimage::desktop::desktop_exec_program;
 using gnome_appimage::desktop::exec_deprecated_field_codes;
 using gnome_appimage::desktop::exec_field_codes;
 using gnome_appimage::desktop::locale_match_candidates;
@@ -237,6 +238,10 @@ void test_exec_field_codes() {
     CHECK(2 == o_deprecated.size());
     CHECK("%d" == o_deprecated[0]);
     CHECK("%n" == o_deprecated[1]);
+
+    CHECK("fooview" == desktop_exec_program("fooview\t--flag"));
+    CHECK("fooview" == desktop_exec_program("  fooview  --flag  "));
+    CHECK("Foo Viewer" == desktop_exec_program("\"Foo Viewer\" --flag"));
 }
 
 void test_sample_files(const std::string &s_repository_root) {
