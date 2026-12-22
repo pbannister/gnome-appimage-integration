@@ -66,10 +66,48 @@ constexpr int MAXIMUM_REMEMBERED_SIZE = 16384;
 // Autosave, so a size is never lost when the close path does not run.
 constexpr unsigned int AUTOSAVE_SECONDS = 2;
 constexpr std::size_t MAX_TOOL_OUTPUT_BYTES = 16U << 20;
+// A readable column measure for prose paragraphs: at most 66 characters per line.
+// A narrow window still wraps sooner; a wide one stops at this measure.
+constexpr std::size_t PROSE_MEASURE_CHARS = 66;
 
 std::string environment_value(const char *s_name) {
     const char *s_value = std::getenv(s_name);
     return nullptr == s_value ? std::string() : std::string(s_value);
+}
+
+// Wrap a prose paragraph between words at a readable character measure, keeping
+// explicit paragraph breaks.  GtkLabel wraps at its allocated width; pre-wrapping
+// caps a wide window at the measure, while the label's own wrap handles a narrower one.
+std::string wrap_prose_paragraph(const std::string &s_text, std::size_t u_measure) {
+    std::ostringstream o_output;
+    std::istringstream o_paragraphs(s_text);
+    std::string s_paragraph;
+    bool b_first_paragraph = true;
+    while (std::getline(o_paragraphs, s_paragraph)) {
+        if (!s_paragraph.empty() && '\r' == s_paragraph.back()) {
+            s_paragraph.pop_back();
+        }
+        if (!b_first_paragraph) {
+            o_output << '\n';
+        }
+        b_first_paragraph = false;
+        std::istringstream o_words(s_paragraph);
+        std::string s_word;
+        std::string s_line;
+        while (o_words >> s_word) {
+            if (s_line.empty()) {
+                s_line = s_word;
+            } else if (s_line.size() + 1 + s_word.size() <= u_measure) {
+                s_line += ' ';
+                s_line += s_word;
+            } else {
+                o_output << s_line << '\n';
+                s_line = s_word;
+            }
+        }
+        o_output << s_line;
+    }
+    return o_output.str();
 }
 
 std::string join_path(const std::string &s_directory, const std::string &s_name) {
@@ -1201,6 +1239,11 @@ public:
         // Whether an Inspect report is on its way, so a test can read that the
         // window stayed responsive while the tool worked.
         o_out << "=== inspect: " << (b_inspect_running_ ? "running" : "idle") << " ===\n";
+        o_out << "=== status fix: "
+              << (nullptr != p_status_fix_button_ && gtk_widget_get_visible(p_status_fix_button_)
+                      ? "shown"
+                      : "hidden")
+              << " ===\n";
         // What assistive technology gets: a stable window title and explicit
         // accessible names/descriptions and associations for the controls.
         const char *s_window_title = gtk_window_get_title(GTK_WINDOW(p_window_));
@@ -1335,16 +1378,25 @@ public:
         o_out << "=== Actions ===\n" << activator_tab_text(tab_e::actions);
         o_out << "\n=== About ===\n" << activator_about_name() << "\n" << activator_about_project() << "\n"
               << activator_inspector_version() << "\n" << activator_about_url() << "\n\n";
-        o_out << "=== About window ===\n" << activator_about_window_text() << "\n";
-        o_out << "=== about fix: "
-              << (activator_fix_window_class_offered() ? "shown" : "hidden") << " ===\n";
         const std::vector<std::string> o_explanations = activator_explanations();
         o_out << "=== about explanations: "
               << (o_explanations.empty() ? std::string("(none)")
                                          : std::to_string(o_explanations.size()))
               << " ===\n";
         for (const std::string &s_explanation : o_explanations) {
-            o_out << "  explanation: " << s_explanation << "\n";
+            std::istringstream o_lines(
+                wrap_prose_paragraph(s_explanation, PROSE_MEASURE_CHARS));
+            std::string s_line;
+            bool b_first = true;
+            while (std::getline(o_lines, s_line)) {
+                if (b_first) {
+                    o_out << "  explanation: ";
+                    b_first = false;
+                } else {
+                    o_out << "               ";
+                }
+                o_out << s_line << "\n";
+            }
         }
     }
 
@@ -1520,7 +1572,7 @@ private:
         }
         if (s_expected.empty()) {
             return "The application is running and reports window class \"" + o_running_.s_class
-                   + "\"; no StartupWMClass is expected yet. See About to fix it.";
+                   + "\"; no StartupWMClass is expected yet. Use Fix window class.";
         }
         if (activator_running_class_matches()) {
             return "The application is running and the expected window class \"" + s_expected
@@ -1528,10 +1580,10 @@ private:
         }
         return "The application is running and reports window class \"" + o_running_.s_class
                + "\"; the expected window class \"" + s_expected
-               + "\" is not present. See About to fix it.";
+               + "\" is not present. Use Fix window class.";
     }
 
-    std::string activator_about_window_text() const {
+    std::string activator_window_status_text() const {
         std::ostringstream o_text;
         o_text << "Application running: " << (o_running_.b_running ? "yes" : "no") << '\n';
         if (o_running_.s_class.empty()) {
@@ -1803,25 +1855,6 @@ private:
                        "Open the gnome-appimage-integration repository on GitHub.");
         gtk_box_append(GTK_BOX(p_page), p_link_);
 
-        gtk_box_append(GTK_BOX(p_page), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
-
-        GtkWidget *p_window_heading = gtk_label_new(nullptr);
-        gtk_label_set_markup(GTK_LABEL(p_window_heading),
-                             "<span weight='bold'>Application window</span>");
-        gtk_label_set_xalign(GTK_LABEL(p_window_heading), 0.0F);
-        gtk_box_append(GTK_BOX(p_page), p_window_heading);
-        p_about_window_label_ = activator_make_label("", true);
-        gtk_label_set_selectable(GTK_LABEL(p_about_window_label_), TRUE);
-        gtk_box_append(GTK_BOX(p_page), p_about_window_label_);
-        p_about_fix_button_ = gtk_button_new_with_label("Fix window class");
-        gtk_widget_set_halign(p_about_fix_button_, GTK_ALIGN_START);
-        accessible_set(p_about_fix_button_, "Fix window class",
-                       action_description(action_e::fix_window_class));
-        g_signal_connect(p_about_fix_button_, "clicked",
-                         G_CALLBACK(activator_on_about_fix_clicked), this);
-        gtk_widget_set_visible(p_about_fix_button_, FALSE);
-        gtk_box_append(GTK_BOX(p_page), p_about_fix_button_);
-
         p_about_explanations_box_ = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
         gtk_box_append(GTK_BOX(p_page), p_about_explanations_box_);
 
@@ -1833,6 +1866,7 @@ private:
     }
 
     void activator_add_text_page(const char *s_title, GtkWidget **p_view, GtkTextBuffer **p_buffer) {
+        GtkWidget *p_page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
         GtkWidget *p_scroller = gtk_scrolled_window_new();
         gtk_widget_set_vexpand(p_scroller, TRUE);
         gtk_widget_set_hexpand(p_scroller, TRUE);
@@ -1843,11 +1877,22 @@ private:
         gtk_text_view_set_top_margin(GTK_TEXT_VIEW(*p_view), 6);
         gtk_text_view_set_left_margin(GTK_TEXT_VIEW(*p_view), 6);
         gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(p_scroller), *p_view);
+        gtk_box_append(GTK_BOX(p_page), p_scroller);
         *p_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(*p_view));
         const std::string s_name = s_title;
         std::string s_description = "Log written by the activator.";
         if ("Status" == s_name) {
             s_description = "Current state of this AppImage, update progress, and results.";
+            p_status_fix_button_ = gtk_button_new_with_label("Fix window class");
+            gtk_widget_set_halign(p_status_fix_button_, GTK_ALIGN_START);
+            gtk_widget_set_margin_start(p_status_fix_button_, 6);
+            gtk_widget_set_margin_bottom(p_status_fix_button_, 6);
+            accessible_set(p_status_fix_button_, "Fix window class",
+                           action_description(action_e::fix_window_class));
+            g_signal_connect(p_status_fix_button_, "clicked",
+                             G_CALLBACK(activator_on_status_fix_clicked), this);
+            gtk_widget_set_visible(p_status_fix_button_, FALSE);
+            gtk_box_append(GTK_BOX(p_page), p_status_fix_button_);
         } else if ("Discovered" == s_name) {
             s_description = "Facts read from this AppImage and the existing integrations.";
         } else if ("Actions" == s_name) {
@@ -1858,7 +1903,7 @@ private:
         gtk_accessible_update_relation(GTK_ACCESSIBLE(*p_view),
                                        GTK_ACCESSIBLE_RELATION_LABELLED_BY,
                                        GTK_ACCESSIBLE(p_tab_label), NULL, -1);
-        gtk_notebook_append_page(GTK_NOTEBOOK(p_notebook_), p_scroller, p_tab_label);
+        gtk_notebook_append_page(GTK_NOTEBOOK(p_notebook_), p_page, p_tab_label);
     }
 
     void activator_clear_container(GtkWidget *p_container) {
@@ -2394,6 +2439,7 @@ private:
             o_text << "\nThe managed copy lives at:\n  " << s_installed << '\n';
         }
         o_text << '\n' << activator_running_status_sentence() << '\n';
+        o_text << activator_window_status_text() << '\n';
         return o_text.str();
     }
 
@@ -2499,6 +2545,10 @@ private:
     void activator_refresh_status() {
         s_status_notice_line_ = s_update_notice_;
         activator_set_tab(tab_e::status, activator_compose_status());
+        if (nullptr != p_status_fix_button_) {
+            gtk_widget_set_visible(p_status_fix_button_,
+                                   activator_fix_window_class_offered() ? TRUE : FALSE);
+        }
     }
 
     void activator_refresh_discovered() {
@@ -2506,14 +2556,6 @@ private:
     }
 
     void activator_refresh_about() {
-        if (nullptr != p_about_window_label_) {
-            const std::string s_text = activator_about_window_text();
-            gtk_label_set_text(GTK_LABEL(p_about_window_label_), s_text.c_str());
-        }
-        if (nullptr != p_about_fix_button_) {
-            gtk_widget_set_visible(p_about_fix_button_,
-                                   activator_fix_window_class_offered() ? TRUE : FALSE);
-        }
         if (nullptr == p_about_explanations_box_) {
             return;
         }
@@ -2522,13 +2564,21 @@ private:
         if (o_explanations.empty()) {
             return;
         }
+        gtk_box_append(GTK_BOX(p_about_explanations_box_),
+                       gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
         GtkWidget *p_heading = gtk_label_new(nullptr);
         gtk_label_set_markup(GTK_LABEL(p_heading), "<span weight='bold'>Explanations</span>");
         gtk_label_set_xalign(GTK_LABEL(p_heading), 0.0F);
         gtk_box_append(GTK_BOX(p_about_explanations_box_), p_heading);
         for (const std::string &s_explanation : o_explanations) {
-            GtkWidget *p_explanation = activator_make_label(s_explanation, true);
+            const std::string s_wrapped =
+                wrap_prose_paragraph(s_explanation, PROSE_MEASURE_CHARS);
+            GtkWidget *p_explanation = activator_make_label(s_wrapped, true);
             gtk_label_set_selectable(GTK_LABEL(p_explanation), TRUE);
+            gtk_label_set_max_width_chars(GTK_LABEL(p_explanation),
+                                          static_cast<int>(PROSE_MEASURE_CHARS));
+            gtk_widget_set_halign(p_explanation, GTK_ALIGN_START);
+            gtk_widget_set_hexpand(p_explanation, FALSE);
             gtk_box_append(GTK_BOX(p_about_explanations_box_), p_explanation);
         }
     }
@@ -2562,7 +2612,7 @@ private:
         return G_SOURCE_REMOVE;
     }
 
-    static void activator_on_about_fix_clicked(GtkButton *p_button, gpointer p_data) {
+    static void activator_on_status_fix_clicked(GtkButton *p_button, gpointer p_data) {
         static_cast<void>(p_button);
         static_cast<activator_c *>(p_data)->activator_on_fix_window_class();
     }
@@ -3425,9 +3475,8 @@ private:
     GtkWidget *p_name_entry_ = nullptr;
     GtkWidget *p_link_ = nullptr;
     GtkWidget *p_about_page_ = nullptr;
-    GtkWidget *p_about_window_label_ = nullptr;
-    GtkWidget *p_about_fix_button_ = nullptr;
     GtkWidget *p_about_explanations_box_ = nullptr;
+    GtkWidget *p_status_fix_button_ = nullptr;
     running_application_o o_running_;
     GtkWidget *p_button_box_ = nullptr;
     GtkWidget *p_notebook_ = nullptr;

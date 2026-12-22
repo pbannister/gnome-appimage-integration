@@ -1131,41 +1131,62 @@ STUB_EXPLANATIONS="StartupWMClass tells the dock which window belongs to the lau
     run_driven --activate back > "$DIRECTORY_TEMP/about-explanations.txt" 2>&1
 grep -q '^=== about explanations: 2 ===$' "$DIRECTORY_TEMP/about-explanations.txt" \
     || fail_test "the About panel did not report the tool's explanations: $(sed -n '/^=== About ===/,$p' "$DIRECTORY_TEMP/about-explanations.txt")"
-grep -q '^  explanation: StartupWMClass tells the dock which window belongs to the launcher' \
+grep -q '^  explanation: StartupWMClass tells the dock ' \
     "$DIRECTORY_TEMP/about-explanations.txt" \
     || fail_test "the StartupWMClass explanation is not on the About panel"
 grep -q '^  explanation: AppDir conformance findings are advisory.' \
     "$DIRECTORY_TEMP/about-explanations.txt" \
     || fail_test "the AppDir explanation is not on the About panel"
+# The explanatory paragraphs are wrapped at a readable measure, at most 66 characters
+# per line, even when the window is wider.
+awk '
+    /^=== about explanations: 2 ===$/ { in_explanations = 1; next }
+    /^=== / { in_explanations = 0 }
+    in_explanations && /^  explanation: / { content = substr($0, 16) }
+    in_explanations && /^               / { content = substr($0, 16) }
+    in_explanations && (/^  explanation: / || /^               /) && length(content) > 66 {
+        bad = 1
+    }
+    END { exit bad ? 0 : 1 }
+' "$DIRECTORY_TEMP/about-explanations.txt" \
+    && fail_test "an explanatory paragraph line is longer than 66 characters: $(sed -n '/^=== about explanations:/,$p' "$DIRECTORY_TEMP/about-explanations.txt")"
 
-echo "=== the window notes a running application and a matching class ==="
+echo "=== the window notes a running application and a matching class in Status ==="
 STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeReal STUB_WINDOW_CLASS=ProbeReal \
     run_driven --activate back > "$DIRECTORY_TEMP/running-match.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/running-match.txt" \
+    > "$DIRECTORY_TEMP/running-match-status.txt"
 grep -q '^The application is running and the expected window class "ProbeReal" is present.$' \
-    "$DIRECTORY_TEMP/running-match.txt" \
-    || fail_test "Status did not note the running application and matching class: $(sed -n '/^=== Status ===/,/^=== Discovered ===/p' "$DIRECTORY_TEMP/running-match.txt")"
-sed -n '/^=== About window ===$/,/^=== about fix:/p' "$DIRECTORY_TEMP/running-match.txt" \
-    > "$DIRECTORY_TEMP/running-match-about.txt"
-grep -qx 'Application running: yes' "$DIRECTORY_TEMP/running-match-about.txt" \
-    || fail_test "About does not say the application is running"
-grep -q '^Window class present: ProbeReal' "$DIRECTORY_TEMP/running-match-about.txt" \
-    || fail_test "About does not report the running window class"
-grep -qx 'Expected window class: ProbeReal' "$DIRECTORY_TEMP/running-match-about.txt" \
-    || fail_test "About does not report the expected window class"
-grep -qx 'Window class match: yes' "$DIRECTORY_TEMP/running-match-about.txt" \
-    || fail_test "About does not report the matching class"
-grep -q '^=== about fix: hidden ===$' "$DIRECTORY_TEMP/running-match.txt" \
+    "$DIRECTORY_TEMP/running-match-status.txt" \
+    || fail_test "Status did not note the running application and matching class: $(cat "$DIRECTORY_TEMP/running-match-status.txt")"
+grep -qx 'Application running: yes' "$DIRECTORY_TEMP/running-match-status.txt" \
+    || fail_test "Status does not say the application is running"
+grep -q '^Window class present: ProbeReal' "$DIRECTORY_TEMP/running-match-status.txt" \
+    || fail_test "Status does not report the running window class"
+grep -qx 'Expected window class: ProbeReal' "$DIRECTORY_TEMP/running-match-status.txt" \
+    || fail_test "Status does not report the expected window class"
+grep -qx 'Window class match: yes' "$DIRECTORY_TEMP/running-match-status.txt" \
+    || fail_test "Status does not report the matching class"
+grep -q '^=== status fix: hidden ===$' "$DIRECTORY_TEMP/running-match.txt" \
     || fail_test "Fix is offered although the running class already matches"
+if sed -n '/^=== About ===$/,/^=== showing:/p' "$DIRECTORY_TEMP/running-match.txt" \
+    | grep -q 'Application running:'; then
+    fail_test "the running application status still appears in About"
+fi
 
-echo "=== a mismatch is reported and Fix writes the running class ==="
+echo "=== a mismatch is reported in Status and Fix writes the running class ==="
 : > "$FILE_RECORD"
 STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeExpected STUB_WINDOW_CLASS=ProbeReal \
     run_driven --activate report,fix-window-class > "$DIRECTORY_TEMP/running-mismatch.txt" 2>&1
 grep -q 'the expected window class "ProbeExpected" is not present' \
     "$DIRECTORY_TEMP/running-mismatch.txt" \
     || fail_test "Status did not note the missing expected class: $(sed -n '/^=== Status ===/,/^=== Discovered ===/p' "$DIRECTORY_TEMP/running-mismatch.txt")"
-grep -q '^=== about fix: shown ===$' "$DIRECTORY_TEMP/running-mismatch.txt" \
-    || fail_test "Fix is not offered for a mismatched window class"
+grep -q '^=== status fix: shown ===$' "$DIRECTORY_TEMP/running-mismatch.txt" \
+    || fail_test "Fix is not offered in Status for a mismatched window class"
+if sed -n '/^=== About ===$/,/^=== showing:/p' "$DIRECTORY_TEMP/running-mismatch.txt" \
+    | grep -q 'Fix window class'; then
+    fail_test "the Fix button still appears in About"
+fi
 grep -Fq 'install|--yes|--wm-class|ProbeReal|' "$FILE_RECORD" \
     || fail_test "Fix did not write the running class: $(cat "$FILE_RECORD")"
 grep -q '^Set StartupWMClass=ProbeReal from the running application.$' \
