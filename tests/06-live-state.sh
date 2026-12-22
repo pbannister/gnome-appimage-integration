@@ -99,6 +99,8 @@ printf 'handler_desktop=%s\n' "$DIRECTORY_DATA/applications/appimage-activator.d
 printf '<mime-info/>' > "$DIRECTORY_DATA/gnome-appimage-integration/backup/appimage.xml"
 printf '[Desktop Entry]\nType=Application\nName=My App\nExec=/bin/true\n' \
     > "$DIRECTORY_DATA/gnome-appimage-integration/backup/My App.desktop"
+ln -s /nonexistent-target "$DIRECTORY_DATA/gnome-appimage-integration/0123456789abcdef_orphan.manifest"
+ln -s /nonexistent-target "$DIRECTORY_DATA/gnome-appimage-integration/backup/orphan-link.desktop"
 
 run_sandboxed() {
     env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
@@ -194,7 +196,9 @@ if [ -e "$DIRECTORY_DATA/icons/hicolor/48x48/apps/appimage_01234567_orphan.png" 
 fi
 for file_broken_link in \
     "$DIRECTORY_DATA/mime/packages/0123456789abcdef_brokenlink.xml" \
-    "$DIRECTORY_DATA/icons/hicolor/48x48/apps/appimage_01234567_brokenlink.png"; do
+    "$DIRECTORY_DATA/icons/hicolor/48x48/apps/appimage_01234567_brokenlink.png" \
+    "$DIRECTORY_DATA/gnome-appimage-integration/0123456789abcdef_orphan.manifest" \
+    "$DIRECTORY_DATA/gnome-appimage-integration/backup/orphan-link.desktop"; do
     if [ -e "$file_broken_link" ] || [ -L "$file_broken_link" ]; then
         fail_test "the reset left a dangling integration symlink behind: $file_broken_link"
     fi

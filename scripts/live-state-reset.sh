@@ -182,11 +182,12 @@ sweep "integration icons" "$DIRECTORY_ICONS" \( -type f -o -type l \) -name 'app
 # handler's own record and the MIME definition it backed up belong to the handler, which
 # stays registered -- removing the record while leaving the registration made
 # `handler uninstall` fail with "no handler manifest".
-sweep "records" "$DIRECTORY_STATE" -maxdepth 1 -type f -name '*.manifest' \
-    ! -name 'appimage-activator.manifest' ! -name 'appimage-handler.manifest'
+sweep "records" "$DIRECTORY_STATE" -maxdepth 1 \( -type f -o -type l \) \
+    -name '*.manifest' ! -name 'appimage-activator.manifest' \
+    ! -name 'appimage-handler.manifest'
 if [ -d "$DIRECTORY_STATE/backup" ]; then
-    sweep "displaced-launcher backups" "$DIRECTORY_STATE/backup" -type f \
-        ! -name 'appimage.xml'
+    sweep "displaced-launcher backups" "$DIRECTORY_STATE/backup" \
+        \( -type f -o -type l \) ! -name 'appimage.xml'
 fi
 
 say "$count_swept leftover file(s)"
