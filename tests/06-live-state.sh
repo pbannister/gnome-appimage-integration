@@ -87,6 +87,8 @@ printf '[Desktop Entry]\nType=Application\nName=AppImage Activator\nExec=/bin/tr
     > "$DIRECTORY_DATA/applications/appimage-activator.desktop"
 printf '<mime-info/>' > "$DIRECTORY_DATA/mime/packages/0123456789abcdef_orphan.xml"
 printf 'png' > "$DIRECTORY_DATA/icons/hicolor/48x48/apps/appimage_01234567_orphan.png"
+ln -s /nonexistent-target "$DIRECTORY_DATA/mime/packages/0123456789abcdef_brokenlink.xml"
+ln -s /nonexistent-target "$DIRECTORY_DATA/icons/hicolor/48x48/apps/appimage_01234567_brokenlink.png"
 
 # The handler's record and the MIME definition it backed up.  Both belong to the handler,
 # which stays registered, so both must survive a reset -- removing the record while
@@ -190,6 +192,13 @@ fi
 if [ -e "$DIRECTORY_DATA/icons/hicolor/48x48/apps/appimage_01234567_orphan.png" ]; then
     fail_test "the reset left an orphaned icon behind"
 fi
+for file_broken_link in \
+    "$DIRECTORY_DATA/mime/packages/0123456789abcdef_brokenlink.xml" \
+    "$DIRECTORY_DATA/icons/hicolor/48x48/apps/appimage_01234567_brokenlink.png"; do
+    if [ -e "$file_broken_link" ] || [ -L "$file_broken_link" ]; then
+        fail_test "the reset left a dangling integration symlink behind: $file_broken_link"
+    fi
+done
 # Another tool's files, and the shared definition, are not this tool's to remove.
 for file_kept in "$DIRECTORY_DATA/applications/other-tool.desktop" \
     "$DIRECTORY_DATA/applications/appimage-activator.desktop" \

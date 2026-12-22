@@ -58,7 +58,7 @@ run() {
 }
 
 remove() { # <path>
-    [ -e "$1" ] || return 0
+    [ -e "$1" ] || [ -L "$1" ] || return 0
     echo "  remove: $1"
     [ 1 -eq "$DRY_RUN" ] || rm -rf "$1"
 }
@@ -160,12 +160,13 @@ if [ -d "$DIRECTORY_APPLICATIONS" ]; then
 fi
 
 # Per-AppImage MIME definitions: <16 hex>[_<name>].xml, and the older <hex>-<n>_<name>.xml.
-sweep "per-AppImage MIME definitions" "$DIRECTORY_MIME" -maxdepth 1 -type f \
+sweep "per-AppImage MIME definitions" "$DIRECTORY_MIME" -maxdepth 1 \
+    \( -type f -o -type l \) \
     \( -name '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]_*.xml' \
     -o -name '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-*_*.xml' \)
 
 # Icons: appimage_<hex>_<name>.<ext>, the name every integration's icons carry.
-sweep "integration icons" "$DIRECTORY_ICONS" -type f -name 'appimage_[0-9a-f]*'
+sweep "integration icons" "$DIRECTORY_ICONS" \( -type f -o -type l \) -name 'appimage_[0-9a-f]*'
 
 # Records and the backup of launchers they displaced.  Three kinds of file in here are
 # not integration state and stay: ui.json is the window's size and position, and the
