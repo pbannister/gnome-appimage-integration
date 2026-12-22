@@ -293,6 +293,12 @@ import sys
 import tarfile
 
 with tarfile.open(sys.argv[1], "w:gz") as archive:
+    for name in ("bin/appimage-inspect", "bin/desktop-inspect", "bin/appimage-integrate"):
+        data = b"#!/bin/sh\n"
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        info.mode = 0o755
+        archive.addfile(info, io.BytesIO(data))
     data = b"escaped\n"
     info = tarfile.TarInfo("../escaped.txt")
     info.size = len(data)
@@ -343,6 +349,24 @@ grep -q 'does not contain bin/appimage-integrate' "$DIRECTORY_TEMP/incomplete.tx
     || fail_test "the refusal does not name the missing program: $(cat "$DIRECTORY_TEMP/incomplete.txt")"
 if [ -e "$DIRECTORY_TEMP/prefix-incomplete" ]; then
     fail_test "the incomplete tarball wrote into the prefix before being refused"
+fi
+
+echo "=== the unsafe-path check works in a restricted PATH without grep ==="
+if env -u DESKTOPINTEGRATION HOME="$DIRECTORY_HOME" \
+        XDG_DATA_HOME="$DIRECTORY_HOME/.local/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_HOME/.config" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/xdgshare" \
+        TMPDIR="$DIRECTORY_TEMP/tmp" PATH="$DIRECTORY_TOOLS" \
+        PREFIX="$DIRECTORY_TEMP/prefix-evil-restricted" \
+        APPIMAGE_INTEGRATION_TARBALL="$DIRECTORY_TEMP/evil.tar.gz" \
+        APPIMAGE_INTEGRATION_NO_HANDLER=1 \
+        /bin/sh "$REPOSITORY_ROOT/scripts/install.sh" > "$DIRECTORY_TEMP/evil-restricted.txt" 2>&1; then
+    fail_test "the installer accepted an unsafe tarball when PATH had no grep"
+fi
+grep -q 'unsafe path' "$DIRECTORY_TEMP/evil-restricted.txt" \
+    || fail_test "the restricted-PATH refusal does not name the unsafe path: $(cat "$DIRECTORY_TEMP/evil-restricted.txt")"
+if [ -e "$DIRECTORY_TEMP/escaped.txt" ]; then
+    fail_test "the unsafe tarball wrote outside the prefix in a restricted PATH"
 fi
 
 echo "=== a tarball containing a symlink is refused ==="

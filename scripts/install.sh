@@ -142,10 +142,14 @@ verify_tarball() { # <tarball> <sums-file>
 
 check_tarball() { # <tarball>
     file_tarball=$1
+    command -v awk > /dev/null 2>&1 || fail "awk is needed to check the tarball"
     # Refuse an archive that could write outside its destination before unpacking anything.
     members_tarball=$(tar --list --file "$file_tarball") \
         || fail "cannot read the tarball $file_tarball"
-    if printf '%s\n' "$members_tarball" | grep -Eq '(^|/)\.\.(/|$)|^/'; then
+    if printf '%s\n' "$members_tarball" | awk '
+        /(^|\/)\.\.(\/|$)|^\// { found = 1 }
+        END { exit found ? 0 : 1 }
+    '; then
         fail "the tarball contains an unsafe path"
     fi
     verbose_members=$(tar --list --verbose --file "$file_tarball") \
