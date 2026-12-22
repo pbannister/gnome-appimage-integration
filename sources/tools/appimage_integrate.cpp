@@ -5335,7 +5335,19 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
     // Preserve the real previous defaults when our own handler is re-installed,
     // including across the rename, when they live in the pre-rename manifest.
     for (const std::string &s_type : o_types) {
-        std::string s_previous = capture_command({"xdg-mime", "query", "default", s_type});
+        std::string s_previous;
+        int i_query_status = -1;
+        if (!capture_command_stdout({"xdg-mime", "query", "default", s_type}, s_previous,
+                                    i_query_status)
+            || 0 != i_query_status) {
+            std::cerr << "error: xdg-mime could not query the current default for "
+                      << s_type << '\n';
+            return EXIT_ERROR;
+        }
+        while (!s_previous.empty()
+               && ('\n' == s_previous.back() || '\r' == s_previous.back())) {
+            s_previous.pop_back();
+        }
         if (HANDLER_DESKTOP_ID == s_previous || HANDLER_LEGACY_DESKTOP_ID == s_previous) {
             const auto o_old = o_previous_by_type.find(s_type);
             if (o_previous_by_type.end() != o_old && !o_old->second.empty()) {
