@@ -34,6 +34,12 @@ FILE_TEMPLATE="$DIRECTORY_INPUT/template.html"
 COMMENT_MARKER='<!-- SITE-CONTENT -->'
 
 mkdir -p "$DIRECTORY_OUTPUT"
+DIRECTORY_TEMP_FILES=$(mktemp -d)
+trap 'rm -rf "$DIRECTORY_TEMP_FILES"' EXIT HUP INT TERM
+
+make_temp_file() {
+    mktemp "$DIRECTORY_TEMP_FILES/tmp.XXXXXX"
+}
 
 # html_escape: escape & < > " for safe inclusion in HTML text and attributes.
 html_escape() {
@@ -180,7 +186,7 @@ flat_name() {
 publish_tree() {
     dir=$1
     [ -d "$dir" ] || return 0
-    file_list=$(mktemp)
+    file_list=$(make_temp_file)
     find "$dir" -name '*.md' -type f | sort > "$file_list"
     while IFS= read -r file; do
         [ -n "$file" ] || continue
@@ -188,7 +194,7 @@ publish_tree() {
         base=$(flat_name "$rel")
         heading=$(first_heading "$file")
         [ -n "$heading" ] || heading=$(basename "$rel")
-        tmp_page=$(mktemp)
+        tmp_page=$(make_temp_file)
         md_to_html "$file" > "$tmp_page"
         page "$heading" "$tmp_page" "$DIRECTORY_OUTPUT/$base.html"
         rm -f "$tmp_page"
@@ -203,8 +209,8 @@ map_tree() {
     title=$1
     dir=$2
     output=$3
-    tmp_index=$(mktemp)
-    file_list=$(mktemp)
+    tmp_index=$(make_temp_file)
+    file_list=$(make_temp_file)
     if [ -d "$dir" ]; then
         find "$dir" -name '*.md' -type f | sort > "$file_list"
     else
@@ -244,7 +250,7 @@ map_tree() {
 FILE_TODO="$REPOSITORY_ROOT/TODO.md"
 
 # --- todo.html ---------------------------------------------------------------
-tmp_todo=$(mktemp)
+tmp_todo=$(make_temp_file)
 if [ -f "$FILE_TODO" ]; then
     open_items=$(awk '
         /^[*\-] \[ \]/ {
@@ -293,11 +299,11 @@ rm -f "$tmp_todo"
 # An extra page has to appear in pages.txt (site.in/pages.nav), or the homelab nav
 # would not offer it.
 FILE_TOOL="$DIRECTORY_BUILD/appimage-integrate"
-tmp_appimages=$(mktemp)
+tmp_appimages=$(make_temp_file)
 {
     echo '<h1>AppImages on this host</h1>'
     if [ -x "$FILE_TOOL" ]; then
-        file_listing=$(mktemp)
+        file_listing=$(make_temp_file)
         "$FILE_TOOL" list > "$file_listing" 2>/dev/null || true
         count_integrated=$(grep -c . "$file_listing" || true)
         echo "<p>Read from the installed tool at build time: $count_integrated AppImage(s) integrated on this host.</p>"

@@ -76,5 +76,19 @@ fi
 grep -qF 'href="records-03 &amp; more.html"' "$DIRECTORY_REPOSITORY/site.out/records.html" \
     || fail_test "the records index did not escape the href: $(cat "$DIRECTORY_REPOSITORY/site.out/records.html")"
 
+echo "=== temporary files are cleaned when a page cannot be written ==="
+FILE_COLLIDE="$DIRECTORY_REPOSITORY/site.out/records-01-heading.html"
+rm -f "$FILE_COLLIDE"
+mkdir "$FILE_COLLIDE"
+if TMPDIR="$DIRECTORY_TEMP/tmp" HOME="$DIRECTORY_TEMP" \
+    PATH="$DIRECTORY_TEMP/bin:$PATH" \
+    sh "$DIRECTORY_REPOSITORY/scripts/site-condense.sh" \
+    > "$DIRECTORY_TEMP/build-fail.txt" 2>&1; then
+    fail_test "site-condense succeeded although a page path was a directory"
+fi
+if [ -n "$(find "$DIRECTORY_TEMP/tmp" -mindepth 1 -print -quit)" ]; then
+    fail_test "site-condense left temporary files behind: $(find "$DIRECTORY_TEMP/tmp" -mindepth 1 -print -quit)"
+fi
+
 echo '01-site-condense: ok'
 exit 0
