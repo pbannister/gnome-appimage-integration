@@ -83,5 +83,30 @@ if grep -q 'Probe' "$DIRECTORY_SHORT/corpus/fetched.tsv"; then
     fail_test "corpus-fetch recorded a wrong-size download as fetched"
 fi
 
+echo "=== a local source of the wrong size is refused and not copied ==="
+DIRECTORY_LOCAL_HOME="$DIRECTORY_TEMP/local-home"
+mkdir -p "$DIRECTORY_LOCAL_HOME/Applications"
+printf 'short' > "$DIRECTORY_LOCAL_HOME/Applications/Local.AppImage"
+printf 'Local\tlocal:Applications/Local.AppImage\t123\ttest\n' \
+    > "$DIRECTORY_TEMP/list-local.tsv"
+DIRECTORY_LOCAL_CORPUS="$DIRECTORY_TEMP/corpus-local"
+if HOME="$DIRECTORY_LOCAL_HOME" \
+    FAKE_CURL_LOG="$DIRECTORY_TEMP/curl-local.log" \
+    APPIMAGE_CORPUS_DIR="$DIRECTORY_LOCAL_CORPUS" \
+    CORPUS_LIST="$DIRECTORY_TEMP/list-local.tsv" \
+    PATH="$DIRECTORY_BIN:$PATH" \
+    sh "$REPOSITORY_ROOT/scripts/corpus-fetch.sh" \
+    > "$DIRECTORY_TEMP/fetch-local.txt" 2>&1; then
+    fail_test "corpus-fetch succeeded although a local source was the wrong size"
+fi
+grep -q 'is 5 bytes, the list says 123' "$DIRECTORY_TEMP/fetch-local.txt" \
+    || fail_test "the refusal does not name the wrong local size: $(cat "$DIRECTORY_TEMP/fetch-local.txt")"
+if [ -e "$DIRECTORY_LOCAL_CORPUS/appimages/Local.AppImage" ]; then
+    fail_test "corpus-fetch kept a wrong-size local copy"
+fi
+if grep -q 'Local' "$DIRECTORY_LOCAL_CORPUS/corpus/fetched.tsv"; then
+    fail_test "corpus-fetch recorded a wrong-size local copy as fetched"
+fi
+
 echo '07-corpus-fetch: ok'
 exit 0

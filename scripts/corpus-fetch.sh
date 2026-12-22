@@ -90,6 +90,12 @@ while IFS="$(printf '\t')" read -r app url size note; do
             echo "corpus-fetch: $app: $file_source is not there" >&2
             continue
         fi
+        size_source=$(size_of "$file_source")
+        if [ "$size_source" != "$size" ]; then
+            count_failed=$((count_failed + 1))
+            echo "corpus-fetch: $app is $size_source bytes, the list says $size" >&2
+            continue
+        fi
         cp "$file_source" "$file_target"
         count_seeded=$((count_seeded + 1))
         printf '%s\t%s\t%s\t%s\t%s\n' "$app" "$file_target" "$(size_of "$file_target")" \
