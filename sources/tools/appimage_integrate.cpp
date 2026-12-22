@@ -133,6 +133,7 @@ std::string handler_mime_definition() {
 }
 // The length of ".AppImage", used to recognise an AppImage path in a command line.
 constexpr std::size_t APPIMAGE_SUFFIX_LENGTH = 9;
+constexpr std::size_t MAX_COMMAND_OUTPUT_BYTES = 1024U * 1024U;
 
 void print_usage(std::ostream &o_out) {
     o_out << "usage: appimage-integrate <command> [options]\n"
@@ -280,21 +281,37 @@ bool capture_command_stdout(const std::vector<std::string> &o_arguments, std::st
     }
     close(i_pipe[1]);
     char s_buffer[512];
-    ssize_t i_count = 0;
+    bool b_too_large = false;
     while (true) {
-        i_count = read(i_pipe[0], s_buffer, sizeof(s_buffer));
+        const ssize_t i_count = read(i_pipe[0], s_buffer, sizeof(s_buffer));
         if (0 < i_count) {
-            o_output.append(s_buffer, static_cast<std::size_t>(i_count));
-        } else if (0 == i_count || EINTR != errno) {
+            const std::size_t u_count = static_cast<std::size_t>(i_count);
+            if (MAX_COMMAND_OUTPUT_BYTES < o_output.size()
+                || MAX_COMMAND_OUTPUT_BYTES - o_output.size() < u_count) {
+                b_too_large = true;
+                break;
+            }
+            o_output.append(s_buffer, u_count);
+        } else if (0 == i_count) {
+            break;
+        } else if (EINTR != errno) {
             break;
         }
     }
     close(i_pipe[0]);
+    if (b_too_large) {
+        kill(i_child, SIGKILL);
+    }
     int i_wait_status = 0;
     while (0 > waitpid(i_child, &i_wait_status, 0)) {
         if (EINTR != errno) {
             return false;
         }
+    }
+    if (b_too_large) {
+        o_output.clear();
+        i_status = -1;
+        return false;
     }
     i_status = WIFEXITED(i_wait_status) ? WEXITSTATUS(i_wait_status) : -1;
     return true;

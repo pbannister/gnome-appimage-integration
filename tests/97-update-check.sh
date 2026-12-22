@@ -660,6 +660,11 @@ mkdir -p "$DIRECTORY_FAKE_GH"
 cat > "$DIRECTORY_FAKE_GH/gh" <<'FAKEGH'
 #!/bin/sh
 if [ "$1" = "auth" ] && [ "$2" = "token" ]; then
+    if [ -n "${FAKE_GH_HUGE:-}" ]; then
+        trap '' TERM
+        dd if=/dev/zero bs=1024 count=2048 2>/dev/null | tr '\0' 'x'
+        while :; do :; done
+    fi
     if [ -n "${FAKE_GH_OUTPUT:-}" ]; then
         printf '%b' "$FAKE_GH_OUTPUT"
     fi
@@ -679,6 +684,18 @@ grep -q 'Authorization: Bearer gh-cli-token' "$GH_LOG" \
     || fail_test "gh auth token fallback did not authenticate: $(cat "$GH_LOG")"
 if grep -q 'gh-cli-token' "$DIRECTORY_TEMP/gh-ok.txt"; then
     fail_test "gh auth token leaked into the report"
+fi
+: > "$GH_LOG"
+env -u DESKTOPINTEGRATION -u GITHUB_TOKEN -u GH_TOKEN \
+    PATH="$DIRECTORY_FAKE_CURL:$DIRECTORY_FAKE_GH:$PATH" \
+    FAKE_CURL_LOG="$GH_LOG" FAKE_GH_HUGE=1 \
+    "$DIRECTORY_BUILD/appimage-integrate" update --check "$DIRECTORY_TEMP/Pages.AppImage" \
+    > "$DIRECTORY_TEMP/gh-huge.txt" 2>&1 \
+    || fail_test "a check with huge gh auth token output failed: $(cat "$DIRECTORY_TEMP/gh-huge.txt")"
+grep -q 'an update is available: 2.0.0' "$DIRECTORY_TEMP/gh-huge.txt" \
+    || fail_test "the check did not continue after huge gh output: $(cat "$DIRECTORY_TEMP/gh-huge.txt")"
+if grep -q 'Authorization:' "$GH_LOG"; then
+    fail_test "huge gh auth token output was sent as a token: $(cat "$GH_LOG")"
 fi
 : > "$GH_LOG"
 env -u DESKTOPINTEGRATION -u GH_TOKEN GITHUB_TOKEN=env-wins \

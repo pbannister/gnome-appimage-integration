@@ -2,6 +2,10 @@
 
 ## Pending
 
+* [x] bound captured helper stdout: `capture_command_stdout` stops and kills a command after 1 MiB and retries `EINTR`, so a huge `gh auth token` answer cannot be read into memory or hang, with a test in `tests/97-update-check.sh` (2026-12-21).
+* [ ] verify rule-file digests on the import fast path: `scripts/rules-import.sh` checks each file listed in `MANIFEST.sha256` before deciding `common.in/` is current, with a test in `tests/08-rules-import-archive.sh` (2026-12-21).
+* [ ] report xdg-mime default failures: `handler install` and `handler uninstall` fail and report when `xdg-mime default` cannot set the handler or restore a previous default, with a fake-tool test in `tests/91-handler-mime-definition.sh` (2026-12-21).
+
 * [x] report handler icon install failures: `handler install` refuses when it cannot create the icon directories or copy the SVG, raster, or MIME-named icons instead of silently installing a handler with no icon, with a test in `tests/91-handler-mime-definition.sh` (2026-12-21).
 * [x] verify restored launcher fields only in `[Desktop Entry]`: `scripts/live-state-restore.sh` checks `Name=`, `Icon=`, and `StartupWMClass=` in the main group instead of anywhere in the file, with a fake-tool test in `tests/06-live-state.sh` (2026-12-21).
 * [x] substitute site state placeholders in one pass: `scripts/site-build.sh` treats substituted values as literal text rather than re-expanding placeholders that happen to appear in them, with a test in `tests/01-site-build.sh` (2026-12-21).
