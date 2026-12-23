@@ -2490,7 +2490,7 @@ private:
             g_signal_connect(p_window_, s_parameter, G_CALLBACK(activator_on_geometry_changed), this);
         }
         g_signal_connect(p_window_, "close-request", G_CALLBACK(activator_on_close_request), this);
-        g_timeout_add_seconds(AUTOSAVE_SECONDS, &activator_on_autosave, this);
+        u_autosave_timer_ = g_timeout_add_seconds(AUTOSAVE_SECONDS, &activator_on_autosave, this);
     }
 
     static void activator_on_geometry_changed(GObject *p_object, GParamSpec *p_spec, gpointer p_data) {
@@ -2714,7 +2714,7 @@ private:
                        && "another launcher already represents this application" == s_mode)) {
             if (s_installed.empty()) {
                 o_text << "* Another launcher already represents " << s_name << " here.\n"
-                       << "   * Click \"Integrate\" to replace that launcher with this file, "
+                       << "   * Select \"Integrate\" to replace that launcher with this file, "
                           "or install this version alongside it.\n";
             } else if (b_same_version) {
                 o_text << "* This version of " << s_name << " is already installed here.\n"
@@ -2722,7 +2722,7 @@ private:
                        << "   * This file:         "
                        << (s_this.empty() ? "(unknown)" : s_this) << "  ("
                        << activator_version_relation_text() << ")\n"
-                       << "   * Click \"Integrate\" to reinstall this version over the existing "
+                       << "   * Select \"Integrate\" to reinstall this version over the existing "
                           "launcher, or install it alongside with another name.\n";
             } else {
                 o_text << "* Another version of " << s_name << " is already installed here.\n"
@@ -2730,7 +2730,7 @@ private:
                        << "   * This file:         "
                        << (s_this.empty() ? "(unknown)" : s_this) << "  ("
                        << activator_version_relation_text() << ")\n"
-                       << "   * Click \"Integrate\" to replace the installed version with this "
+                       << "   * Select \"Integrate\" to replace the installed version with this "
                           "file, or install this version alongside it.\n";
             }
         } else if ("add_alongside" == s_kind
@@ -2740,27 +2740,27 @@ private:
                 s_target = s_mode.substr(std::string("add alongside as ").size());
             }
             o_text << "* " << s_name << " is already installed here.\n"
-                   << "   * Click \"Integrate\" to add this version alongside as "
+                   << "   * Select \"Integrate\" to add this version alongside as "
                    << (s_target.empty() ? std::string("another launcher") : s_target) << ".\n";
         } else if ("replace" == s_kind
                    || (s_kind.empty() && "replace an existing launcher" == s_mode)) {
             o_text << "* " << s_name << " will replace an existing launcher here.\n"
-                   << "   * Click \"Integrate\" to back up the existing launcher and install "
+                   << "   * Select \"Integrate\" to back up the existing launcher and install "
                       "this version.\n";
         } else if ("repair" == s_kind
                    || (s_kind.empty()
                        && "repair the launcher (the AppImage is not where it was)" == s_mode)) {
             o_text << "* " << s_name
                    << " is already installed, but its launcher points somewhere else.\n"
-                   << "   * Click \"Integrate\" to repair the launcher for this file.\n";
+                   << "   * Select \"Integrate\" to repair the launcher for this file.\n";
         } else if ("update_in_place" == s_kind
                    || (s_kind.empty() && "update the launcher in place" == s_mode)) {
             o_text << "* " << s_name << " is already installed here.\n"
-                   << "   * Click \"Integrate\" to update the existing launcher in place.\n";
+                   << "   * Select \"Integrate\" to update the existing launcher in place.\n";
         } else if ("new" == s_kind
                    || (s_kind.empty() && ("new integration" == s_mode || s_mode.empty()))) {
             o_text << "* " << s_name << " is not yet installed here.\n"
-                   << "   * Click \"Integrate\" to install this application.\n";
+                   << "   * Select \"Integrate\" to install this application.\n";
         } else {
             o_text << "* " << s_name << ": " << s_mode << ".\n";
         }
@@ -3097,6 +3097,10 @@ private:
         activator_c *p_activator = static_cast<activator_c *>(p_data);
         p_activator->b_window_destroyed_ = true;
         p_activator->p_window_ = nullptr;
+        if (0 != p_activator->u_autosave_timer_) {
+            g_source_remove(p_activator->u_autosave_timer_);
+            p_activator->u_autosave_timer_ = 0;
+        }
         if (0 != p_activator->u_running_timer_) {
             g_source_remove(p_activator->u_running_timer_);
             p_activator->u_running_timer_ = 0;
@@ -3932,6 +3936,7 @@ private:
     bool b_running_probe_failed_ = false;
     unsigned long u_running_generation_ = 0;
     unsigned long u_running_probe_generation_ = 0;
+    guint u_autosave_timer_ = 0;
     guint u_running_timer_ = 0;
     guint u_running_probe_timeout_ = 0;
     std::vector<std::string> o_update_check_arguments_;

@@ -59,6 +59,11 @@ grep -q 'gtk_label_set_ellipsize(GTK_LABEL(p_value), PANGO_ELLIPSIZE_MIDDLE)' "$
     || fail_test "long detail values are not ellipsized"
 grep -q 'g_subprocess_force_exit(p_activator->p_running_process_)' "$FILE_SOURCE" \
     || fail_test "the running probe is not stopped when the window is destroyed"
+grep -q 'g_source_remove(p_activator->u_autosave_timer_)' "$FILE_SOURCE" \
+    || fail_test "the autosave timer is not removed when the window is destroyed"
+if grep -q 'Click \\"Integrate\\"' "$FILE_SOURCE"; then
+    fail_test "the window still uses Click for the Integrate control"
+fi
 # The window shows three logs, and Status is the page it opens on.
 for TAB_NAME in Status Discovered Actions; do
     grep -q "add_text_page(\"$TAB_NAME\"" "$FILE_SOURCE" \
@@ -907,7 +912,7 @@ sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summ
     > "$DIRECTORY_TEMP/status-summary-tab.txt"
 grep -qx '\* Probe App is not yet installed here.' "$DIRECTORY_TEMP/status-summary-tab.txt" \
     || fail_test "Status summary does not say the application is not yet installed: $(cat "$DIRECTORY_TEMP/status-summary-tab.txt")"
-grep -qx '   \* Click "Integrate" to install this application.' "$DIRECTORY_TEMP/status-summary-tab.txt" \
+grep -qx '   \* Select "Integrate" to install this application.' "$DIRECTORY_TEMP/status-summary-tab.txt" \
     || fail_test "Status summary does not say how to install it: $(cat "$DIRECTORY_TEMP/status-summary-tab.txt")"
 grep -qx '\* The Probe App installer provides a desktop icon.' "$DIRECTORY_TEMP/status-summary-tab.txt" \
     || fail_test "Status summary does not mention the icon: $(cat "$DIRECTORY_TEMP/status-summary-tab.txt")"
@@ -954,7 +959,7 @@ grep -qx '   \* Installed version: v2.0' "$DIRECTORY_TEMP/status-summary-install
 grep -qx '   \* This file:         v1.0  (older than the installed version)' \
     "$DIRECTORY_TEMP/status-summary-installed-tab.txt" \
     || fail_test "Status summary does not compare the versions: $(cat "$DIRECTORY_TEMP/status-summary-installed-tab.txt")"
-grep -qx '   \* Click "Integrate" to replace the installed version with this file, or install this version alongside it.' \
+grep -qx '   \* Select "Integrate" to replace the installed version with this file, or install this version alongside it.' \
     "$DIRECTORY_TEMP/status-summary-installed-tab.txt" \
     || fail_test "Status summary does not offer replacement or alongside: $(cat "$DIRECTORY_TEMP/status-summary-installed-tab.txt")"
 

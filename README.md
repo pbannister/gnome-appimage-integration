@@ -15,14 +15,12 @@ Lots you do not have to do:
 * No need to run an specific application (that you might have forgot) to manage an AppImage.
 * No arcane knowledge required.
 
-At the same time, all the *hidden* knowledge is just a couple of clicks away.
-* With a click, you can inspect an AppImage to get much detail about the contents. 
-* With a click, you can see the exact command-line equivalent for operations in the GUI.
+At the same time, the details are available from the interface.
+* Select Inspect to read an AppImage's contents and metadata.
+* Select Discovered to see the exact command-line equivalent of a graphical action.
 
-Everything done in the GUI (and more) is available on the command line.
-
-Aim is simple to use, and transparent in operation.
-Make it easy.
+Everything the graphical handler does is also available on the command line.
+Keep the interface simple and the operation transparent.
 
 **Status: complete** (owner declaration, 2026-09-25). All five phases in `PHASES.md` are done, the project is published as a GitHub release with a one-command install, and the pages are live at <https://labs.bannister.us/projects/gnome-appimage-integration/>. The open items in `TODO.md` are improvements to a finished project rather than planned work.
 
@@ -72,7 +70,7 @@ the GitHub CLI authenticated) tags the commit and publishes them.
 | `appimage-inspect --update-url <AppImage>` | resolve the update information into the URL and asset pattern it names |
 | `appimage-integrate windows` | list running AppImages and the window class each one reports |
 | `appimage-integrate install --wm-class-from-window <AppImage>` | read that class from the running application |
-| `appimage-integrate install --name NAME <AppImage>` | set `Name=` in the launcher, e.g. to carry a version |
+| `appimage-integrate install --name NAME <AppImage>` | set `Name=` in the launcher, for example to carry a version |
 | `appimage-integrate install --install-dir DIR <AppImage>` | use another managed directory |
 | `appimage-integrate migrate <launcher>` | adopt a launcher another tool wrote for an AppImage |
 | `appimage-integrate uninstall --identifier ID` | reverse one integration, restoring any replaced launcher |
@@ -182,9 +180,9 @@ Human contributors should begin by reading:
 - `guidance.in/checklist/writing-checklist.md`
 - `documents/README.md`
 
-The project rules are the pinned shared-rules bundle: `rules.lock` pins `00-project-rules` v2026-12-08.7, `scripts/rules-import.sh` unpacks it into `common.in/` (gitignored except `.gitkeep`), and `make test` runs `common.in/scripts/rules-check.sh`, which fails on a missing, edited, or tracked file under `common.in/`, a local file that restates shared text, or a stale deviation anchor. A project customises a shared rule by extending a local file or recording a deviation, never by editing shared text; `common.in/tests/09-prompt-contract.sh` validates the corpus itself.
+The project rules are the pinned shared-rules bundle: `rules.lock` pins the `00-project-rules` bundle version and digests, `scripts/rules-import.sh` unpacks it into `common.in/` (gitignored except `.gitkeep`), and `make test` runs `common.in/scripts/rules-check.sh`, which fails on a missing, edited, or tracked file under `common.in/`, a local file that restates shared text, or a stale deviation anchor. A project customises a shared rule by extending a local file or recording a deviation, never by editing shared text; `common.in/tests/09-prompt-contract.sh` validates the corpus itself.
 
-The writing guidance is the pinned shared-guidance bundle: `guidance.lock` pins `guidance-writing-v2026-12-23.3`, and `scripts/guidance-import.sh` unpacks it into `guidance.in/` (gitignored except `.gitkeep`). `make test` imports it and runs `guidance.in/scripts/guidance-check.sh`, which fails on a missing, edited, or tracked guide file, and `tests/08-guidance-pin.sh` checks the pin.
+The writing guidance is the pinned shared-guidance bundle: `guidance.lock` pins the `00-guidance-writing` bundle version and digests, and `scripts/guidance-import.sh` unpacks it into `guidance.in/` (gitignored except `.gitkeep`). `make test` imports it and runs `guidance.in/scripts/guidance-check.sh`, which fails on a missing, edited, or tracked guide file, and `tests/08-guidance-pin.sh` checks the pin.
 
 ## For the LLM
 
@@ -329,7 +327,10 @@ A class chosen with `--wm-class` is recorded as an explicit override and survive
 Warnings and notes are collected at the end of the text report and emphasised on a terminal.
 
 The window helps rather than sending the owner to a command line: if the embedded entry names no class or names one the window may not report, the tool says so, and starting the application and integrating again (or clicking Integrate / Replace existing in the window) reads the running class automatically.
-Status notes whether the application is running, reports the running application's window class, the expected class, and whether they match, and offers **Fix window class** when the running window reports a different class (or no class is expected yet); returning focus to the window after starting it checks again.
+Status notes whether the application is running.
+It reports the running application's window class, the expected class, and whether they match.
+It offers **Fix window class** when the running window reports a different class, or when no class is expected yet.
+Returning focus to the window after starting the application checks again.
 The running-application check stops after 5 seconds and reports the last known state. Set `APPIMAGE_ACTIVATOR_PROBE_TIMEOUT_SECONDS` to a value from 1 to 60 to change that limit; tests use this override.
 The About tab carries the explanations for such omissions.
 GNOME does not let another program enumerate native Wayland windows, so for an application that is already running and still not identified, the class can be read in Looking Glass (`Alt+F2`, `lg`, Windows tab, `wmclass`); `windows` says so when it finds nothing.

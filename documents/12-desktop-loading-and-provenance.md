@@ -46,7 +46,7 @@ Reveal it:
 | `desktop-inspect --path` | the ordered search path |
 | `desktop-inspect --all` | every entry on the path, with its ID and source path |
 | `desktop-inspect --explain ID` | which file wins for an ID, what it masks, and why |
-| `desktop-inspect --locate ID` | just the winning path |
+| `desktop-inspect --locate ID` | the winning path only |
 
 ## 2. Where the Parameters Come From
 
@@ -72,7 +72,7 @@ Reveal it:
 | `desktop-inspect --locale L FILE` | the value the given locale actually gets |
 | `desktop-file-validate FILE` | invalid or contradictory fields |
 | `gio launch ID` / `gtk-launch ID` | what the desktop itself would run |
-| `xprop WM_CLASS` then click the window | the runtime window class to put in `StartupWMClass` |
+| `xprop WM_CLASS` then select the window | the runtime window class to put in `StartupWMClass` |
 | `appimage-integrate windows` | the same class for a running AppImage, from its mount, its X11 client, or the window tree when no window manager has marked the window |
 | `lg` (Looking Glass), Windows tab | the `wmclass` of a native Wayland window, which GNOME does not expose to other programs |
 
@@ -100,7 +100,7 @@ Within a base directory the lookup walks theme directories, then size directorie
 - Extensions tried are `.png`, `.svg`, and `.xpm`.
 - An `Icon=` value that is an absolute path skips all of this and is used directly.
 
-Three failure modes are common and easy to see:
+Three failure modes are common:
 
 - The icon is installed in a directory that is not a valid size name, such as `0x0`.
 - The launcher uses an absolute path, so themes and scaling do not apply.

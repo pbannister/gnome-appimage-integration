@@ -25,7 +25,7 @@ Live-state facts in this document were verified on 2026-09-21 on this Ubuntu 24.
 ## The Problem
 
 An AppImage is a single self-contained executable file.
-Running it is easy once it is executable.
+Running the file works once it is executable.
 Living with it is not: the file is a stranger on the system.
 
 - The desktop does not know the application exists, so it never appears in the application menu.
@@ -90,7 +90,7 @@ likely next action, following the GNOME HIG's suggested-action style:
 | older version | `Close` suggested, with the versions shown in Status | `Add alongside`, with the version appended to the name |
 | more than one launcher exists | `Integrate` suggested | `Add alongside`, with the version appended to the name |
 
-An older file never replaces a newer installation on a click: Close is the likely action, Status
+An older file never replaces a newer installation with one Integrate action: Close is the likely action, Status
 prints "This AppImage is older than the installed version" with both versions, and integrating
 anyway keeps the newer launcher and writes the new one under a name that carries the version.
 
@@ -216,7 +216,7 @@ keeps it, but it is still only the author's claim until the window exists.
 The current value is visible at runtime:
 
 ```
-xprop WM_CLASS          # then click the running window
+xprop WM_CLASS          # then select the running window
 ```
 
 or, for a running application, `lg` (Looking Glass) in GNOME shows the window's `wmclass`.
@@ -472,7 +472,7 @@ So the dependency can be detected, and this project detects it:
 In the corpus of 29 images, 15 load `libfuse.so.2` by name and 14 are built with the newer static
 runtime, which carries no such string and runs where libfuse2 was never installed. The
 distinction is worth stating because a runtime that links FUSE statically still mounts: it needs
-`/dev/fuse` and a `fusermount` just the same, so the device is the first question and the library
+`/dev/fuse` and a `fusermount` in the same way, so the device is the first question and the library
 is the second.
 
 The runtime's own way round both is `APPIMAGE_EXTRACT_AND_RUN=1`, which extracts the payload to a
