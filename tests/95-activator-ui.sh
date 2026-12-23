@@ -314,7 +314,7 @@ if [ "$1" = "explain" ]; then
     if [ -n "${STUB_UPDATE_INSTALLED:-}" ] && [ "$3" = "$STUB_UPDATE_INSTALLED" ]; then
         STUB_VERSION_NOW="${STUB_UPDATE_VERSION:-2.0.0}"
     fi
-    printf '{"path":"%s","name":"Probe App","generic_name":"Probe Tool","comment":"Probe comment","version":"%s","version_source":"X-AppImage-Version","mode":"%s","installed_version":"%s","version_relation":"%s","signature_mismatch":%s,"signature_stored":"%s","signature_computed":"%s","update_information":"%s","update_usable":%s,"update_description":"%s","update_problem":"%s","startup_wm_class":"%s","icon_name":"%s","valid":false,"file_size":1024,"installed":"","error":"1 existing launcher(s) already represent this application:\\n  /home/u/.local/share/applications/org.example.Probe-2.desktop  (this tool)\\nchoose --replace to back them up and install this version in their place, or --add to install alongside them","conflicts":[' \
+    printf '{"path":"%s","name":"Probe App","generic_name":"Probe Tool","comment":"Probe comment","version":"%s","version_source":"X-AppImage-Version","mode":"%s","installed_version":"%s","version_relation":"%s","signature_mismatch":%s,"signature_stored":"%s","signature_computed":"%s","update_information":"%s","update_usable":%s,"update_description":"%s","update_problem":"%s","startup_wm_class":"%s","icon_name":"%s","provides_icon":%s,"valid":false,"file_size":1024,"installed":"","error":"1 existing launcher(s) already represent this application:\\n  /home/u/.local/share/applications/org.example.Probe-2.desktop  (this tool)\\nchoose --replace to back them up and install this version in their place, or --add to install alongside them","conflicts":[' \
         "$3" "$STUB_VERSION_NOW" \
         "${STUB_MODE:-another launcher already represents this application}" \
         "${STUB_INSTALLED_VERSION:-9.9.9}" "${STUB_RELATION:-same}" \
@@ -322,7 +322,7 @@ if [ "$1" = "explain" ]; then
         "${STUB_SIGNATURE_COMPUTED:-}" "${STUB_UPDATE_INFORMATION:-}" \
         "${STUB_UPDATE_USABLE:-false}" "${STUB_UPDATE_DESCRIPTION:-}" \
         "${STUB_UPDATE_PROBLEM:-}" "${STUB_STARTUP_WM_CLASS:-}" \
-        "${STUB_ICON_NAME:-appimage_probe_probe}"
+        "${STUB_ICON_NAME:-appimage_probe_probe}" "${STUB_PROVIDES_ICON:-true}"
     CONFLICT_INDEX=1
     while [ "$CONFLICT_INDEX" -le "${STUB_CONFLICTS:-1}" ]; do
         if [ "$CONFLICT_INDEX" -gt 1 ]; then
@@ -389,6 +389,7 @@ run_driven() {
         STUB_EXPLANATIONS="${STUB_EXPLANATIONS:-}" \
         STUB_STARTUP_WM_CLASS="${STUB_STARTUP_WM_CLASS:-}" \
         STUB_ICON_NAME="${STUB_ICON_NAME:-}" \
+        STUB_PROVIDES_ICON="${STUB_PROVIDES_ICON:-true}" \
         STUB_CONFLICT_WM_CLASS="${STUB_CONFLICT_WM_CLASS:-}" \
         STUB_WINDOW_CLASS="${STUB_WINDOW_CLASS:-}" \
         STUB_WINDOW_EXTRA_CLASS="${STUB_WINDOW_EXTRA_CLASS:-}" \
@@ -843,6 +844,19 @@ grep -qx '   \* Startup window class: md.obsidian.Obsidian' "$DIRECTORY_TEMP/sta
 grep -qx '\* We can verify this information once the application is running (and correct it if needed).' \
     "$DIRECTORY_TEMP/status-summary-tab.txt" \
     || fail_test "Status summary does not say the class can be verified later: $(cat "$DIRECTORY_TEMP/status-summary-tab.txt")"
+
+echo "=== the Status summary reports when no desktop icon is provided ==="
+STUB_MODE="new integration" STUB_CONFLICTS=0 STUB_PROVIDES_ICON=false \
+    STUB_ICON_NAME=appimage_probe_probe \
+    run_driven --activate back > "$DIRECTORY_TEMP/status-summary-noicon.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-noicon.txt" \
+    > "$DIRECTORY_TEMP/status-summary-noicon-tab.txt"
+grep -qx '\* The Probe App installer does not provide a desktop icon.' \
+    "$DIRECTORY_TEMP/status-summary-noicon-tab.txt" \
+    || fail_test "Status summary claims an icon the payload does not provide: $(cat "$DIRECTORY_TEMP/status-summary-noicon-tab.txt")"
+if grep -q 'Icon file name:' "$DIRECTORY_TEMP/status-summary-noicon-tab.txt"; then
+    fail_test "Status summary names an icon file when none is provided: $(cat "$DIRECTORY_TEMP/status-summary-noicon-tab.txt")"
+fi
 
 echo "=== the Status summary distinguishes another installed version ==="
 STUB_MODE="another launcher already represents this application" STUB_CONFLICTS=1 \

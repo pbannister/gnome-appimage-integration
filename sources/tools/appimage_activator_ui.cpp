@@ -2540,13 +2540,14 @@ private:
         }
 
         const std::string s_icon = o_data_.value_string_or("icon_name");
+        const bool b_provides_icon = o_data_.value_boolean_or("provides_icon", !s_icon.empty());
         const std::string s_class = activator_expected_window_class();
         o_text << '\n';
-        if (s_icon.empty()) {
-            o_text << "* The " << s_name << " installer does not provide a desktop icon.\n";
-        } else {
+        if (b_provides_icon && !s_icon.empty()) {
             o_text << "* The " << s_name << " installer provides a desktop icon.\n"
                    << "   * Icon file name:  " << s_icon << '\n';
+        } else {
+            o_text << "* The " << s_name << " installer does not provide a desktop icon.\n";
         }
         o_text << "   * Startup window class: "
                << (s_class.empty() ? "(none)" : s_class) << '\n';

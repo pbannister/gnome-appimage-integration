@@ -699,6 +699,7 @@ int command_explain_json(const std::string &s_path, const integration_options_o 
               << ",\"desktop_id\":\"" << json_escape(o_plan.desktop_id) << "\""
               << ",\"installed\":\"" << json_escape(o_plan.installed_path) << "\""
               << ",\"icon_name\":\"" << json_escape(o_plan.icon_name) << "\""
+              << ",\"provides_icon\":" << (o_plan.icons.empty() ? "false" : "true")
               << ",\"exec\":\"" << json_escape(o_plan.exec_command) << "\""
               << ",\"startup_wm_class\":\"" << json_escape(o_plan.startup_wm_class) << "\""
               << ",\"embedded_desktop\":\"" << json_escape(o_plan.embedded_desktop_path) << "\""

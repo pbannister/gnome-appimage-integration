@@ -88,6 +88,16 @@ printf '%s\n' "$PLAN_BROKEN" | grep -q '^warning: AppDir conformance: /.DirIcon 
     || fail_test "plan did not warn about the malformed .DirIcon"
 printf '%s\n' "$PLAN_BROKEN" | grep -q '^warning: AppDir conformance: /broken.desktop has a malformed desktop entry' \
     || fail_test "plan did not warn about the malformed desktop entry"
+"$DIRECTORY_BUILD/appimage-integrate" explain --json "$DIRECTORY_TEMP/Broken.AppImage" \
+    > "$DIRECTORY_TEMP/broken-explain.json" 2>&1
+python3 - "$DIRECTORY_TEMP/broken-explain.json" <<'PYTHON'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["provides_icon"] is False, data.get("provides_icon")
+print("no-icon field ok")
+PYTHON
 if printf '%s\n' "$PLAN_BROKEN" | awk '
     /^warning: / || /^note: / { in_advisory = 1; next }
     in_advisory && NF > 0 { bad = 1 }
