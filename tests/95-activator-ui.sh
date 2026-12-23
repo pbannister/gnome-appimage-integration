@@ -55,6 +55,10 @@ grep -q 'GTK_ACCESSIBLE_RELATION_LABELLED_BY' "$FILE_SOURCE" \
     || fail_test "the controls are not associated with their labels"
 grep -q 'gtk_label_set_mnemonic_widget' "$FILE_SOURCE" \
     || fail_test "the Name label is not linked to its field"
+grep -q 'gtk_label_set_ellipsize(GTK_LABEL(p_value), PANGO_ELLIPSIZE_MIDDLE)' "$FILE_SOURCE" \
+    || fail_test "long detail values are not ellipsized"
+grep -q 'g_subprocess_force_exit(p_activator->p_running_process_)' "$FILE_SOURCE" \
+    || fail_test "the running probe is not stopped when the window is destroyed"
 # The window shows three logs, and Status is the page it opens on.
 for TAB_NAME in Status Discovered Actions; do
     grep -q "add_text_page(\"$TAB_NAME\"" "$FILE_SOURCE" \
@@ -238,6 +242,17 @@ emit_explanations() {
     printf ']'
 }
 if [ "$1" = "windows" ]; then
+    if [ -n "${STUB_WINDOWS_COUNT_FILE:-}" ]; then
+        printf 'called\n' >> "$STUB_WINDOWS_COUNT_FILE"
+    fi
+    if [ -n "${STUB_WINDOWS_FAIL:-}" ] \
+        || { [ -n "${STUB_WINDOWS_FAIL_FILE:-}" ] && [ -f "$STUB_WINDOWS_FAIL_FILE" ]; }; then
+        printf 'windows check failed\n' >&2
+        exit 1
+    fi
+    if [ -n "${STUB_WINDOWS_DELAY:-}" ]; then
+        sleep "$STUB_WINDOWS_DELAY"
+    fi
     WINDOW_CLASS="${STUB_WINDOW_CLASS:-}"
     if [ -n "${STUB_WINDOW_CLASS_FILE:-}" ] && [ -f "$STUB_WINDOW_CLASS_FILE" ]; then
         WINDOW_CLASS=$(cat "$STUB_WINDOW_CLASS_FILE")
@@ -268,6 +283,9 @@ if [ "$1" = "explain" ] && [ "$2" != "--json" ]; then
     fi
     if [ -n "${STUB_INSPECT_WINDOW_CLASS:-}" ] && [ -n "${STUB_WINDOW_CLASS_FILE:-}" ]; then
         printf '%s' "$STUB_INSPECT_WINDOW_CLASS" > "$STUB_WINDOW_CLASS_FILE"
+    fi
+    if [ -n "${STUB_INSPECT_RUNNING_FAIL:-}" ] && [ -n "${STUB_WINDOWS_FAIL_FILE:-}" ]; then
+        : > "$STUB_WINDOWS_FAIL_FILE"
     fi
     printf 'AppImage: %s\ndetection: type-2\nsize: 1024 bytes\n\nthis run:     %s\ninstall preview unavailable: 1 existing launcher(s) already represent this application:\n' \
         "$2" "${STUB_MODE:-another launcher already represents this application}"
@@ -412,6 +430,11 @@ run_driven() {
         STUB_WINDOW_ID="${STUB_WINDOW_ID:-}" \
         STUB_WINDOW_CLASS_FILE="${STUB_WINDOW_CLASS_FILE:-}" \
         STUB_INSPECT_WINDOW_CLASS="${STUB_INSPECT_WINDOW_CLASS:-}" \
+        STUB_INSPECT_RUNNING_FAIL="${STUB_INSPECT_RUNNING_FAIL:-}" \
+        STUB_WINDOWS_FAIL="${STUB_WINDOWS_FAIL:-}" \
+        STUB_WINDOWS_FAIL_FILE="${STUB_WINDOWS_FAIL_FILE:-}" \
+        STUB_WINDOWS_DELAY="${STUB_WINDOWS_DELAY:-}" \
+        STUB_WINDOWS_COUNT_FILE="${STUB_WINDOWS_COUNT_FILE:-}" \
         STUB_WINDOWS_APPIMAGE="$FILE_FAKE_IMAGE" \
         STUB_OPTOUT="${STUB_OPTOUT:-}" \
         STUB_OPTOUT_CONDITION="${STUB_OPTOUT_CONDITION:-}" \
@@ -929,6 +952,13 @@ sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summ
     | grep -qx '   \* This file:         v2.0  (version comparison unknown)' \
     || fail_test "Status summary does not say the comparison is unknown: $(sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-unknown.txt")"
 
+STUB_MODE="another launcher already represents this application" STUB_CONFLICTS=1 \
+    STUB_VERSION=v2.0 STUB_INSTALLED_VERSION=v2.0 STUB_RELATION=same-file \
+    run_driven --activate back > "$DIRECTORY_TEMP/status-summary-same.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-same.txt" \
+    | grep -qx '\* This version of Probe App is already installed here.' \
+    || fail_test "Status summary calls the same version another version: $(sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-same.txt")"
+
 echo "=== the window shows the tool's warnings, and the driven run reports them ==="
 grep -q '^=== tool warnings: (none) ===$' "$DIRECTORY_TEMP/driven.txt" \
     || fail_test "a run with no warnings did not report none: $(grep '=== tool warnings' "$DIRECTORY_TEMP/driven.txt")"
@@ -1304,6 +1334,41 @@ sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/inspect-run
 grep -q '^The application is running and the expected window class "ProbeReal" is present.$' \
     "$DIRECTORY_TEMP/inspect-running-status.txt" \
     || fail_test "Inspect did not refresh the running status: $(cat "$DIRECTORY_TEMP/inspect-running-status.txt")"
+
+echo "=== a failed running probe keeps the last known state and says so ==="
+FILE_WINDOWS_FAIL="$DIRECTORY_TEMP/windows-fail"
+rm -f "$FILE_WINDOWS_FAIL"
+STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeReal STUB_WINDOW_CLASS=ProbeReal \
+    STUB_WINDOWS_FAIL_FILE="$FILE_WINDOWS_FAIL" STUB_INSPECT_RUNNING_FAIL=1 \
+    run_driven --activate inspect > "$DIRECTORY_TEMP/inspect-running-failed.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/inspect-running-failed.txt" \
+    > "$DIRECTORY_TEMP/inspect-running-failed-status.txt"
+grep -q '^Could not check whether the application is running; the last known state is shown.$' \
+    "$DIRECTORY_TEMP/inspect-running-failed-status.txt" \
+    || fail_test "Status did not report the failed running check: $(cat "$DIRECTORY_TEMP/inspect-running-failed-status.txt")"
+grep -q '^Running-state check: failed; showing the last known state$' \
+    "$DIRECTORY_TEMP/inspect-running-failed-status.txt" \
+    || fail_test "Status did not mark the running state as last known: $(cat "$DIRECTORY_TEMP/inspect-running-failed-status.txt")"
+grep -qx 'Application running: yes' "$DIRECTORY_TEMP/inspect-running-failed-status.txt" \
+    || fail_test "a failed running check cleared the last known running state: $(cat "$DIRECTORY_TEMP/inspect-running-failed-status.txt")"
+grep -q '^Window class present: ProbeReal' "$DIRECTORY_TEMP/inspect-running-failed-status.txt" \
+    || fail_test "a failed running check cleared the last known window class: $(cat "$DIRECTORY_TEMP/inspect-running-failed-status.txt")"
+
+echo "=== running probes are asynchronous and single-flight ==="
+FILE_WINDOWS_COUNT="$DIRECTORY_TEMP/windows-count"
+rm -f "$FILE_WINDOWS_COUNT"
+STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeReal STUB_WINDOW_CLASS=ProbeReal \
+    STUB_WINDOWS_DELAY=1 STUB_WINDOWS_COUNT_FILE="$FILE_WINDOWS_COUNT" \
+    run_driven --activate probe-running,probe-running,report \
+    > "$DIRECTORY_TEMP/probe-single-flight.txt" 2>&1
+WINDOWS_CALLS=$(wc -l < "$FILE_WINDOWS_COUNT" | tr -d ' ')
+if [ "$WINDOWS_CALLS" != "2" ]; then
+    fail_test "a second probe request started another process ($WINDOWS_CALLS calls): $(cat "$FILE_WINDOWS_COUNT")"
+fi
+grep -q '^=== running probe: running ===$' "$DIRECTORY_TEMP/probe-single-flight.txt" \
+    || fail_test "the report did not see the probe still running: $(cat "$DIRECTORY_TEMP/probe-single-flight.txt")"
+grep -q '^=== running probe: idle ===$' "$DIRECTORY_TEMP/probe-single-flight.txt" \
+    || fail_test "the report did not wait for the probe to finish: $(cat "$DIRECTORY_TEMP/probe-single-flight.txt")"
 
 echo "=== the window notes a running application and a matching class in Status ==="
 STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeReal STUB_WINDOW_CLASS=ProbeReal \

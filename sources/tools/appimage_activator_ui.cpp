@@ -961,6 +961,7 @@ enum class action_e {
     cancel,
     press_escape,
     fix_window_class,
+    probe_running,
     report,
 };
 
@@ -990,6 +991,8 @@ std::string action_description(action_e e_action) {
             return "Do what the Escape key does: leave the conflict prompt, or take the guarded close.";
         case action_e::fix_window_class:
             return "Write the running application's window class as StartupWMClass.";
+        case action_e::probe_running:
+            return "Check which window class the running application reports (test hook).";
         case action_e::report:
             return "Print the current window state (test hook).";
     }
@@ -1032,6 +1035,9 @@ std::optional<action_e> action_from_name(const std::string &s_name) {
     }
     if ("fix-window-class" == s_name) {
         return action_e::fix_window_class;
+    }
+    if ("probe-running" == s_name) {
+        return action_e::probe_running;
     }
     if ("report" == s_name) {
         return action_e::report;
@@ -1122,6 +1128,9 @@ public:
                 return;
             case action_e::fix_window_class:
                 activator_on_fix_window_class();
+                return;
+            case action_e::probe_running:
+                activator_start_running_probe();
                 return;
             case action_e::report:
                 // Test hook: print the live window state while work is in flight.
@@ -1259,6 +1268,8 @@ public:
               << (nullptr != p_status_fix_button_ && gtk_widget_get_visible(p_status_fix_button_)
                       ? "shown"
                       : "hidden")
+              << " ===\n";
+        o_out << "=== running probe: " << (b_running_probe_running_ ? "running" : "idle")
               << " ===\n";
         // What assistive technology gets: a stable window title and explicit
         // accessible names/descriptions and associations for the controls.
@@ -1494,12 +1505,12 @@ private:
     }
 
     // The running application and the class its window reports, asked of the tool.
-    void activator_parse_running(const std::string &s_output) {
-        o_running_ = running_application_o{};
+    bool activator_parse_running(const std::string &s_output) {
+        running_application_o o_found;
         std::string s_error;
         const value_c o_parsed = value_c::value_parse(trim_spaces(s_output), s_error);
         if (!s_error.empty() || !o_parsed.value_is_array()) {
-            return;
+            return false;
         }
         std::vector<std::pair<std::string, std::string>> o_window_classes;
         std::vector<std::pair<std::string, std::string>> o_process_classes;
@@ -1511,7 +1522,7 @@ private:
             if (s_appimage.empty() || !activator_paths_match(s_appimage, s_path_)) {
                 continue;
             }
-            o_running_.b_running = true;
+            o_found.b_running = true;
             const std::string s_window_class = o_entry.value_string_or("wm_class");
             const std::string s_window_id = o_entry.value_string_or("window_id");
             const std::string s_window_instance = o_entry.value_string_or("wm_instance");
@@ -1535,19 +1546,25 @@ private:
         std::vector<std::pair<std::string, std::string>> o_candidates = o_window_classes;
         o_candidates.insert(o_candidates.end(), o_process_classes.begin(), o_process_classes.end());
         for (const std::pair<std::string, std::string> &o_candidate : o_candidates) {
-            o_running_.o_candidates.push_back(o_candidate);
-            if (o_running_.s_class.empty()) {
-                o_running_.s_class = o_candidate.first;
-                o_running_.s_source = o_candidate.second;
+            o_found.o_candidates.push_back(o_candidate);
+            if (o_found.s_class.empty()) {
+                o_found.s_class = o_candidate.first;
+                o_found.s_source = o_candidate.second;
             }
         }
+        o_running_ = std::move(o_found);
+        b_running_probe_failed_ = false;
+        return true;
     }
 
     // The constructor asks once before the window exists so its first Status is
     // complete; later checks run asynchronously so the window keeps answering.
     void activator_load_running() {
+        ++u_running_generation_;
         const process_result_o o_result = run_tool(s_tool_, {"windows", "--json"});
-        activator_parse_running(o_result.out);
+        if (0 != o_result.exit_code || !activator_parse_running(o_result.out)) {
+            b_running_probe_failed_ = true;
+        }
     }
 
     void activator_start_running_probe() {
@@ -1555,11 +1572,15 @@ private:
             return;
         }
         b_running_probe_running_ = true;
+        u_running_probe_generation_ = u_running_generation_;
         std::string s_error;
         if (!activator_spawn_tool_process({"windows", "--json"},
                                           activator_on_running_probe_finished,
                                           p_running_process_, s_error)) {
             b_running_probe_running_ = false;
+            b_running_probe_failed_ = true;
+            activator_refresh_status();
+            activator_refresh_about();
         }
     }
 
@@ -1569,13 +1590,26 @@ private:
         std::string s_out;
         std::string s_err;
         std::string s_finish_error;
+        const unsigned long u_generation = p_activator->u_running_probe_generation_;
         p_activator->activator_finish_process(G_SUBPROCESS(p_source), p_result,
                                               p_activator->p_running_process_, s_out, s_err,
                                               s_finish_error);
         p_activator->b_running_probe_running_ = false;
-        p_activator->activator_parse_running(s_out);
-        p_activator->activator_refresh_status();
-        p_activator->activator_refresh_about();
+        if (u_generation == p_activator->u_running_generation_) {
+            if (s_finish_error.empty()) {
+                if (!p_activator->activator_parse_running(s_out)) {
+                    p_activator->b_running_probe_failed_ = true;
+                }
+            } else {
+                p_activator->b_running_probe_failed_ = true;
+            }
+            p_activator->activator_refresh_status();
+            p_activator->activator_refresh_about();
+        }
+        if (p_activator->b_running_probe_restart_) {
+            p_activator->b_running_probe_restart_ = false;
+            p_activator->activator_start_running_probe();
+        }
     }
 
     // What the launcher currently expects.  A launcher already installed for this
@@ -1624,6 +1658,10 @@ private:
 
     std::string activator_running_status_sentence() const {
         const std::string s_expected = activator_expected_window_class();
+        if (b_running_probe_failed_) {
+            return "Could not check whether the application is running; the last known state is "
+                   "shown.";
+        }
         if (!o_running_.b_running) {
             if (s_expected.empty()) {
                 return "The application is not running; no window class is expected yet.";
@@ -1649,6 +1687,9 @@ private:
 
     std::string activator_window_status_text() const {
         std::ostringstream o_text;
+        if (b_running_probe_failed_) {
+            o_text << "Running-state check: failed; showing the last known state\n";
+        }
         o_text << "Application running: " << (o_running_.b_running ? "yes" : "no") << '\n';
         if (o_running_.s_class.empty()) {
             o_text << "Window class present: (none)\n";
@@ -2105,6 +2146,10 @@ private:
             gtk_widget_add_css_class(p_key, "dim-label");
             GtkWidget *p_value = activator_make_label(o_row.second, false);
             gtk_label_set_selectable(GTK_LABEL(p_value), TRUE);
+            gtk_label_set_ellipsize(GTK_LABEL(p_value), PANGO_ELLIPSIZE_MIDDLE);
+            gtk_label_set_max_width_chars(GTK_LABEL(p_value), 72);
+            gtk_widget_set_hexpand(p_value, TRUE);
+            gtk_widget_set_tooltip_text(p_value, o_row.second.c_str());
             gtk_grid_attach(GTK_GRID(p_grid), p_key, 0, i_row, 1, 1);
             gtk_grid_attach(GTK_GRID(p_grid), p_value, 1, i_row, 1, 1);
             i_row++;
@@ -2549,11 +2594,18 @@ private:
         const std::string s_installed = o_data_.value_string_or("installed_version");
         const std::string s_this = o_data_.value_string_or("version");
         const std::string s_relation = activator_version_relation();
+        const bool b_same_version = "same" == s_relation || "same-file" == s_relation;
         if (activator_is_missing()) {
             o_text << "* " << s_name << " is no longer at this path.\n";
         } else if (b_prompt_active_ && !o_conflicts.empty()) {
             if (s_installed.empty()) {
                 o_text << "* " << s_name << " is already installed here.\n";
+            } else if (b_same_version) {
+                o_text << "* This version of " << s_name << " is already installed here.\n"
+                       << "   * Installed version: " << s_installed << '\n'
+                       << "   * This file:         "
+                       << (s_this.empty() ? "(unknown)" : s_this) << "  ("
+                       << activator_version_relation_text() << ")\n";
             } else {
                 o_text << "* Another version of " << s_name << " is already installed here.\n"
                        << "   * Installed version: " << s_installed << '\n'
@@ -2573,6 +2625,14 @@ private:
                 o_text << "* Another launcher already represents " << s_name << " here.\n"
                        << "   * Click \"Integrate\" to replace that launcher with this file, "
                           "or install this version alongside it.\n";
+            } else if (b_same_version) {
+                o_text << "* This version of " << s_name << " is already installed here.\n"
+                       << "   * Installed version: " << s_installed << '\n'
+                       << "   * This file:         "
+                       << (s_this.empty() ? "(unknown)" : s_this) << "  ("
+                       << activator_version_relation_text() << ")\n"
+                       << "   * Click \"Integrate\" to reinstall this version over the existing "
+                          "launcher, or install it alongside with another name.\n";
             } else {
                 o_text << "* Another version of " << s_name << " is already installed here.\n"
                        << "   * Installed version: " << s_installed << '\n'
@@ -2628,7 +2688,10 @@ private:
                << (s_class.empty() ? "(none)" : s_class) << '\n';
 
         o_text << "* ";
-        if (o_running_.b_running && !o_running_.s_class.empty()) {
+        if (b_running_probe_failed_) {
+            o_text << "Could not check whether the application is running; the last known state "
+                      "is shown.\n";
+        } else if (o_running_.b_running && !o_running_.s_class.empty()) {
             if (activator_running_class_matches()) {
                 o_text << "The application is running and the expected window class \""
                        << s_class << "\" is present.\n";
@@ -2796,10 +2859,15 @@ private:
 
     // Refresh the running state when the window regains focus, so an application
     // started after Run is noticed when the owner comes back.
-    void activator_refresh_running() {
-        activator_load_running();
-        activator_refresh_status();
-        activator_refresh_about();
+    void activator_refresh_after_path_change() {
+        ++u_running_generation_;
+        o_running_ = running_application_o{};
+        b_running_probe_failed_ = false;
+        if (b_running_probe_running_) {
+            b_running_probe_restart_ = true;
+        } else {
+            activator_start_running_probe();
+        }
     }
 
     void activator_schedule_running_refresh() {
@@ -2938,6 +3006,9 @@ private:
         if (0 != p_activator->u_running_timer_) {
             g_source_remove(p_activator->u_running_timer_);
             p_activator->u_running_timer_ = 0;
+        }
+        if (nullptr != p_activator->p_running_process_) {
+            g_subprocess_force_exit(p_activator->p_running_process_);
         }
     }
 
@@ -3506,7 +3577,7 @@ private:
             // Switch to the file that was downloaded: the window is about that one now.
             s_path_ = s_new_path;
             activator_load_description();
-            activator_load_running();
+            activator_refresh_after_path_change();
             s_update_notice_.clear();
             s_update_detail_.clear();
             b_update_disabled_ = false;
@@ -3641,7 +3712,7 @@ private:
                 s_path_ = s_installed;
                 activator_load_description();
             }
-            activator_load_running();
+            activator_refresh_after_path_change();
             b_prompt_active_ = false;
             s_status_note_.clear();
             activator_refresh_status();
@@ -3745,6 +3816,10 @@ private:
     // post-Run timer request it without blocking the window.
     GSubprocess *p_running_process_ = nullptr;
     bool b_running_probe_running_ = false;
+    bool b_running_probe_restart_ = false;
+    bool b_running_probe_failed_ = false;
+    unsigned long u_running_generation_ = 0;
+    unsigned long u_running_probe_generation_ = 0;
     guint u_running_timer_ = 0;
     std::vector<std::string> o_update_check_arguments_;
     std::vector<std::string> o_update_arguments_;
@@ -3811,7 +3886,8 @@ void print_usage(std::ostream &o_out) {
           << "                           --tool <appimage-integrate> <AppImage>\n"
           << "\n"
           << "actions: run-once, integrate, inspect, close, back, add-alongside,\n"
-          << "         replace-existing, run-now, cancel, press-escape, fix-window-class, report\n";
+          << "         replace-existing, run-now, cancel, press-escape, fix-window-class,\n"
+          << "         probe-running, report\n";
 }
 
 }  // namespace
