@@ -126,6 +126,7 @@ The launcher each integration writes carries **AppImage Activator**, which opens
 - `PHASES.md` records the current phase and its milestones.
 - `prompts/` contains this project's own rules: local rule files, glossary terms, features, tasks, and episode work orders.
 - `common.in/` contains the imported shared-rules bundle (`rules.lock` pins it; gitignored except `.gitkeep`).
+- `guidance.in/` contains the imported writing-guidance bundle (`guidance.lock` pins it; gitignored except `.gitkeep`).
 - `documents/` contains human-consumption documents: the interaction pattern, worked examples, tool notes, and the format research.
 - `records/` contains version-controlled outcome, incident, and handoff records.
 - `tools/` contains tool-specific rules.
@@ -178,9 +179,12 @@ The window is titled and named `AppImage Activator`, and every control (buttons,
 Human contributors should begin by reading:
 
 - `common.in/prompts/README.md`
+- `guidance.in/checklist/writing-checklist.md`
 - `documents/README.md`
 
 The project rules are the pinned shared-rules bundle: `rules.lock` pins `00-project-rules` v2026-12-08.7, `scripts/rules-import.sh` unpacks it into `common.in/` (gitignored except `.gitkeep`), and `make test` runs `common.in/scripts/rules-check.sh`, which fails on a missing, edited, or tracked file under `common.in/`, a local file that restates shared text, or a stale deviation anchor. A project customises a shared rule by extending a local file or recording a deviation, never by editing shared text; `common.in/tests/09-prompt-contract.sh` validates the corpus itself.
+
+The writing guidance is the pinned shared-guidance bundle: `guidance.lock` pins `guidance-writing-v2026-12-23.3`, and `scripts/guidance-import.sh` unpacks it into `guidance.in/` (gitignored except `.gitkeep`). `make test` imports it and runs `guidance.in/scripts/guidance-check.sh`, which fails on a missing, edited, or tracked guide file, and `tests/08-guidance-pin.sh` checks the pin.
 
 ## For the LLM
 
@@ -191,6 +195,7 @@ The LLM should begin by reading these files in this order (the numeric prefix ma
 3. `common.in/prompts/03-conventions.md`
 
 - These define the interaction rules, workflow, and formatting conventions.
+- Use `guidance.in/guidance/` and `guidance.in/checklist/writing-checklist.md` for human-facing prose.
 - The LLM must follow the workflow defined in `common.in/prompts/02-workflow.md` for every task.
 - This project targets C++, so `common.in/prompts/flavors/02-cpp-conventions.md` applies to source work.
 
@@ -325,6 +330,7 @@ Warnings and notes are collected at the end of the text report and emphasised on
 
 The window helps rather than sending the owner to a command line: if the embedded entry names no class or names one the window may not report, the tool says so, and starting the application and integrating again (or clicking Integrate / Replace existing in the window) reads the running class automatically.
 Status notes whether the application is running, reports the running application's window class, the expected class, and whether they match, and offers **Fix window class** when the running window reports a different class (or no class is expected yet); returning focus to the window after starting it checks again.
+The running-application check stops after 5 seconds and reports the last known state. Set `APPIMAGE_ACTIVATOR_PROBE_TIMEOUT_SECONDS` to a value from 1 to 60 to change that limit; tests use this override.
 The About tab carries the explanations for such omissions.
 GNOME does not let another program enumerate native Wayland windows, so for an application that is already running and still not identified, the class can be read in Looking Glass (`Alt+F2`, `lg`, Windows tab, `wmclass`); `windows` says so when it finds nothing.
 The command line offers the same facts: `windows` lists running AppImages and the class each reports, `install --wm-class-from-window <AppImage>` applies the running class, and `install --wm-class CLASS <AppImage>` sets it by hand.

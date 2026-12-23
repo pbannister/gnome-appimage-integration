@@ -62,6 +62,11 @@ run_in_sandbox() {
         "$@"
 }
 
+mode_kind_of() { # <explain options...> -> mode_kind from explain --json
+    run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" explain --json "$@" 2>/dev/null \
+        | python3 -c "import json,sys; print(json.load(sys.stdin).get('mode_kind', ''))"
+}
+
 # A launcher that already represents "Probe App", written by some other tool.
 printf '[Desktop Entry]\nType=Application\nName=Probe App (1)\nExec=%s %%U\nIcon=probe\n' \
     "$DIRECTORY_TEMP/work.AppImage" > "$DIRECTORY_APPLICATIONS/legacy.Probe.desktop"
@@ -169,6 +174,9 @@ if [ "$COUNT_ENTRIES" -ne 1 ]; then
 fi
 
 echo "=== add alongside an existing integration creates a second launcher ==="
+if [ "$(mode_kind_of --add "$FILE_INSTALLED")" != "add_alongside" ]; then
+    fail_test "explain did not report add_alongside before adding a second launcher"
+fi
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --yes --add "$FILE_INSTALLED" > /dev/null 2>&1
 COUNT_LAUNCHERS=$(ls -1 "$DIRECTORY_APPLICATIONS"/org.example.Probe*.desktop | wc -l)
 if [ "$COUNT_LAUNCHERS" -ne 2 ]; then
@@ -227,6 +235,7 @@ import sys
 
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 assert data["mode"] == "another launcher already represents this application", data["mode"]
+assert data["mode_kind"] == "conflict", data["mode_kind"]
 print("mode wording ok")
 PYTHON
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --add --yes "$DIRECTORY_TEMP/work3.AppImage" > /dev/null 2>&1
@@ -299,10 +308,18 @@ FILE_REPAIR_LAUNCHER="$DIRECTORY_APPLICATIONS/org.example.Repair.desktop"
 FILE_REPAIR_MANAGED="$DIRECTORY_XDG/home/Applications/Repair.AppImage"
 
 # 1. A new AppImage.
+if [ "$(mode_kind_of "$DIRECTORY_TEMP/Repair.AppImage")" != "new" ]; then
+    fail_test "explain did not report mode_kind new before the first install"
+fi
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --yes "$DIRECTORY_TEMP/Repair.AppImage" \
     > "$DIRECTORY_TEMP/mode-new.txt" 2>&1
 grep -q '^this-run: new integration$' "$DIRECTORY_TEMP/mode-new.txt" \
     || fail_test "a first install is not labelled as a new integration"
+
+# 2. The same installed file is a complete integration.
+if [ "$(mode_kind_of "$FILE_REPAIR_MANAGED")" != "integrated" ]; then
+    fail_test "explain did not report mode_kind integrated for the managed file"
+fi
 
 # The launcher carries the actions the shell's context menu is built from: opening the
 # activator for this AppImage, then removing it.
@@ -349,6 +366,9 @@ run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" plan \
     > "$DIRECTORY_TEMP/mode-elsewhere.txt" 2>&1
 grep -q '^this-run: update the launcher in place$' "$DIRECTORY_TEMP/mode-elsewhere.txt" \
     || fail_test "an AppImage outside its managed directory is not labelled as an update"
+if [ "$(mode_kind_of --install-dir "$DIRECTORY_XDG/home/Elsewhere" "$FILE_REPAIR_MANAGED")" != "update_in_place" ]; then
+    fail_test "explain did not report mode_kind update_in_place for an AppImage outside its managed directory"
+fi
 
 # 3. The whole managed directory is removed, as an owner might do, taking the
 #    AppImage with it.
@@ -364,6 +384,9 @@ grep -q 'Exec target is missing' "$DIRECTORY_TEMP/audit-missing.txt" \
 
 # 4. Re-integrating from the new location repairs the launcher, and is not mistaken
 #    for a different AppImage wanting the same identifier.
+if [ "$(mode_kind_of "$DIRECTORY_XDG/home/Downloads/Repair.AppImage")" != "repair" ]; then
+    fail_test "explain did not report mode_kind repair for a moved AppImage"
+fi
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --yes \
     "$DIRECTORY_XDG/home/Downloads/Repair.AppImage" > "$DIRECTORY_TEMP/mode-repair.txt" 2>&1
 grep -q '^this-run: repair the launcher' "$DIRECTORY_TEMP/mode-repair.txt" \
@@ -411,6 +434,12 @@ if run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" plan "$DIRECTORY_TEMP/Re
 fi
 grep -q 'already represent this application' "$DIRECTORY_TEMP/mode-conflict.txt" \
     || fail_test "the newer build was not reported as a conflict"
+if [ "$(mode_kind_of "$DIRECTORY_TEMP/Repair2.AppImage")" != "conflict" ]; then
+    fail_test "explain did not report mode_kind conflict for a newer build"
+fi
+if [ "$(mode_kind_of --replace "$DIRECTORY_TEMP/Repair2.AppImage")" != "replace" ]; then
+    fail_test "explain did not report mode_kind replace with --replace"
+fi
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --yes --replace \
     "$DIRECTORY_TEMP/Repair2.AppImage" > "$DIRECTORY_TEMP/mode-replace.txt" 2>&1
 grep -q '^this-run: replace an existing launcher$' "$DIRECTORY_TEMP/mode-replace.txt" \

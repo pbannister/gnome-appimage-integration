@@ -228,6 +228,8 @@ normally settles it.
 The activator notes in Status whether the application is running, reports the running window class
 against the expected value, refreshes that check when it regains focus, and offers Fix window class
 when the running window reports a different class from the launcher's expected value.
+The running-state check stops after 5 seconds and reports the last known state; set
+`APPIMAGE_ACTIVATOR_PROBE_TIMEOUT_SECONDS` to a value from 1 to 60 to change that limit.
 The explanation for omissions such as a missing `StartupWMClass` lives on the About page.
 When the application is running the tool still offers the plain commands:
 

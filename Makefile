@@ -4,6 +4,7 @@
 #	This Makefile is the human-facing driver.
 #	Each rule calls the appropriate tool instead of reimplementing work:
 #		rules:  sh scripts/rules-import.sh (unpack pinned shared rules into common.in/)
+#		guidance: sh scripts/guidance-import.sh (unpack pinned writing guidance into guidance.in/)
 #		build:  sh scripts/program-build.sh (readers and command-line tools)
 #		        The build tree is written to dataflow.out/build/.
 #		site:   sh scripts/site-state-fetch.sh (live state, owning host)
@@ -27,6 +28,9 @@
 rules:
 	sh scripts/rules-import.sh
 
+guidance:
+	sh scripts/guidance-import.sh
+
 build:
 	sh scripts/program-build.sh
 
@@ -46,6 +50,8 @@ clean:
 	rm -rf dataflow.out/build dataflow.out/release dataflow.out/generated
 	rm -f dataflow.out/* site.out/* logs/* common.in/* common.in/.[!.]*
 	touch common.in/.gitkeep
+	rm -f guidance.in/* guidance.in/.[!.]*
+	touch guidance.in/.gitkeep
 
 test:
 	npm test
@@ -64,4 +70,4 @@ release:
 release-publish:
 	sh scripts/release-publish.sh
 
-.PHONY: build site state check clean test deploy install release release-publish
+.PHONY: rules guidance build site state check clean test deploy install release release-publish

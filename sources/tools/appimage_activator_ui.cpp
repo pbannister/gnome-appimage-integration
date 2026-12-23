@@ -651,6 +651,9 @@ std::optional<GdkRectangle> work_area() {
 // The X11 window id, or 0 outside X11.
 unsigned long x11_window_id(GtkWindow *p_window) {
 #if defined(GDK_WINDOWING_X11)
+    if (nullptr == p_window || !gtk_widget_get_realized(GTK_WIDGET(p_window))) {
+        return 0;
+    }
     GdkSurface *p_surface = gtk_native_get_surface(GTK_NATIVE(p_window));
     if (nullptr == p_surface || !GDK_IS_X11_SURFACE(p_surface)) {
         return 0;
@@ -915,13 +918,14 @@ public:
 
         if (b_has_position) {
             move_request_o *p_request = new move_request_o();
-            p_request->p_window = p_window;
+            p_request->p_window = GTK_WINDOW(g_object_ref(p_window));
             p_request->i_x = i_x;
             p_request->i_y = i_y;
             g_idle_add(&geometry_move_window_idle, p_request);
         } else {
             // No usable position: behave like a dialog and ask to be centred.
-            g_idle_add(&geometry_centre_window_idle, p_window);
+            g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, &geometry_centre_window_idle,
+                            g_object_ref(p_window), geometry_unref_window);
         }
     }
 
@@ -935,8 +939,13 @@ private:
     static gboolean geometry_move_window_idle(gpointer p_data) {
         move_request_o *p_request = static_cast<move_request_o *>(p_data);
         x11_move(p_request->p_window, p_request->i_x, p_request->i_y);
+        g_object_unref(p_request->p_window);
         delete p_request;
         return G_SOURCE_REMOVE;
+    }
+
+    static void geometry_unref_window(gpointer p_data) {
+        g_object_unref(p_data);
     }
 
     static gboolean geometry_centre_window_idle(gpointer p_data) {
@@ -1085,7 +1094,6 @@ public:
     activator_c(GtkApplication *p_application, std::string s_tool, std::string s_path)
         : p_application_(p_application), s_tool_(std::move(s_tool)), s_path_(std::move(s_path)) {
         activator_load_description();
-        activator_load_running();
         p_window_ = gtk_application_window_new(p_application_);
         gtk_window_set_title(GTK_WINDOW(p_window_), "AppImage Activator");
         accessible_set(GTK_WIDGET(p_window_), "AppImage Activator",
@@ -1106,6 +1114,7 @@ public:
         activator_refresh_discovered();
         activator_refresh_about();
         activator_set_tab(tab_e::actions, "No action has changed the system yet.\n");
+        activator_start_running_probe();
     }
 
     void activator_present() {
@@ -1307,6 +1316,15 @@ public:
         }
         o_out << "=== detail ellipsize: "
               << (b_details_ellipsized ? "middle 72" : "plain") << " ===\n";
+        int i_max_detail_width = 0;
+        for (GtkWidget *p_value : o_detail_value_labels_) {
+            int i_min_width = 0;
+            int i_natural_width = 0;
+            gtk_widget_measure(p_value, GTK_ORIENTATION_HORIZONTAL, -1, &i_min_width,
+                               &i_natural_width, nullptr, nullptr);
+            i_max_detail_width = std::max(i_max_detail_width, i_natural_width);
+        }
+        o_out << "=== detail max width: " << i_max_detail_width << " ===\n";
         // What assistive technology gets: a stable window title and explicit
         // accessible names/descriptions and associations for the controls.
         const char *s_window_title = gtk_window_get_title(GTK_WINDOW(p_window_));
@@ -1593,16 +1611,6 @@ private:
         return true;
     }
 
-    // The constructor asks once before the window exists so its first Status is
-    // complete; later checks run asynchronously so the window keeps answering.
-    void activator_load_running() {
-        ++u_running_generation_;
-        const process_result_o o_result = run_tool(s_tool_, {"windows", "--json"});
-        if (0 != o_result.exit_code || !activator_parse_running(o_result.out)) {
-            b_running_probe_failed_ = true;
-        }
-    }
-
     void activator_start_running_probe() {
         if (b_running_probe_running_ || b_window_destroyed_) {
             return;
@@ -1614,6 +1622,7 @@ private:
                                           activator_on_running_probe_finished,
                                           p_running_process_, s_error)) {
             b_running_probe_running_ = false;
+            b_running_probe_checked_ = true;
             b_running_probe_failed_ = true;
             activator_refresh_status();
             activator_refresh_about();
@@ -1636,6 +1645,7 @@ private:
         // Invalidate the in-flight result before stopping it; the callback will see
         // the new generation and leave the failed state in place.
         ++p_activator->u_running_generation_;
+        p_activator->b_running_probe_checked_ = true;
         p_activator->b_running_probe_failed_ = true;
         g_subprocess_force_exit(p_activator->p_running_process_);
         p_activator->activator_refresh_status();
@@ -1660,6 +1670,7 @@ private:
                                               s_finish_error, &b_succeeded);
         p_activator->b_running_probe_running_ = false;
         if (u_generation == p_activator->u_running_generation_) {
+            p_activator->b_running_probe_checked_ = true;
             if (s_finish_error.empty() && b_succeeded) {
                 if (!p_activator->activator_parse_running(s_out)) {
                     p_activator->b_running_probe_failed_ = true;
@@ -1704,8 +1715,8 @@ private:
     }
 
     bool activator_fix_window_class_offered() const {
-        return o_running_.b_running && !o_running_.s_class.empty()
-               && !activator_running_class_matches();
+        return b_running_probe_checked_ && !b_running_probe_failed_ && o_running_.b_running
+               && !o_running_.s_class.empty() && !activator_running_class_matches();
     }
 
     bool activator_fix_will_replace() const {
@@ -1722,6 +1733,9 @@ private:
 
     std::string activator_running_status_sentence() const {
         const std::string s_expected = activator_expected_window_class();
+        if (!b_running_probe_checked_) {
+            return "Checking whether the application is running.";
+        }
         if (b_running_probe_failed_) {
             return "Could not check whether the application is running; the last known state is "
                    "shown.";
@@ -1751,6 +1765,10 @@ private:
 
     std::string activator_window_status_text() const {
         std::ostringstream o_text;
+        if (!b_running_probe_checked_) {
+            o_text << "Application running: (checking)";
+            return o_text.str();
+        }
         if (b_running_probe_failed_) {
             o_text << "Running-state check: failed; showing the last known state\n";
         }
@@ -2479,6 +2497,9 @@ private:
         static_cast<void>(p_object);
         static_cast<void>(p_spec);
         activator_c *p_activator = static_cast<activator_c *>(p_data);
+        if (p_activator->b_window_destroyed_ || nullptr == p_activator->p_window_) {
+            return;
+        }
         p_activator->o_geometry_.geometry_save("main", GTK_WINDOW(p_activator->p_window_));
     }
 
@@ -2758,7 +2779,9 @@ private:
                << (s_class.empty() ? "(none)" : s_class) << '\n';
 
         o_text << "* ";
-        if (b_running_probe_failed_) {
+        if (!b_running_probe_checked_) {
+            o_text << "Checking whether the application is running.\n";
+        } else if (b_running_probe_failed_) {
             o_text << "Could not check whether the application is running; the last known state "
                       "is shown.\n";
         } else if (o_running_.b_running && !o_running_.s_class.empty()) {
@@ -2931,6 +2954,7 @@ private:
     void activator_refresh_after_path_change() {
         ++u_running_generation_;
         o_running_ = running_application_o{};
+        b_running_probe_checked_ = false;
         b_running_probe_failed_ = false;
         if (b_running_probe_running_) {
             b_running_probe_restart_ = true;
@@ -3072,6 +3096,7 @@ private:
         static_cast<void>(p_widget);
         activator_c *p_activator = static_cast<activator_c *>(p_data);
         p_activator->b_window_destroyed_ = true;
+        p_activator->p_window_ = nullptr;
         if (0 != p_activator->u_running_timer_) {
             g_source_remove(p_activator->u_running_timer_);
             p_activator->u_running_timer_ = 0;
@@ -3685,6 +3710,13 @@ public:
         }
     }
 
+    // Driven runs need the initial running check before their actions read it.
+    void activator_wait_for_running_probe() {
+        while (b_running_probe_running_) {
+            g_main_context_iteration(nullptr, TRUE);
+        }
+    }
+
     // Whether the window is gone, so a driven run knows there is nothing to report.
     bool activator_window_is_destroyed() const {
         return b_window_destroyed_;
@@ -3896,6 +3928,7 @@ private:
     GSubprocess *p_running_process_ = nullptr;
     bool b_running_probe_running_ = false;
     bool b_running_probe_restart_ = false;
+    bool b_running_probe_checked_ = false;
     bool b_running_probe_failed_ = false;
     unsigned long u_running_generation_ = 0;
     unsigned long u_running_probe_generation_ = 0;
@@ -3927,6 +3960,9 @@ void on_activate(GtkApplication *p_application, gpointer p_data) {
     p_context->p_activator->activator_present();
     for (const action_e e_action : p_context->o_start_actions) {
         p_context->p_activator->activator_perform(e_action);
+    }
+    if (!p_context->o_actions.empty()) {
+        p_context->p_activator->activator_wait_for_running_probe();
     }
     // A driven run types the name after each action, because the action is what
     // reveals the field: Integrate shows it prefilled, --set-name then replaces the

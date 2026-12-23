@@ -17,3 +17,5 @@ tests.out/*
 common.in/*
 !common.in/.gitkeep
 !tests.out/.gitkeep
+guidance.in/*
+!guidance.in/.gitkeep

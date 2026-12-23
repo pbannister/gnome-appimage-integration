@@ -15,6 +15,7 @@ authoritative file governs (`common.in/prompts/01-contract.md` section 2).
 ## Then
 
 - Project-local rules: `prompts/10-project.md` (and any `prompts/2*-*.md` deviation file when present).
+- Writing guidance: `guidance.in/guidance/` and its `guidance.in/checklist/writing-checklist.md`.
 - The task: `common.in/prompts/how-to-write-tasks.md` defines the format a task must have.
 - The feature requirements the task references: `prompts/features/` and
   `common.in/prompts/features/`. The readers (AppImage, desktop entry, icon theme, MIME)
@@ -27,6 +28,7 @@ authoritative file governs (`common.in/prompts/01-contract.md` section 2).
 ## Commands
 
 - `make rules` — import the pinned shared-rules bundle into `common.in/`.
+- `make guidance` — import the pinned writing-guidance bundle into `guidance.in/`.
 - `make test` — import `common.in/` if needed and run the repository check suite;
   it writes a log under `logs/`.
 - `make check` — validate generated output.
@@ -42,6 +44,9 @@ authoritative file governs (`common.in/prompts/01-contract.md` section 2).
   except `common.in/.gitkeep`). Never edit files under `common.in/`: a shared
   rule change belongs in `00-project-rules`, followed by a bundle release and a
   recorded `rules.lock` update.
+- `guidance.lock` records the `00-guidance-writing` bundle version and SHA-256 digests.
+- `scripts/guidance-import.sh` unpacks that bundle into `guidance.in/` (gitignored
+  except `guidance.in/.gitkeep`). Never edit files under `guidance.in/`.
 - `prompts/` holds only project-specific rules, glossary terms, features, tasks,
   and episodes. A recorded deviation (`prompts/2*-*.md`) quotes the shared line
   it replaces from `common.in/...`, so a later bundle version detects when the
@@ -54,9 +59,9 @@ authoritative file governs (`common.in/prompts/01-contract.md` section 2).
 
 The shared tests in `common.in/tests/` claim `09`, `10` and `13`. This project's
 own tests keep their area bands — `10`–`19` readers and parsers, `20`–`29`
-locators, `70`–`79` integration sandboxes, `90`–`99` lifecycle — the pin test is
-`08-rules-pin.sh` in the `00`–`09` plumbing band, and two tests were renumbered
-on adoption to free the vendored slots.
+locators, `70`–`79` integration sandboxes, `90`–`99` lifecycle — the pin tests are
+`08-rules-pin.sh` and `08-guidance-pin.sh` in the `00`–`09` plumbing band, and two tests were
+renumbered on adoption to free the vendored slots.
 
 ## Tool-Specific Files
 

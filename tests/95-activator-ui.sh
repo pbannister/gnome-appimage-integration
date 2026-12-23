@@ -418,6 +418,7 @@ run_driven() {
     # The stub's story variables are named here so the test can set any of them for
     # one run; naming them on the command line is what exports them to the stub, which
     # a plain shell variable set for the function would not do.
+    status=0
     STUB_MODE="${STUB_MODE:-another launcher already represents this application}" \
         STUB_MODE_KIND="${STUB_MODE_KIND:-}" \
         STUB_VERSION="${STUB_VERSION:-9.9.10}" \
@@ -477,7 +478,12 @@ run_driven() {
         HOME="${RUN_HOME:-$HOME}" \
         XDG_CONFIG_HOME="${RUN_XDG_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}}" \
         GDK_BACKEND=x11 xvfb-run -a "$FILE_ACTIVATOR" --tool "${STUB_TOOL:-$FILE_STUB}" \
-        "$@" "$FILE_FAKE_IMAGE" 2>"$DIRECTORY_TEMP/activator-stderr.log"
+        "$@" "$FILE_FAKE_IMAGE" 2>"$DIRECTORY_TEMP/activator-stderr.log" || status=$?
+    if grep -Eq 'Gtk-(CRITICAL|WARNING)' "$DIRECTORY_TEMP/activator-stderr.log"; then
+        cat "$DIRECTORY_TEMP/activator-stderr.log" >&2
+        fail_test "an activator run printed a GTK warning or critical message"
+    fi
+    return "$status"
 }
 
 DIRECTORY_UI_STATE="$DIRECTORY_TEMP/home/.local/share/gnome-appimage-integration"
@@ -1004,6 +1010,11 @@ STUB_MODE="new integration" STUB_CONFLICTS=0 \
     run_driven --activate back > "$DIRECTORY_TEMP/detail-ellipsize.txt" 2>&1
 grep -q '^=== detail ellipsize: middle 72 ===$' "$DIRECTORY_TEMP/detail-ellipsize.txt" \
     || fail_test "detail labels are not ellipsized at 72 characters: $(grep 'detail ellipsize' "$DIRECTORY_TEMP/detail-ellipsize.txt")"
+DETAIL_WIDTH=$(sed -n 's/^=== detail max width: \([0-9][0-9]*\) ===$/\1/p' \
+    "$DIRECTORY_TEMP/detail-ellipsize.txt" | head -1)
+if [ -z "$DETAIL_WIDTH" ] || [ "$DETAIL_WIDTH" -gt 700 ]; then
+    fail_test "a long detail value made the label $DETAIL_WIDTH pixels wide: $(grep 'detail max width' "$DIRECTORY_TEMP/detail-ellipsize.txt")"
+fi
 
 echo "=== the window shows the tool's warnings, and the driven run reports them ==="
 grep -q '^=== tool warnings: (none) ===$' "$DIRECTORY_TEMP/driven.txt" \
@@ -1381,10 +1392,10 @@ grep -q '^The application is running and the expected window class "ProbeReal" i
     "$DIRECTORY_TEMP/inspect-running-status.txt" \
     || fail_test "Inspect did not refresh the running status: $(cat "$DIRECTORY_TEMP/inspect-running-status.txt")"
 
-echo "=== a failed running probe keeps the last known state and says so ==="
+echo "=== a failed running probe keeps the last known state and hides Fix ==="
 FILE_WINDOWS_FAIL="$DIRECTORY_TEMP/windows-fail"
 rm -f "$FILE_WINDOWS_FAIL"
-STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeReal STUB_WINDOW_CLASS=ProbeReal \
+STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeExpected STUB_WINDOW_CLASS=ProbeReal \
     STUB_WINDOWS_FAIL_FILE="$FILE_WINDOWS_FAIL" STUB_INSPECT_RUNNING_FAIL=1 \
     run_driven --activate inspect > "$DIRECTORY_TEMP/inspect-running-failed.txt" 2>&1
 sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/inspect-running-failed.txt" \
@@ -1399,6 +1410,18 @@ grep -qx 'Application running: yes' "$DIRECTORY_TEMP/inspect-running-failed-stat
     || fail_test "a failed running check cleared the last known running state: $(cat "$DIRECTORY_TEMP/inspect-running-failed-status.txt")"
 grep -q '^Window class present: ProbeReal' "$DIRECTORY_TEMP/inspect-running-failed-status.txt" \
     || fail_test "a failed running check cleared the last known window class: $(cat "$DIRECTORY_TEMP/inspect-running-failed-status.txt")"
+grep -q '^=== status fix: hidden ===$' "$DIRECTORY_TEMP/inspect-running-failed.txt" \
+    || fail_test "Fix stayed offered after a failed running check"
+
+echo "=== the window shows a checking state before the first probe finishes ==="
+STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeReal STUB_WINDOW_CLASS=ProbeReal \
+    STUB_WINDOWS_DELAY=1 \
+    run_driven --start report --activate back \
+    > "$DIRECTORY_TEMP/running-checking.txt" 2>&1
+grep -q '^Checking whether the application is running.$' "$DIRECTORY_TEMP/running-checking.txt" \
+    || fail_test "Status did not show the initial checking sentence: $(cat "$DIRECTORY_TEMP/running-checking.txt")"
+grep -q '^Application running: (checking)$' "$DIRECTORY_TEMP/running-checking.txt" \
+    || fail_test "Status did not show the initial checking state"
 
 echo "=== a probe with a nonzero exit status does not overwrite the last known state ==="
 FILE_EXIT_NONZERO="$DIRECTORY_TEMP/windows-nonzero"

@@ -28,6 +28,14 @@ if [ -f "$REPOSITORY_ROOT/rules.lock" ] && [ -f "$REPOSITORY_ROOT/scripts/rules-
     fi
 fi
 
+if [ -f "$REPOSITORY_ROOT/guidance.lock" ] && [ -f "$REPOSITORY_ROOT/scripts/guidance-import.sh" ]; then
+    if ! output_import=$(sh "$REPOSITORY_ROOT/scripts/guidance-import.sh" "$REPOSITORY_ROOT" --quiet 2>&1); then
+        printf '%s\n' "$output_import" | tee -a "$FILE_LOG" >&2
+        echo 'tests-run: FAILED (could not import writing guidance into guidance.in/)' | tee -a "$FILE_LOG" >&2
+        exit 1
+    fi
+fi
+
 LIST_TESTS=$(
     for candidate in "$REPOSITORY_ROOT"/tests/*.sh "$REPOSITORY_ROOT"/common.in/tests/*.sh; do
         [ -f "$candidate" ] || continue
