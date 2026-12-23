@@ -156,6 +156,35 @@ const char *missing_icon_explanation_text() {
            "generic dock and menu icon until an icon is added and the AppImage is rebuilt.";
 }
 
+const char *multiple_root_entries_explanation_text() {
+    return "A payload with several root desktop entries is ambiguous: a desktop environment "
+           "can choose a different one than this tool, and the launcher written here may "
+           "carry another name, icon, MIME types, or StartupWMClass. The AppImage author "
+           "should leave one root desktop entry; this tool uses the first one it finds.";
+}
+
+const char *appstream_missing_component_explanation_text() {
+    return "AppStream metadata is installed under its component id, because application "
+           "centres look up metadata by that id. A metadata file without an <id> element has "
+           "no name to install it under, so it is left out; the AppImage author should add "
+           "the component id and rebuild.";
+}
+
+const char *appstream_launchable_explanation_text() {
+    return "AppStream metadata names the desktop file it launches with <launchable>. "
+           "Application centres connect the catalogue entry to the launcher by that desktop "
+           "file id; when it differs from the launcher this tool writes, the entry can list "
+           "the application yet fail to launch it. The AppImage author should make the "
+           "launchable match the embedded desktop entry's file name.";
+}
+
+void add_plan_explanation(integration_plan_o &o_plan, const char *s_explanation) {
+    if (o_plan.explanations.end()
+        == std::find(o_plan.explanations.begin(), o_plan.explanations.end(), s_explanation)) {
+        o_plan.explanations.emplace_back(s_explanation);
+    }
+}
+
 std::string sanitize_name(const std::string &s_name) {    std::string s_result;
     for (const char c_character : s_name) {
         const unsigned char u_character = static_cast<unsigned char>(c_character);
@@ -1581,6 +1610,7 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
         if (1 < o_desktop_entries.size()) {
             o_plan.warnings.push_back("the AppImage has several root desktop entries; using "
                                       + o_desktop_entries[0].name);
+            add_plan_explanation(o_plan, multiple_root_entries_explanation_text());
         }
         o_plan.embedded_desktop_path = o_desktop_entries[0].path;
 
@@ -2176,6 +2206,8 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
                         o_plan.warnings.push_back("AppStream metadata names no component, so "
                                                   "it is not installed: "
                                                   + o_file.name);
+                        add_plan_explanation(o_plan,
+                                             appstream_missing_component_explanation_text());
                         continue;
                     }
                     if (0 != o_components_taken.count(s_id)) {
@@ -2199,6 +2231,7 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
                         "the AppStream metadata says it launches " + s_launchable
                         + ", but the launcher written here is " + o_plan.desktop_id
                         + "; application centres connect the two by that name");
+                    add_plan_explanation(o_plan, appstream_launchable_explanation_text());
                 }
             }
         }

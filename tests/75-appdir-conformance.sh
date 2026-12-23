@@ -166,6 +166,17 @@ PLAN_MULTI=$("$DIRECTORY_BUILD/appimage-integrate" plan "$DIRECTORY_TEMP/Multi.A
     || fail_test "plan refused the AppImage with several root desktop entries"
 printf '%s\n' "$PLAN_MULTI" | grep -q '^warning: AppDir conformance: root desktop entry is ambiguous' \
     || fail_test "plan did not warn about the ambiguous root desktop entries"
+"$DIRECTORY_BUILD/appimage-integrate" explain --json "$DIRECTORY_TEMP/Multi.AppImage" \
+    > "$DIRECTORY_TEMP/multi-explain.json" 2>&1
+python3 - "$DIRECTORY_TEMP/multi-explain.json" <<'PYTHON'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+explanations = data.get("explanations", [])
+assert any("root desktop entries" in text for text in explanations), explanations
+print("ambiguous root entry explanation ok")
+PYTHON
 
 if ! command -v genisoimage >/dev/null 2>&1 && ! command -v mkisofs >/dev/null 2>&1; then
     echo "SKIP: missing tool: genisoimage/mkisofs (type 1 conformance case)"

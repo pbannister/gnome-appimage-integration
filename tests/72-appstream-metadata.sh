@@ -87,6 +87,9 @@ printf '' > "$DIRECTORY_TEMP/payload-double/usr/share/metainfo/.gitkeep"
 # The launchable names a launcher nobody writes.
 build_with_metainfo mismatch mismatch "Mismatch App" \
     "org.example.Mismatch.metainfo.xml:org.example.Mismatch:somewhere-else.desktop"
+# A metadata file with no component id: it cannot be installed under a name.
+build_with_metainfo nocid nocid "No Component Id" \
+    "broken.metainfo.xml::nocid.desktop"
 
 DIRECTORY_XDG="$DIRECTORY_TEMP/xdg"
 DIRECTORY_DATA="$DIRECTORY_XDG/home/.local/share"
@@ -278,5 +281,32 @@ echo "=== a launchable nobody writes is reported ==="
 run_tool plan "$DIRECTORY_TEMP/mismatch.AppImage" > "$DIRECTORY_TEMP/mismatch.txt" 2>&1
 grep -q 'says it launches somewhere-else.desktop' "$DIRECTORY_TEMP/mismatch.txt" \
     || fail_test "a launchable that names no launcher was not reported: $(cat "$DIRECTORY_TEMP/mismatch.txt")"
+run_tool explain --json "$DIRECTORY_TEMP/mismatch.AppImage" \
+    > "$DIRECTORY_TEMP/mismatch.json" 2>/dev/null || true
+python3 - "$DIRECTORY_TEMP/mismatch.json" <<'PYTHON'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+explanations = data.get("explanations", [])
+assert any("launchable" in text and "desktop" in text for text in explanations), explanations
+print("launchable explanation ok")
+PYTHON
+
+echo "=== metadata with no component id is reported and explained ==="
+run_tool plan "$DIRECTORY_TEMP/nocid.AppImage" > "$DIRECTORY_TEMP/nocid.txt" 2>&1
+grep -q 'AppStream metadata names no component' "$DIRECTORY_TEMP/nocid.txt" \
+    || fail_test "metadata with no component id was not reported: $(cat "$DIRECTORY_TEMP/nocid.txt")"
+run_tool explain --json "$DIRECTORY_TEMP/nocid.AppImage" \
+    > "$DIRECTORY_TEMP/nocid.json" 2>/dev/null || true
+python3 - "$DIRECTORY_TEMP/nocid.json" <<'PYTHON'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+explanations = data.get("explanations", [])
+assert any("AppStream" in text and "component" in text for text in explanations), explanations
+print("missing-component explanation ok")
+PYTHON
 
 pass_test "appstream metadata"
