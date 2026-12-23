@@ -225,6 +225,10 @@ The format research that the readers implement is recorded in `documents/`.
 `install` writes a launcher, an icon in the hicolor theme, any MIME definitions the payload
 carries, and any AppStream metadata it carries, then records all of it in a manifest so
 `uninstall` can reverse it.
+`explain --json` reports `mode_kind` as the machine-readable action the plan would take and
+`provides_icon` as whether the payload supplies an icon file.
+The graphical window uses those fields instead of parsing the human-readable mode sentence or
+assuming an icon is present from the generated icon name alone.
 
 **AppStream metadata** is what makes an application visible in an application centre. It is
 installed to `$XDG_DATA_HOME/metainfo/<id>.xml`, named after the component's `<id>` element

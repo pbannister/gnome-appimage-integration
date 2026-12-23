@@ -113,6 +113,12 @@ The distinction between an update, a repair, and a different build is the AppIma
 it is a hash of the embedded entry, the file size, and the payload offset, so the same AppImage
 keeps its identifier when it moves, while a different build does not.
 
+`explain --json` also carries `mode_kind` with the machine-readable value (`new`, `integrated`,
+`update_in_place`, `repair`, `conflict`, `replace`, or `add_alongside`), so the graphical
+activator does not have to parse the human-readable `mode` sentence.
+It also carries `provides_icon`, true when the payload supplies at least one icon file, so the
+Status summary can say whether the installer provides a desktop icon.
+
 ## What Integration Writes
 
 Best practice is a small, fixed set of files, all under the user's home, all reversible.

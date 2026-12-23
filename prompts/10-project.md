@@ -19,3 +19,9 @@
   `geometry_c::save_geometry()` and `geometry_c::save()` are not.
 - Constructors, destructors, and overloaded operators are exempt because C++
   requires their names or spelling.
+
+## Prose Guidance
+
+- Write prose using ISO 24495-1 plain-language principles: keep the reader's need central, and
+  make the text relevant, findable, understandable, and usable.
+- This temporary guidance will be replaced by `00-guidance-writing` when that file is ready.
