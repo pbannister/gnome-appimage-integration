@@ -461,6 +461,9 @@ if ! run_driven --set-name "Probe App 9.9.10" --activate integrate,add-alongside
     cat "$DIRECTORY_TEMP/driven.txt" >&2
     fail_test "the activator did not run under the virtual display"
 fi
+if grep -q 'Trying to measure GtkApplicationWindow' "$DIRECTORY_TEMP/activator-stderr.log"; then
+    fail_test "the default window is smaller than its content needs: $(cat "$DIRECTORY_TEMP/activator-stderr.log")"
+fi
 grep -Fq 'install|--yes|--add|--name|Probe App 9.9.10|' "$FILE_RECORD" \
     || fail_test "the typed name was not passed to install"
 if [ "$(stat -c %a "$DIRECTORY_UI_STATE/ui.json" 2>/dev/null)" != "600" ]; then

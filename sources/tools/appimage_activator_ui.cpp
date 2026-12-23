@@ -1884,11 +1884,16 @@ private:
         p_about_explanations_box_ = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
         gtk_box_append(GTK_BOX(p_page), p_about_explanations_box_);
 
+        GtkWidget *p_scroller = gtk_scrolled_window_new();
+        gtk_widget_set_vexpand(p_scroller, TRUE);
+        gtk_widget_set_hexpand(p_scroller, TRUE);
+        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(p_scroller), p_page);
+
         GtkWidget *p_tab_label = gtk_label_new("About");
         gtk_accessible_update_relation(GTK_ACCESSIBLE(p_page),
                                        GTK_ACCESSIBLE_RELATION_LABELLED_BY,
                                        GTK_ACCESSIBLE(p_tab_label), NULL, -1);
-        gtk_notebook_append_page(GTK_NOTEBOOK(p_notebook_), p_page, p_tab_label);
+        gtk_notebook_append_page(GTK_NOTEBOOK(p_notebook_), p_scroller, p_tab_label);
     }
 
     void activator_add_text_page(const char *s_title, GtkWidget **p_view, GtkTextBuffer **p_buffer) {
@@ -2035,7 +2040,7 @@ private:
         for (const std::pair<std::string, std::string> &o_row : activator_detail_rows()) {
             GtkWidget *p_key = activator_make_label(o_row.first, false);
             gtk_widget_add_css_class(p_key, "dim-label");
-            GtkWidget *p_value = activator_make_label(o_row.second, true);
+            GtkWidget *p_value = activator_make_label(o_row.second, false);
             gtk_label_set_selectable(GTK_LABEL(p_value), TRUE);
             gtk_grid_attach(GTK_GRID(p_grid), p_key, 0, i_row, 1, 1);
             gtk_grid_attach(GTK_GRID(p_grid), p_value, 1, i_row, 1, 1);
