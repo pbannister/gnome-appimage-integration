@@ -902,6 +902,19 @@ grep -qx '   \* Click "Integrate" to replace the installed version with this fil
     || fail_test "Status summary does not offer replacement or alongside: $(cat "$DIRECTORY_TEMP/status-summary-installed-tab.txt")"
 
 STUB_MODE="another launcher already represents this application" STUB_CONFLICTS=1 \
+    STUB_VERSION=v1.0 STUB_INSTALLED_VERSION=v2.0 STUB_RELATION=older \
+    run_driven --activate integrate > "$DIRECTORY_TEMP/status-summary-prompt.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-prompt.txt" \
+    > "$DIRECTORY_TEMP/status-summary-prompt-tab.txt"
+grep -q '^   \* Installed version: v2.0$' "$DIRECTORY_TEMP/status-summary-prompt-tab.txt" \
+    || fail_test "the conflict prompt summary lost the installed version: $(cat "$DIRECTORY_TEMP/status-summary-prompt-tab.txt")"
+grep -q '^   \* This file:         v1.0  (older than the installed version)$' \
+    "$DIRECTORY_TEMP/status-summary-prompt-tab.txt" \
+    || fail_test "the conflict prompt summary lost the version comparison: $(cat "$DIRECTORY_TEMP/status-summary-prompt-tab.txt")"
+grep -q '^   \* Choose "Replace existing"' "$DIRECTORY_TEMP/status-summary-prompt-tab.txt" \
+    || fail_test "the conflict prompt summary lost the two choices: $(cat "$DIRECTORY_TEMP/status-summary-prompt-tab.txt")"
+
+STUB_MODE="another launcher already represents this application" STUB_CONFLICTS=1 \
     STUB_VERSION=v3.0 STUB_INSTALLED_VERSION=v2.0 STUB_RELATION=newer \
     run_driven --activate back > "$DIRECTORY_TEMP/status-summary-newer.txt" 2>&1
 sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-newer.txt" \

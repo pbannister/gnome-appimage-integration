@@ -1720,6 +1720,23 @@ private:
         return "older" == activator_version_relation();
     }
 
+    std::string activator_version_relation_text() const {
+        const std::string s_relation = activator_version_relation();
+        if ("older" == s_relation) {
+            return "older than the installed version";
+        }
+        if ("newer" == s_relation) {
+            return "newer than the installed version";
+        }
+        if ("same" == s_relation || "same-file" == s_relation) {
+            return "the same version as the installed one";
+        }
+        if (!s_relation.empty() && "unknown" != s_relation) {
+            return s_relation;
+        }
+        return "version comparison unknown";
+    }
+
     // Close is the likely action when there is nothing to do, or when integrating
     // would put an older build in place of a newer one.
     bool activator_close_is_suggested() const {
@@ -2526,7 +2543,11 @@ private:
             if (s_installed.empty()) {
                 o_text << "* " << s_name << " is already installed here.\n";
             } else {
-                o_text << "* Another version of " << s_name << " is already installed here.\n";
+                o_text << "* Another version of " << s_name << " is already installed here.\n"
+                       << "   * Installed version: " << s_installed << '\n'
+                       << "   * This file:         "
+                       << (s_this.empty() ? "(unknown)" : s_this) << "  ("
+                       << activator_version_relation_text() << ")\n";
             }
             o_text << "   * Choose \"Replace existing\" to replace the existing launcher, or "
                       "\"Add alongside\" to keep it and install this version separately.\n";
@@ -2541,21 +2562,11 @@ private:
                        << "   * Click \"Integrate\" to replace that launcher with this file, "
                           "or install this version alongside it.\n";
             } else {
-                std::string s_relation_text = "version comparison unknown";
-                if ("older" == s_relation) {
-                    s_relation_text = "older than the installed version";
-                } else if ("newer" == s_relation) {
-                    s_relation_text = "newer than the installed version";
-                } else if ("same" == s_relation || "same-file" == s_relation) {
-                    s_relation_text = "the same version as the installed one";
-                } else if (!s_relation.empty() && "unknown" != s_relation) {
-                    s_relation_text = s_relation;
-                }
                 o_text << "* Another version of " << s_name << " is already installed here.\n"
                        << "   * Installed version: " << s_installed << '\n'
                        << "   * This file:         "
-                       << (s_this.empty() ? "(unknown)" : s_this) << "  (" << s_relation_text
-                       << ")\n"
+                       << (s_this.empty() ? "(unknown)" : s_this) << "  ("
+                       << activator_version_relation_text() << ")\n"
                        << "   * Click \"Integrate\" to replace the installed version with this "
                           "file, or install this version alongside it.\n";
             }
