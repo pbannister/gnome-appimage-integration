@@ -2340,6 +2340,7 @@ private:
         if (!s_status_note_.empty()) {
             o_text << s_status_note_ << "\n\n";
         }
+        o_text << activator_status_summary() << '\n';
         const std::string s_mode = o_data_.value_string_or("mode");
         const std::string s_desktop_id = o_data_.value_string_or("desktop_id");
         o_text << "State:     " << (s_mode.empty() ? "unknown" : s_mode) << '\n';
@@ -2466,6 +2467,83 @@ private:
         }
         o_text << '\n' << activator_running_status_sentence() << '\n';
         o_text << activator_window_status_text() << '\n';
+        return o_text.str();
+    }
+
+    // The plain-language summary at the top of Status: what the window is about to
+    // do, what the AppImage supplies, and whether the window class can be checked.
+    std::string activator_status_summary() const {
+        std::ostringstream o_text;
+        const std::string s_name = activator_display_name();
+        const std::string s_mode = o_data_.value_string_or("mode");
+        const std::vector<value_c> o_conflicts = activator_conflicts();
+        if (activator_is_missing()) {
+            o_text << "* " << s_name << " is no longer at this path.\n";
+        } else if (b_prompt_active_ && !o_conflicts.empty()) {
+            o_text << "* " << s_name << " is already installed here.\n"
+                   << "   * Choose \"Replace existing\" to replace the existing launcher, or "
+                      "\"Add alongside\" to keep it and install this version separately.\n";
+        } else if (MODE_INTEGRATED == s_mode) {
+            o_text << "* " << s_name << " is properly installed and integrated here.\n"
+                   << "   * Nothing more to do.\n";
+        } else if ("another launcher already represents this application" == s_mode) {
+            o_text << "* " << s_name << " is already installed here.\n"
+                   << "   * Click \"Integrate\" to choose whether to replace the existing "
+                      "launcher or add this version alongside.\n";
+        } else if (0 == s_mode.rfind("add alongside as ", 0)) {
+            o_text << "* " << s_name << " is already installed here.\n"
+                   << "   * Click \"Integrate\" to add this version alongside as "
+                   << s_mode.substr(std::string("add alongside as ").size()) << ".\n";
+        } else if ("replace an existing launcher" == s_mode) {
+            o_text << "* " << s_name << " will replace an existing launcher here.\n"
+                   << "   * Click \"Integrate\" to back up the existing launcher and install "
+                      "this version.\n";
+        } else if ("repair the launcher (the AppImage is not where it was)" == s_mode) {
+            o_text << "* " << s_name
+                   << " is already installed, but its launcher points somewhere else.\n"
+                   << "   * Click \"Integrate\" to repair the launcher for this file.\n";
+        } else if ("update the launcher in place" == s_mode) {
+            o_text << "* " << s_name << " is already installed here.\n"
+                   << "   * Click \"Integrate\" to update the existing launcher in place.\n";
+        } else if ("new integration" == s_mode || s_mode.empty()) {
+            o_text << "* " << s_name << " is not yet installed here.\n"
+                   << "   * Click \"Integrate\" to install this application.\n";
+        } else {
+            o_text << "* " << s_name << ": " << s_mode << ".\n";
+        }
+
+        const std::string s_icon = o_data_.value_string_or("icon_name");
+        const std::string s_class = activator_expected_window_class();
+        o_text << '\n';
+        if (s_icon.empty()) {
+            o_text << "* The " << s_name << " installer does not provide a desktop icon.\n";
+        } else {
+            o_text << "* The " << s_name << " installer provides a desktop icon.\n"
+                   << "   * Icon file name:  " << s_icon << '\n';
+        }
+        o_text << "   * Startup window class: "
+               << (s_class.empty() ? "(none)" : s_class) << '\n';
+
+        o_text << "* ";
+        if (o_running_.b_running && !o_running_.s_class.empty()) {
+            if (activator_running_class_matches()) {
+                o_text << "The application is running and the expected window class \""
+                       << s_class << "\" is present.\n";
+            } else if (s_class.empty()) {
+                o_text << "The application is running and reports window class \""
+                       << o_running_.s_class << "\"; use Fix window class to set it.\n";
+            } else {
+                o_text << "The application is running and reports window class \""
+                       << o_running_.s_class << "\"; the expected window class \"" << s_class
+                       << "\" is not present. Use Fix window class.\n";
+            }
+        } else if (s_class.empty()) {
+            o_text << "We can read the window class once the application is running, and set it "
+                      "if needed.\n";
+        } else {
+            o_text << "We can verify this information once the application is running (and "
+                      "correct it if needed).\n";
+        }
         return o_text.str();
     }
 

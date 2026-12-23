@@ -314,14 +314,15 @@ if [ "$1" = "explain" ]; then
     if [ -n "${STUB_UPDATE_INSTALLED:-}" ] && [ "$3" = "$STUB_UPDATE_INSTALLED" ]; then
         STUB_VERSION_NOW="${STUB_UPDATE_VERSION:-2.0.0}"
     fi
-    printf '{"path":"%s","name":"Probe App","generic_name":"Probe Tool","comment":"Probe comment","version":"%s","version_source":"X-AppImage-Version","mode":"%s","installed_version":"%s","version_relation":"%s","signature_mismatch":%s,"signature_stored":"%s","signature_computed":"%s","update_information":"%s","update_usable":%s,"update_description":"%s","update_problem":"%s","startup_wm_class":"%s","valid":false,"file_size":1024,"installed":"","error":"1 existing launcher(s) already represent this application:\\n  /home/u/.local/share/applications/org.example.Probe-2.desktop  (this tool)\\nchoose --replace to back them up and install this version in their place, or --add to install alongside them","conflicts":[' \
+    printf '{"path":"%s","name":"Probe App","generic_name":"Probe Tool","comment":"Probe comment","version":"%s","version_source":"X-AppImage-Version","mode":"%s","installed_version":"%s","version_relation":"%s","signature_mismatch":%s,"signature_stored":"%s","signature_computed":"%s","update_information":"%s","update_usable":%s,"update_description":"%s","update_problem":"%s","startup_wm_class":"%s","icon_name":"%s","valid":false,"file_size":1024,"installed":"","error":"1 existing launcher(s) already represent this application:\\n  /home/u/.local/share/applications/org.example.Probe-2.desktop  (this tool)\\nchoose --replace to back them up and install this version in their place, or --add to install alongside them","conflicts":[' \
         "$3" "$STUB_VERSION_NOW" \
         "${STUB_MODE:-another launcher already represents this application}" \
         "${STUB_INSTALLED_VERSION:-9.9.9}" "${STUB_RELATION:-same}" \
         "${STUB_SIGNATURE_MISMATCH:-false}" "${STUB_SIGNATURE_STORED:-}" \
         "${STUB_SIGNATURE_COMPUTED:-}" "${STUB_UPDATE_INFORMATION:-}" \
         "${STUB_UPDATE_USABLE:-false}" "${STUB_UPDATE_DESCRIPTION:-}" \
-        "${STUB_UPDATE_PROBLEM:-}" "${STUB_STARTUP_WM_CLASS:-}"
+        "${STUB_UPDATE_PROBLEM:-}" "${STUB_STARTUP_WM_CLASS:-}" \
+        "${STUB_ICON_NAME:-appimage_probe_probe}"
     CONFLICT_INDEX=1
     while [ "$CONFLICT_INDEX" -le "${STUB_CONFLICTS:-1}" ]; do
         if [ "$CONFLICT_INDEX" -gt 1 ]; then
@@ -387,6 +388,7 @@ run_driven() {
         STUB_WARNINGS="${STUB_WARNINGS:-}" \
         STUB_EXPLANATIONS="${STUB_EXPLANATIONS:-}" \
         STUB_STARTUP_WM_CLASS="${STUB_STARTUP_WM_CLASS:-}" \
+        STUB_ICON_NAME="${STUB_ICON_NAME:-}" \
         STUB_CONFLICT_WM_CLASS="${STUB_CONFLICT_WM_CLASS:-}" \
         STUB_WINDOW_CLASS="${STUB_WINDOW_CLASS:-}" \
         STUB_WINDOW_EXTRA_CLASS="${STUB_WINDOW_EXTRA_CLASS:-}" \
@@ -820,6 +822,35 @@ grep -q 'This AppImage cannot be updated: no usable update transport' \
     || fail_test "a failed update check was not reported: $(cat "$DIRECTORY_TEMP/update-check-failed.txt")"
 grep -q '^=== buttons:.* Retry ' "$DIRECTORY_TEMP/update-check-failed.txt" \
     || fail_test "a failed update check does not offer Retry: $(grep -m1 '=== buttons' "$DIRECTORY_TEMP/update-check-failed.txt")"
+
+echo "=== the initial Status starts with a human-readable summary ==="
+STUB_MODE="new integration" STUB_CONFLICTS=0 \
+    STUB_ICON_NAME=appimage_probe_probe \
+    STUB_STARTUP_WM_CLASS=md.obsidian.Obsidian \
+    run_driven --activate back > "$DIRECTORY_TEMP/status-summary.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary.txt" \
+    > "$DIRECTORY_TEMP/status-summary-tab.txt"
+grep -qx '\* Probe App is not yet installed here.' "$DIRECTORY_TEMP/status-summary-tab.txt" \
+    || fail_test "Status summary does not say the application is not yet installed: $(cat "$DIRECTORY_TEMP/status-summary-tab.txt")"
+grep -qx '   \* Click "Integrate" to install this application.' "$DIRECTORY_TEMP/status-summary-tab.txt" \
+    || fail_test "Status summary does not say how to install it: $(cat "$DIRECTORY_TEMP/status-summary-tab.txt")"
+grep -qx '\* The Probe App installer provides a desktop icon.' "$DIRECTORY_TEMP/status-summary-tab.txt" \
+    || fail_test "Status summary does not mention the icon: $(cat "$DIRECTORY_TEMP/status-summary-tab.txt")"
+grep -qx '   \* Icon file name:  appimage_probe_probe' "$DIRECTORY_TEMP/status-summary-tab.txt" \
+    || fail_test "Status summary does not name the icon file: $(cat "$DIRECTORY_TEMP/status-summary-tab.txt")"
+grep -qx '   \* Startup window class: md.obsidian.Obsidian' "$DIRECTORY_TEMP/status-summary-tab.txt" \
+    || fail_test "Status summary does not name the expected window class: $(cat "$DIRECTORY_TEMP/status-summary-tab.txt")"
+grep -qx '\* We can verify this information once the application is running (and correct it if needed).' \
+    "$DIRECTORY_TEMP/status-summary-tab.txt" \
+    || fail_test "Status summary does not say the class can be verified later: $(cat "$DIRECTORY_TEMP/status-summary-tab.txt")"
+
+echo "=== the Status summary describes an already installed application ==="
+STUB_MODE="another launcher already represents this application" STUB_CONFLICTS=1 \
+    run_driven --activate back > "$DIRECTORY_TEMP/status-summary-installed.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-installed.txt" \
+    > "$DIRECTORY_TEMP/status-summary-installed-tab.txt"
+grep -qx '\* Probe App is already installed here.' "$DIRECTORY_TEMP/status-summary-installed-tab.txt" \
+    || fail_test "Status summary does not say the application is already installed: $(cat "$DIRECTORY_TEMP/status-summary-installed-tab.txt")"
 
 echo "=== the window shows the tool's warnings, and the driven run reports them ==="
 grep -q '^=== tool warnings: (none) ===$' "$DIRECTORY_TEMP/driven.txt" \
