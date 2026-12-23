@@ -437,8 +437,12 @@ Fallbacks that always work:
 These extract the payload to a temporary directory and run it from there.
 They are slower and use more temporary disk, so they are a fallback, not the default.
 
-`appimage-integrate install --extract-and-run` persists the fallback in the launcher: the manifest records `extract_and_run=true`, and `Exec` becomes `env APPIMAGE_EXTRACT_AND_RUN=1 <AppImage> ...` (with `firejail --appimage` still between `env` and the AppImage when both modes are chosen).
-`refresh` and update re-renders read the mode from the record and keep it there.  The activator states the mode the launcher will carry — the sandbox and extract-and-run — in its Status before Integrate is clicked, so the owner sees what the launcher would write.
+`appimage-integrate install --extract-and-run` persists the fallback in the launcher.
+The manifest records `extract_and_run=true`.
+`Exec` becomes `env APPIMAGE_EXTRACT_AND_RUN=1 <AppImage> ...`.
+When both modes are chosen, `firejail --appimage` still sits between `env` and the AppImage.
+`refresh` and update re-renders read the mode from the record and keep it there.
+The activator shows the sandbox and extract-and-run mode in Status before Integrate is used.
 Installing the AppImage again without `--extract-and-run` writes the direct launcher and drops the manifest field, and `run --extract-and-run` remains a one-off override that changes no record.
 
 ## Security
@@ -489,7 +493,12 @@ The specification ships AppStream metadata, so an application can be discovered 
 - Because the name is the component id and not something this tool chooses, two integrations of one application (two architectures, say) write the same file. The record for each names it; uninstall removes it only when no other record still claims it, and restores an earlier file it displaced.
 - A file that was already there and belongs to no record of ours — the distribution's, say — is copied aside at install and put back at uninstall rather than deleted.
 - `<launchable type="desktop-id">` is what connects the component to a launcher in an application centre. When it names a launcher this tool did not write, the plan warns, because the application would then be listed and unable to start.
-  - The corpus shows the warning earning its place: OpenSCAD's metadata launches `openscad.desktop`, and integrating alongside the distribution's existing launcher writes `openscad-2.desktop`, so the component and the launcher this tool wrote are not connected. This is inherent to installing alongside rather than replacing: the metadata names the identification the payload was built with, and a suffixed launcher is a different identity. Nothing is rewritten, because rewriting the payload's own metadata to point at a launcher the next distribution update may take away would be worse than the mismatch.
+- The corpus shows why this warning matters.
+  OpenSCAD's metadata launches `openscad.desktop`, and integrating alongside the distribution's existing launcher writes `openscad-2.desktop`.
+  The component and the launcher this tool wrote are not connected.
+  This is inherent to installing alongside rather than replacing.
+  The metadata names the identity the payload was built with, and a suffixed launcher is a different identity.
+  Nothing is rewritten, because rewriting the payload's own metadata to point at a launcher the next distribution update may remove would be worse than the mismatch.
 - The catalogue cache is the counterpart of the icon theme cache: `appstreamcli refresh --cache` on AppStream 1.0 and `appstreamcli refresh-cache` on earlier releases, whichever the machine has, and a failure is not reported because the next refresh picks the file up anyway.
 
 ## The Tool Landscape

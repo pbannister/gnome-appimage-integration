@@ -4,35 +4,39 @@ This project integrates AppImage files into the Gnome desktop.
 
 (Might work for other XDG / FreeDesktop compliant desktops, but this has not been tried.)
 
-Aim was to make using a downloaded AppImage as simple as possible.
-A couple of clicks, and you are done.
-* The AppImage is *properly* integrated into the GNOME application menu.
-* The AppImage is moved into an XDG / FreeDesktop standard comforming directory.
+The goal is to integrate a downloaded AppImage in a few steps.
+The tool performs the setup for you:
+* The AppImage appears in the GNOME application menu.
+* The tool moves the AppImage into an XDG / FreeDesktop standard conforming directory.
 
-Lots you do not have to do:
-* No need to manually move the file out of the `Downloads` directory.
-* No need to manually place and edit `*.desktop` files.
-* No need to run an specific application (that you might have forgot) to manage an AppImage.
-* No arcane knowledge required.
+You do not need to do these tasks:
+* Move the file out of the `Downloads` directory by hand.
+* Write or edit `*.desktop` files by hand.
+* Run a separate manager application for an AppImage.
+* Learn command-line tools to finish the setup.
 
-At the same time, the details are available from the interface.
+The details remain available from the interface.
 * Select Inspect to read an AppImage's contents and metadata.
 * Select Discovered to see the exact command-line equivalent of a graphical action.
 
 Everything the graphical handler does is also available on the command line.
-Keep the interface simple and the operation transparent.
+The interface stays simple, and the operation stays transparent.
 
-**Status: complete** (owner declaration, 2026-09-25). All five phases in `PHASES.md` are done, the project is published as a GitHub release with a one-command install, and the pages are live at <https://labs.bannister.us/projects/gnome-appimage-integration/>. The open items in `TODO.md` are improvements to a finished project rather than planned work.
+**Status: complete** (owner declaration, 2026-09-25).
+All five phases in `PHASES.md` are done.
+The project is published as a GitHub release with a one-command install.
+The pages are live at <https://labs.bannister.us/projects/gnome-appimage-integration/>.
+The open items in `TODO.md` are improvements to a finished project.
 
 ## Installing
 
-Easy to grab a release off Github with a one script install:
+Install a release from GitHub with one script:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/pbannister/gnome-appimage-integration/master/scripts/install.sh | sh
 ```
 
-Run the script, and you are done.
+Run the script to finish the installation.
 
 The script fetches the release tarball for this machine, checks it against the release's
 `SHA256SUMS`, and installs into `$HOME/.local`. `PREFIX` installs elsewhere, `VERSION` pins a
@@ -91,22 +95,92 @@ the GitHub CLI authenticated) tags the commit and publishes them.
 
 An AppImage whose `.sha256_sig` section holds a digest or a signature is checked: the digest covers the file with that section zeroed. `explain`, `plan`, `appimage-inspect` and `install` report the result, a mismatch refuses the install unless `--ignore-signature` is given, and the activator shows it in Status.
 
-`run` reads the ELF header before it starts anything. An AppImage built for another machine, or with the other byte order, is refused with both machine names, and the activator disables Integrate, Run once, and Run now; a 32-bit build on a 64-bit machine of the same family is allowed with a note, because the kernel may carry 32-bit support. `appimage-inspect`, `explain`, and `plan` report the same verdict.
+`run` reads the ELF header before it starts anything.
+An AppImage built for another machine, or with the other byte order, is refused with both machine names.
+The activator disables Integrate, Run once, and Run now for that file.
+A 32-bit build on a 64-bit machine of the same family is allowed with a note, because the kernel may carry 32-bit support.
+`appimage-inspect`, `explain`, and `plan` report the same verdict.
 
-AppDir conformance is reported as advisory findings rather than a refusal: `appimage-inspect` prints `conformance:` lines and a JSON `conformance` array, while `plan`, `explain`, and `audit` report the findings as warnings. They list a missing, non-executable, or non-file `/AppRun`; a missing, ambiguous, unreadable, non-file, or malformed root `*.desktop` entry; and a missing, non-file, or unreadable `/.DirIcon`, or one whose image is not a PNG of the 256x256 the AppDir specification suggests. A readable AppImage is still inspected, planned, installed, and audited when any of these holds.
+AppDir conformance is reported as an advisory finding rather than a refusal.
+`appimage-inspect` prints `conformance:` lines and a JSON `conformance` array.
+`plan`, `explain`, and `audit` report the findings as warnings.
+They cover a missing, non-executable, or non-file `/AppRun`.
+They cover a missing, ambiguous, unreadable, non-file, or malformed root `*.desktop` entry.
+They cover a missing, non-file, or unreadable `/.DirIcon`, or an image that is not the suggested 256x256 PNG.
+A readable AppImage is still inspected, planned, installed, and audited when any of these holds.
 
-`refresh` is for launchers written by an older version of this tool: it re-renders each one from the AppImage's embedded entry, so new keys appear in one command, and preserves what the embedded entry does not carry (the `Name=` you chose, the desktop id, the icon name, the window class, and the launcher's own record). `--wm-class CLASS` uses that class for every launcher it rewrites; `--wm-class-from-window` reads the class from each running application instead. A recorded AppImage that is no longer at its path is named and skipped, and makes the command exit non-zero.
+`refresh` re-renders launchers written by an older version of this tool from the AppImage's embedded entry.
+New keys appear in one command.
+The rewrite preserves what the embedded entry does not carry: the `Name=` you chose, the desktop id, the icon name, the window class, and the launcher's own record.
+`--wm-class CLASS` uses that class for every launcher it rewrites.
+`--wm-class-from-window` reads the class from each running application instead.
+A recorded AppImage that is no longer at its path is named and skipped, and the command exits non-zero.
 
-`install --extract-and-run` records the mode in the manifest as `extract_and_run=true` and writes the launcher `Exec` as `env APPIMAGE_EXTRACT_AND_RUN=1 <AppImage> ...`, which works without a shell because `env` is the program. `refresh` and update re-renders keep the mode from the record, re-installing without the flag turns it off, and `--extract-and-run` on `run` remains a one-off override that does not change an installed record.
+`install --extract-and-run` records the mode in the manifest as `extract_and_run=true`.
+It writes the launcher `Exec` as `env APPIMAGE_EXTRACT_AND_RUN=1 <AppImage> ...`.
+This works without a shell because `env` is the program.
+`refresh` and update re-renders keep the mode from the record.
+Re-installing without the flag turns the mode off.
+`run --extract-and-run` remains a one-off override that does not change an installed record.
 
-`update --check` reads the AppImage's `.upd_info` section and asks the transport it names what it has, then compares that with the installed version: `gh-releases-zsync` through the GitHub API (release, prerelease or a specific tag, with the asset matched by the specification's file-name pattern; for `latest-pre` and `latest-all` a release without the named asset is passed over for the next release that has it), and `zsync` by reading the `Filename:` header of the zsync file. It downloads nothing. A value that is absent, not a transport the specification defines (Cura's `guess` is an `appimagetool` option), or one this tool cannot follow (`bintray-zsync`) is reported as such, and makes the command exit non-zero. A `zsync` value naming a plain `http://` URL — or whose `.zsync` `URL:` header redirects the download to plain `http://` — is reported as a warning — the check and the download are not encrypted — in the CLI text and JSON reports and in the activator UI, and is never refused for it. A URL outside `http`/`https` — a `file://` target, say — is refused, curl redirects stay on `http`/`https`, and a GitHub pagination link is followed only on GitHub hosts. `pling-v1-zsync` is refused with the stable reason `pling-v1-zsync has no documented stable unauthenticated product lookup API`, and no request is made. `appimage-inspect --update-url` resolves the same field offline, so the pipe-separated string can be read without a network.
+`update --check` reads the AppImage's `.upd_info` section.
+It asks the named transport what it has, then compares that with the installed version.
+`gh-releases-zsync` uses the GitHub API: releases, prereleases, or a specific tag.
+The asset matches the specification's file-name pattern.
+For `latest-pre` and `latest-all`, a release without the named asset is skipped for the next release that has it.
+`zsync` reads the `Filename:` header of the zsync file.
+The check downloads nothing.
+A value that is absent, unknown to the specification, or unusable is reported and makes the command exit non-zero.
+Cura's `guess` is an `appimagetool` option, not a transport.
+`bintray-zsync` is not followed.
+A plain `http://` zsync URL, or a `.zsync` `URL:` header that redirects to plain `http://`, produces a warning in the CLI text, JSON report, and activator UI.
+The check and download are not encrypted, but the tool does not refuse them.
+A URL outside `http` and `https`, such as `file://`, is refused.
+Curl redirects stay on `http` and `https`, and a GitHub pagination link is followed only on GitHub hosts.
+`pling-v1-zsync` is refused with the documented stable reason, and no request is made.
+`appimage-inspect --update-url` resolves the same field offline.
 
-`update` without `--check` downloads the file the transport offers under its own name, beside the file it replaces. It downloads to `<name>.part`, verifies the download, and only then does anything: the new file becomes the managed one, every launcher and record that ran the old file is re-rendered against it (desktop id, icon, `Name=` and window class kept), and the old file is kept as `<name>.previous` unless `--no-backup` is given. The window's **Update** button and the launcher's **Update** item do the same thing, and the window switches to the new file when the download finishes. Both the check and the download run asynchronously with a progress bar; Cancel stops the whole process group, Close is guarded while work is in flight, and a failed or cancelled attempt offers **Retry**. When there is nothing newer to take, Status says so in bold — *You already are using the latest version.* — and the Update button is disabled. The check result shows both versions, installed and latest, side by side, and the release notes when the transport supplies them. If the offered file is already beside the installed one — an AppImage downloaded by hand, or a build integrated earlier — it is verified and used, and nothing is downloaded. Verification compares the release's published `<asset>-SHA256.txt` when there is one and always checks the downloaded file's own `.sha256_sig`; a mismatch refuses the update and leaves the working file untouched. A download with nothing published to check against is reported as exactly that. `--force` takes the offered file when the check cannot show it is newer (a zsync file names no version), and `--dry-run` prints the download URL and size without fetching anything. A GitHub release's notes ride along in the report: the text prints the first twenty lines of the release body, and `--json` carries the whole body as `latest_release_notes`. GitHub API answers are cached under `$XDG_CACHE_HOME`: a fresh answer (a quarter of an hour, `GITHUB_CACHE_SECONDS` overrides the window) answers without a request, and a stale one revalidates with `If-None-Match`, so repeated checks cost the API little and never re-download an unchanged release list. GitHub requests authenticate with `GITHUB_TOKEN`, then `GH_TOKEN`, then `gh auth token` when `gh` is installed and exits zero; invalid values containing whitespace or control characters are ignored, the token is sent only to `https://` requests via a temporary mode-`0600` config file rather than command-line arguments, and it is never printed in reports. A GitHub API pagination link is followed only on a GitHub host over HTTPS.
+`update` without `--check` downloads the offered file under its own name beside the installed file.
+It downloads to `<name>.part`, verifies the file, and only then changes the installation.
+The new file becomes the managed copy.
+Every launcher and record that ran the old file is re-rendered against it, keeping the desktop id, icon, `Name=`, and window class.
+The old file remains as `<name>.previous` unless `--no-backup` is given.
+The window's **Update** button and the launcher's **Update** item run the same operation.
+The window switches to the new file when the download finishes.
+Both the check and the download run asynchronously and show a progress bar.
+Cancel stops the whole process group.
+Close is guarded while work is in flight.
+A failed or cancelled attempt offers **Retry**.
+When there is nothing newer to take, Status says *You already are using the latest version.* in bold and disables the Update button.
+The check reports both versions, installed and latest, and includes release notes when the transport supplies them.
+If the offered file is already beside the installed one, the tool verifies and uses it without downloading.
+This covers a file downloaded by hand or a build integrated earlier.
+Verification compares the release's published `<asset>-SHA256.txt` when present and always checks the file's own `.sha256_sig`.
+A mismatch refuses the update and leaves the working file untouched.
+A download with no published data to check against is reported as such.
+`--force` takes the offered file when the check cannot show that it is newer, as with a zsync file that names no version.
+`--dry-run` prints the download URL and size without fetching anything.
+
+A GitHub release's notes appear in the report.
+The text prints the first twenty lines of the release body.
+`--json` carries the whole body as `latest_release_notes`.
+GitHub API answers are cached under `$XDG_CACHE_HOME`.
+A fresh answer, valid for a quarter of an hour, needs no request; `GITHUB_CACHE_SECONDS` overrides the window.
+A stale answer revalidates with `If-None-Match`, so repeated checks do not download an unchanged release list again.
+GitHub requests authenticate with `GITHUB_TOKEN`, then `GH_TOKEN`, then `gh auth token` when `gh` is installed and exits zero.
+Invalid tokens containing whitespace or control characters are ignored.
+The token is sent only to `https://` requests through a temporary mode-`0600` config file.
+It is never printed in reports and never passed as a command-line argument.
+A GitHub API pagination link is followed only on a GitHub host over HTTPS.
 
 Replacement is transactional: if a launcher or record cannot be written, the previous file, every launcher, and every record are restored and the download is removed.
 `update --rollback <AppImage>` restores the preceding file, launchers, and records from the single kept `<name>.previous` generation; a later update removes the superseded copy, and `--no-backup` removes the file so there is nothing to roll back.
 
-The launcher each integration writes carries **AppImage Activator**, which opens the graphical activator on that file, and **Remove this AppImage**. It also carries **Update**, which opens the activator as if its Update button had been clicked — but only when the AppImage carries usable update information. GNOME Shell also adds its own **App Details** item, which opens GNOME Software; that item belongs to the shell and cannot be suppressed from a desktop entry.
+The launcher each integration writes carries **AppImage Activator**, which opens the graphical activator on that file, and **Remove this AppImage**.
+It also carries **Update**, which opens the activator as if its Update button was selected.
+The Update item appears only when the AppImage carries usable update information.
+GNOME Shell also adds its own **App Details** item, which opens GNOME Software.
+That item belongs to the shell and cannot be suppressed from a desktop entry.
 
 | Command | Purpose |
 | --- | --- |
@@ -161,16 +235,46 @@ The C++ build uses CMake with the highest warning level and treats warnings as e
 - `sources/version/` contains the build-time version reporting.
 - `sources/CMakeLists.txt` defines the targets; the build tree is written to `dataflow.out/build/`.
 
-The graphical activator is C++ with GTK4. The build needs the GTK4 development files (`libgtk-4-dev` or `gtk4-devel`); without them the activator is not built, and the handler falls back to zenity, and then to printing the equivalent commands.
-`appimage-activator --activate ACTION[,ACTION...]` and `--set-name TEXT` drive the window without a person, which is how `tests/95-activator-ui.sh` exercises it under Xvfb; the desktop entry never passes them.
-It is a single window: the application name, version, generic name, and comment, then File, Size, Integrate will, and Will install as, then the Name field and the action buttons, then a tabbed panel of three text logs. `Integrate will` and Status both read the tool's mode, so an AppImage that is already complete says `properly integrated` and nothing more to do. **Status** is the page shown first and holds the current state and any decision the window is waiting for; **Discovered** holds the evidence the state was deduced from, plus the raw report whenever Inspect runs, with `This run` and `Error` emphasised because they decide what happens; **Actions** is a timestamped log of every command that changed the system, with its output. Each action raises the page that answers it: Integrate the resulting Status, Inspect the Discovered report, Run once the Actions log. Buttons are ordered by how likely the owner is to use them — Integrate, Run once, Inspect, Close — and the likely one carries the GNOME HIG's suggested-action style (Integrate, then Run now after a successful integration, and Replace existing on the conflict choice).
+The graphical activator is C++ with GTK4.
+The build needs the GTK4 development files (`libgtk-4-dev` or `gtk4-devel`).
+Without them the activator is not built, and the handler falls back to zenity and then to printed commands.
+`appimage-activator --activate ACTION[,ACTION...]` and `--set-name TEXT` drive the window without a person.
+`tests/95-activator-ui.sh` uses those options under Xvfb; the desktop entry never passes them.
+It is a single window.
+The top area shows the application name, version, generic name, and comment.
+It also shows File, Size, Integrate will, and Will install as.
+Below are the Name field, action buttons, progress bar, and a tabbed panel with three logs and an About page.
+`Integrate will` and Status both read the tool's mode, so an AppImage that is already complete says `properly integrated` and nothing more to do.
+**Status** is the first page.
+It holds the current state and any decision the window is waiting for.
+**Discovered** holds the evidence the state was deduced from and the raw report whenever Inspect runs.
+It emphasises `This run` and `Error` because those fields decide what happens.
+**Actions** is a timestamped log of every command that changed the system, with its output.
+Each action raises the page that answers it: Integrate raises Status, Inspect raises Discovered, and Run once raises Actions.
+Buttons are ordered by how likely the owner is to use them: Integrate, Run once, Inspect, Close.
+The likely action carries the GNOME HIG suggested-action style: Integrate, then Run now after a successful integration, and Replace existing in the conflict choice.
 The handler extracts the application version from `X-AppImage-Version`, then from AppStream metadata, then from the file name.
-`handler install` gives the handler its own AppImage Activator icon, installs it into the user icon theme, and names the AppImage MIME types after it — an icon per type in the `mimetypes` context, plus a `generic-icon` in the MIME definition — so AppImage files and the right-click item share one icon. The MIME-named icons are what a modern machine actually uses, because shared-mime-info's own `generic-icon` (`application-x-executable`) wins the merge over the one under `$XDG_DATA_HOME/mime`; the definition is still written so a machine that never had the types gets them, with their globs and magic. `handler uninstall` removes what it added and restores a definition that was already there.
-It sets its program name to `appimage-activator` and the entry sets `StartupWMClass=appimage-activator`, so the dock matches the running window to the entry instead of showing a generic icon.
-The window's application id is its program name, `appimage-activator`, because no `Gtk.Application` id is set: GTK uses the application id when there is one and the program name otherwise, and GNOME only matches a Wayland window to a launcher whose file name is that same id.
-The right-click "Open With" item is named `AppImage Activator`, because `AppImage Handler` is another project's name; `handler install` also removes the pre-rename `appimage-handler` entry, icon, and record, and carries their recorded previous defaults into the new record.
-It remembers its size in `$XDG_DATA_HOME/gnome-appimage-integration/ui.json` and honours it on the next run; the remembered position is clamped so the window stays on the screen.
-The window is titled and named `AppImage Activator`, and every control (buttons, logs, progress bar, sandbox checkbox, Name field, and About page) carries accessible names and descriptions; the Name field is associated with its label. Escape and Ctrl+Q take the guarded close, keyboard focus follows the suggested action when the buttons are rebuilt, and the Name field takes the focus with the conflict prompt.
+`handler install` gives the handler its own AppImage Activator icon and installs it into the user icon theme.
+It names the AppImage MIME types after the icon, both in the `mimetypes` context and in the MIME definition's `generic-icon`.
+AppImage files and the right-click item then share one icon.
+The MIME-named icons are what a modern machine uses, because shared-mime-info's `generic-icon` (`application-x-executable`) wins the merge over the one under `$XDG_DATA_HOME/mime`.
+The definition is still written so a machine that never had the types gets them, with their globs and magic.
+`handler uninstall` removes what it added and restores a definition that was already there.
+It sets its program name to `appimage-activator`.
+The entry sets `StartupWMClass=appimage-activator`, so the dock matches the running window to the entry instead of showing a generic icon.
+The window's application id is its program name, `appimage-activator`, because no `Gtk.Application` id is set.
+GTK uses the application id when present and the program name otherwise.
+GNOME matches a Wayland window to a launcher whose file name is that same id.
+The right-click "Open With" item is named `AppImage Activator` because `AppImage Handler` is another project's name.
+`handler install` also removes the pre-rename `appimage-handler` entry, icon, and record, and carries their recorded previous defaults into the new record.
+It remembers its size in `$XDG_DATA_HOME/gnome-appimage-integration/ui.json` and honours it on the next run.
+The remembered position is clamped so the window stays on the screen.
+The window is titled and named `AppImage Activator`.
+Every control carries accessible names and descriptions, including the buttons, logs, progress bar, sandbox checkbox, Name field, and About page.
+The Name field is associated with its label.
+Escape and Ctrl+Q take the guarded close.
+Keyboard focus follows the suggested action when the buttons are rebuilt.
+The Name field takes focus with the conflict prompt.
 
 ## For Human Contributors
 
@@ -180,9 +284,29 @@ Human contributors should begin by reading:
 - `guidance.in/checklist/writing-checklist.md`
 - `documents/README.md`
 
-The project rules are the pinned shared-rules bundle: `rules.lock` pins the `00-project-rules` bundle version and digests, `scripts/rules-import.sh` unpacks it into `common.in/` (gitignored except `.gitkeep`), and `make test` runs `common.in/scripts/rules-check.sh`, which fails on a missing, edited, or tracked file under `common.in/`, a local file that restates shared text, or a stale deviation anchor. A project customises a shared rule by extending a local file or recording a deviation, never by editing shared text; `common.in/tests/09-prompt-contract.sh` validates the corpus itself.
+The project rules are the pinned shared-rules bundle.
+`rules.lock` pins the `00-project-rules` bundle version and digests.
+`scripts/rules-import.sh` unpacks it into `common.in/`, which is gitignored except `.gitkeep`.
+`make test` runs `common.in/scripts/rules-check.sh`.
+The check fails on a missing, edited, or tracked file under `common.in/`.
+It also fails on a local file that restates shared text or a stale deviation anchor.
+A project customises a shared rule by extending a local file or recording a deviation, never by editing shared text.
+`common.in/tests/09-prompt-contract.sh` validates the corpus itself.
 
-The writing guidance is the pinned shared-guidance bundle: `guidance.lock` pins the `00-guidance-writing` bundle version and digests, and `scripts/guidance-import.sh` unpacks it into `guidance.in/` (gitignored except `.gitkeep`). `make test` imports it and runs `guidance.in/scripts/guidance-check.sh`, which fails on a missing, edited, or tracked guide file, and `tests/08-guidance-pin.sh` checks the pin.
+The writing guidance is the pinned shared-guidance bundle.
+`guidance.lock` pins the `00-guidance-writing` bundle version and digests.
+`scripts/guidance-import.sh` unpacks it into `guidance.in/`, which is gitignored except `.gitkeep`.
+`make test` imports it and runs `guidance.in/scripts/guidance-check.sh`.
+The check fails on a missing, edited, or tracked guide file.
+`tests/08-guidance-pin.sh` checks the pin.
+
+To move the guidance to a newer release, run `guidance-pin.sh` from the `00-guidance-writing` checkout against this project.
+Then run the guidance-pin test to verify the new pin:
+
+```sh
+../00-guidance-writing/tools/guidance-pin.sh .
+sh tests/08-guidance-pin.sh
+```
 
 ## For the LLM
 
@@ -280,11 +404,13 @@ gone is reported by `audit`, and `install --sandbox none` turns it off again.
 
 ## The Window
 
-The Activator shows four panels: **Status** (what the file is, what the tool decided, the run mode the launcher will carry — firejail or extract-and-run — and any warnings the tool reported about it),
-**Discovered** (the evidence it decided from), **Actions** (what has been done), and **About**
-(the program's name, the project it belongs to, what `appimage-inspect --version` reports, and a
-link to the repository).  A driven run reports the tab list, so a test can assert a panel exists rather than
-only that something wrote its text.
+The Activator shows four panels.
+**Status** shows the file, the tool's decision, the run mode, and any warnings.
+**Discovered** shows the evidence behind the decision.
+**Actions** shows what has been done.
+**About** shows the program name, project, `appimage-inspect --version` output, and a repository link.
+A driven run reports the tab list, so a test can assert that a panel exists.
+It does not need to assert only that something wrote its text.
 
 The version shown is not compiled into the window: the panel runs `appimage-inspect --version`
 and shows what it says, because the window and the tool it drives are separate builds and the
@@ -309,43 +435,83 @@ The practical choices are:
 
 Position is saved and restored only through the XWayland path; on a Wayland session the handler still remembers and restores the size.
 The `.desktop` file is never installed as an icon, and a replaced launcher is backed up rather than deleted.
-Every icon write refreshes the icon theme cache with `gtk4-update-icon-cache`, because GTK trusts a cache that is not older than the theme directory and then never rescans it — a stale cache hides every newly installed icon.
+Every icon write refreshes the icon theme cache with `gtk4-update-icon-cache`.
+GTK trusts a cache that is not older than the theme directory and then never rescans it.
+A stale cache hides every newly installed icon.
 
-A *different* AppImage that wants an identifier this tool already owns is never a silent takeover: `explain` and `plan` name it, and `install` refuses until `--replace` (the displaced launcher is backed up and restored by `uninstall`) or `--add` (the existing launcher, its record, and its icon are kept, and this AppImage is installed alongside as `<id>-2.desktop` with the record `<identifier>-2`) is chosen. `audit` reports any launcher whose record disagrees with the AppImage it actually runs.
+A *different* AppImage that wants an identifier this tool already owns is never a silent takeover.
+`explain` and `plan` name it.
+`install` refuses until `--replace` or `--add` is chosen.
+`--replace` backs up the displaced launcher, and `uninstall` restores it.
+`--add` keeps the existing launcher, its record, and its icon, and installs this AppImage alongside as `<id>-2.desktop` with the record `<identifier>-2`.
+`audit` reports any launcher whose record disagrees with the AppImage it runs.
 
 ## Window Class and Dock Icons
 
 A launcher's `StartupWMClass` is what lets the dock match a running window to its launcher, and only the running application knows the value it really reports.
 Under X11 and XWayland the value is the **class** half of the window's `WM_CLASS` pair (the instance and class, such as `code` and `Code`), not the instance half.
-Under Wayland GNOME matches on the window application id, which GTK takes from the `Gtk.Application` id when one is set and from the program name otherwise; that id must equal the launcher's desktop file id (its file name without `.desktop`) as well as being named by `StartupWMClass`.
-The application itself can therefore make the match reliable: a GTK application can set its `Gtk.Application` id or `g_set_prgname()`, a Qt application can call `QGuiApplication::setDesktopFileName()` and set its application name, and an X11 application can set its `WM_CLASS` class; the AppImage author's embedded desktop entry can then carry the matching `StartupWMClass`, and the launcher keeps it when this tool reads the entry.
+Under Wayland GNOME matches on the window application id.
+GTK takes that id from the `Gtk.Application` id when one is set, and from the program name otherwise.
+The id must equal the launcher's desktop file id (its file name without `.desktop`) and be named by `StartupWMClass`.
+The application can make the match reliable.
+A GTK application can set its `Gtk.Application` id or `g_set_prgname()`.
+A Qt application can call `QGuiApplication::setDesktopFileName()` and set its application name.
+An X11 application can set its `WM_CLASS` class.
+The AppImage author's embedded desktop entry can then carry the matching `StartupWMClass`.
+The launcher keeps that value when this tool reads the entry.
 
-Re-running `install` for the same AppImage is harmless: it overwrites its own launcher, icons, and manifest, so it also repairs a faulty install.
-The tool obtains the class in this order: an explicit `--wm-class`; a class remembered from an earlier explicit choice in the manifest; the running application's class when it is running, read automatically by `plan`, `explain`, `install`, and the window (from an X11 window's `WM_CLASS` first, otherwise the program name inside the AppImage mount, which is the id GTK falls back to); a class in this tool's previous launcher or a launcher it adopted; and finally the AppImage's embedded `StartupWMClass`.
-A missing class is recovered from the manifest, from a conflicting launcher, from one this tool displaced, or from the running application, and the chosen class is recorded in the manifest so later installs keep it.
-A class chosen with `--wm-class` is recorded as an explicit override and survives later re-integrations that the embedded entry would otherwise win back.
+Re-running `install` for the same AppImage is harmless.
+It overwrites its own launcher, icons, and manifest, so it also repairs a faulty install.
+The tool obtains the class in this order:
+1. An explicit `--wm-class`.
+2. A class remembered from an earlier explicit choice in the manifest.
+3. The running application's class when it is running, read automatically by `plan`, `explain`, `install`, and the window.
+   It reads an X11 window's `WM_CLASS` first, then the program name inside the AppImage mount, which is the id GTK falls back to.
+4. A class in this tool's previous launcher or a launcher it adopted.
+5. The AppImage's embedded `StartupWMClass`.
+
+A missing class is recovered from the manifest, a conflicting launcher, a launcher this tool displaced, or the running application.
+The chosen class is recorded in the manifest so later installs keep it.
+A class chosen with `--wm-class` is recorded as an explicit override.
+It survives later re-integrations that the embedded entry would otherwise win back.
 Warnings and notes are collected at the end of the text report and emphasised on a terminal.
 
-The window helps rather than sending the owner to a command line: if the embedded entry names no class or names one the window may not report, the tool says so, and starting the application and integrating again (or clicking Integrate / Replace existing in the window) reads the running class automatically.
+The window helps rather than sending the owner to a command line.
+If the embedded entry names no class or names one the window may not report, the tool says so.
+Start the application and integrate again to read the running class automatically.
+Selecting Integrate or Replace existing in the window does the same.
 Status notes whether the application is running.
 It reports the running application's window class, the expected class, and whether they match.
 It offers **Fix window class** when the running window reports a different class, or when no class is expected yet.
 Returning focus to the window after starting the application checks again.
-The running-application check stops after 5 seconds and reports the last known state. Set `APPIMAGE_ACTIVATOR_PROBE_TIMEOUT_SECONDS` to a value from 1 to 60 to change that limit; tests use this override.
+The running-application check stops after 5 seconds and reports the last known state.
+Set `APPIMAGE_ACTIVATOR_PROBE_TIMEOUT_SECONDS` to a value from 1 to 60 to change that limit; tests use this override.
 The About tab carries the explanations for such omissions.
-GNOME does not let another program enumerate native Wayland windows, so for an application that is already running and still not identified, the class can be read in Looking Glass (`Alt+F2`, `lg`, Windows tab, `wmclass`); `windows` says so when it finds nothing.
-The command line offers the same facts: `windows` lists running AppImages and the class each reports, `install --wm-class-from-window <AppImage>` applies the running class, and `install --wm-class CLASS <AppImage>` sets it by hand.
-**OrcaSlicer is the case that catches people**, in both of the ways this goes wrong: the V2.4.2 AppImage names no `StartupWMClass` at all, so nothing matches the `orca-slicer` window to its launcher, and an earlier build named `OrcaSlicer`, which matches nothing either because the class is case-sensitive.
-Either way the launcher runs with no icon in the dock — and sometimes the window is grouped under a second, unnamed entry.
+GNOME does not let another program enumerate native Wayland windows.
+If the application is already running and still not identified, read the class in Looking Glass: press `Alt+F2`, run `lg`, open the Windows tab, and read `wmclass`.
+`windows` says so when it finds nothing.
+The command line offers the same facts.
+`windows` lists running AppImages and the class each reports.
+`install --wm-class-from-window <AppImage>` applies the running class.
+`install --wm-class CLASS <AppImage>` sets it by hand.
+**OrcaSlicer is the case that catches people**, in both common failures.
+The V2.4.2 AppImage names no `StartupWMClass`, so nothing matches the `orca-slicer` window to its launcher.
+An earlier build named `OrcaSlicer`, which matches nothing because the class is case-sensitive.
+Either way, the launcher runs with no icon in the dock.
+Sometimes the window is grouped under a second, unnamed entry.
 
 ```sh
 appimage-integrate windows                                          # the class each running AppImage reports
 appimage-integrate install --wm-class-from-window OrcaSlicer.AppImage
 ```
 
-`--wm-class CLASS` sets it from the command line instead — for OrcaSlicer the value is `orca-slicer` — and either way the class is recorded as an explicit override, so later re-integrations keep it.
-`install` and `plan` warn when the class they would write is the embedded entry's, and when the embedded entry names none at all, precisely because neither can be checked until the application runs.
-Editing the installed `.desktop` file by hand is not durable because the next `install` rewrites it; use the running application's class or `--wm-class`, or the window's Integrate flow while the application is open.
+`--wm-class CLASS` sets the class from the command line instead.
+For OrcaSlicer the value is `orca-slicer`.
+Either way, the class is recorded as an explicit override, so later re-integrations keep it.
+`install` and `plan` warn when the class they would write comes from the embedded entry.
+They also warn when the embedded entry names no class, because neither value can be checked until the application runs.
+Editing the installed `.desktop` file by hand is not durable: the next `install` rewrites it.
+Use the running application's class, `--wm-class`, or the window's Integrate flow while the application is open.
 
 ## Project Pages (publishing conventions)
 

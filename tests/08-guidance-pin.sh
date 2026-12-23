@@ -28,7 +28,7 @@ SCRIPT_CHECK="$REPOSITORY_ROOT/guidance.in/scripts/guidance-check.sh"
 [ -f "$FILE_LOCK" ] || fail 'no guidance.lock: this project does not pin shared writing guidance'
 [ -f "$SCRIPT_IMPORT" ] || fail 'no scripts/guidance-import.sh: cannot import the pinned bundle'
 
-sh "$SCRIPT_IMPORT" "$REPOSITORY_ROOT" --quiet \
+sh "$SCRIPT_IMPORT" "$REPOSITORY_ROOT" --force --quiet \
     || fail 'scripts/guidance-import.sh failed'
 [ -f "$SCRIPT_CHECK" ] || fail 'no guidance.in/scripts/guidance-check.sh after import'
 

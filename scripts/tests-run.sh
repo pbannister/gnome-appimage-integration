@@ -28,8 +28,10 @@ if [ -f "$REPOSITORY_ROOT/rules.lock" ] && [ -f "$REPOSITORY_ROOT/scripts/rules-
     fi
 fi
 
+# The guidance bundle does not reject extra files on its fast path, so force the
+# import here to clear a stray file left by an interrupted run.
 if [ -f "$REPOSITORY_ROOT/guidance.lock" ] && [ -f "$REPOSITORY_ROOT/scripts/guidance-import.sh" ]; then
-    if ! output_import=$(sh "$REPOSITORY_ROOT/scripts/guidance-import.sh" "$REPOSITORY_ROOT" --quiet 2>&1); then
+    if ! output_import=$(sh "$REPOSITORY_ROOT/scripts/guidance-import.sh" "$REPOSITORY_ROOT" --force --quiet 2>&1); then
         printf '%s\n' "$output_import" | tee -a "$FILE_LOG" >&2
         echo 'tests-run: FAILED (could not import writing guidance into guidance.in/)' | tee -a "$FILE_LOG" >&2
         exit 1
