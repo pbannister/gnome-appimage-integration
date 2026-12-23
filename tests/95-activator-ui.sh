@@ -1160,6 +1160,23 @@ awk '
 ' "$DIRECTORY_TEMP/about-explanations.txt" \
     && fail_test "an explanatory paragraph line is longer than 66 characters: $(sed -n '/^=== about explanations:/,$p' "$DIRECTORY_TEMP/about-explanations.txt")"
 
+echo "=== an unbroken token longer than the measure is split ==="
+STUB_EXPLANATIONS="Before aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa after." \
+    run_driven --activate back > "$DIRECTORY_TEMP/about-long-token.txt" 2>&1
+awk '
+    /^=== about explanations: 1 ===$/ { in_explanations = 1; next }
+    /^=== / { in_explanations = 0 }
+    in_explanations && /^  explanation: / { content = substr($0, 16) }
+    in_explanations && /^               / { content = substr($0, 16) }
+    in_explanations && (/^  explanation: / || /^               /) && length(content) > 66 {
+        bad = 1
+    }
+    END { exit bad ? 0 : 1 }
+' "$DIRECTORY_TEMP/about-long-token.txt" \
+    && fail_test "an unbroken explanatory token made a line longer than 66 characters: $(sed -n '/^=== about explanations:/,$p' "$DIRECTORY_TEMP/about-long-token.txt")"
+grep -q '^  explanation: Before$' "$DIRECTORY_TEMP/about-long-token.txt" \
+    || fail_test "the words before the long token were not kept on their own line: $(sed -n '/^=== about explanations:/,$p' "$DIRECTORY_TEMP/about-long-token.txt")"
+
 echo "=== Inspect refreshes the running window-class status ==="
 FILE_INSPECT_CLASS="$DIRECTORY_TEMP/inspect-window-class.txt"
 rm -f "$FILE_INSPECT_CLASS"

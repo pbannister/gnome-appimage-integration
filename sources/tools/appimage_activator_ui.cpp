@@ -79,6 +79,9 @@ std::string environment_value(const char *s_name) {
 // explicit paragraph breaks.  GtkLabel wraps at its allocated width; pre-wrapping
 // caps a wide window at the measure, while the label's own wrap handles a narrower one.
 std::string wrap_prose_paragraph(const std::string &s_text, std::size_t u_measure) {
+    if (0 == u_measure) {
+        return s_text;
+    }
     std::ostringstream o_output;
     std::istringstream o_paragraphs(s_text);
     std::string s_paragraph;
@@ -95,6 +98,19 @@ std::string wrap_prose_paragraph(const std::string &s_text, std::size_t u_measur
         std::string s_word;
         std::string s_line;
         while (o_words >> s_word) {
+            if (u_measure < s_word.size()) {
+                if (!s_line.empty()) {
+                    o_output << s_line << '\n';
+                    s_line.clear();
+                }
+                std::size_t i_begin = 0;
+                while (u_measure < s_word.size() - i_begin) {
+                    o_output << s_word.substr(i_begin, u_measure) << '\n';
+                    i_begin += u_measure;
+                }
+                s_line = s_word.substr(i_begin);
+                continue;
+            }
             if (s_line.empty()) {
                 s_line = s_word;
             } else if (s_line.size() + 1 + s_word.size() <= u_measure) {
