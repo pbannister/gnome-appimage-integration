@@ -705,6 +705,7 @@ int command_explain_json(const std::string &s_path, const integration_options_o 
               << ",\"embedded_desktop\":\"" << json_escape(o_plan.embedded_desktop_path) << "\""
               << ",\"desktop_entry\":\"" << json_escape(o_plan.desktop_entry_text) << "\""
               << ",\"mode\":\"" << json_escape(o_plan.mode) << "\""
+              << ",\"mode_kind\":\"" << json_escape(o_plan.mode_kind) << "\""
               << ",\"valid\":" << (b_valid ? "true" : "false")
               << ",\"can_run\":" << (o_plan.can_run ? "true" : "false")
               << ",\"run_problem\":\"" << json_escape(o_plan.run_problem) << "\""

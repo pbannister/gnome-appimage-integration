@@ -314,9 +314,22 @@ if [ "$1" = "explain" ]; then
     if [ -n "${STUB_UPDATE_INSTALLED:-}" ] && [ "$3" = "$STUB_UPDATE_INSTALLED" ]; then
         STUB_VERSION_NOW="${STUB_UPDATE_VERSION:-2.0.0}"
     fi
-    printf '{"path":"%s","name":"Probe App","generic_name":"Probe Tool","comment":"Probe comment","version":"%s","version_source":"X-AppImage-Version","mode":"%s","installed_version":"%s","version_relation":"%s","signature_mismatch":%s,"signature_stored":"%s","signature_computed":"%s","update_information":"%s","update_usable":%s,"update_description":"%s","update_problem":"%s","startup_wm_class":"%s","icon_name":"%s","provides_icon":%s,"valid":false,"file_size":1024,"installed":"","error":"1 existing launcher(s) already represent this application:\\n  /home/u/.local/share/applications/org.example.Probe-2.desktop  (this tool)\\nchoose --replace to back them up and install this version in their place, or --add to install alongside them","conflicts":[' \
-        "$3" "$STUB_VERSION_NOW" \
-        "${STUB_MODE:-another launcher already represents this application}" \
+    STUB_MODE_NOW="${STUB_MODE:-another launcher already represents this application}"
+    STUB_MODE_KIND_NOW="${STUB_MODE_KIND:-}"
+    if [ -z "$STUB_MODE_KIND_NOW" ]; then
+        case "$STUB_MODE_NOW" in
+            "new integration") STUB_MODE_KIND_NOW=new ;;
+            "properly integrated") STUB_MODE_KIND_NOW=integrated ;;
+            "another launcher already represents this application") STUB_MODE_KIND_NOW=conflict ;;
+            "replace an existing launcher") STUB_MODE_KIND_NOW=replace ;;
+            "repair the launcher (the AppImage is not where it was)") STUB_MODE_KIND_NOW=repair ;;
+            "update the launcher in place") STUB_MODE_KIND_NOW=update_in_place ;;
+            "add alongside as "*) STUB_MODE_KIND_NOW=add_alongside ;;
+            *) STUB_MODE_KIND_NOW="" ;;
+        esac
+    fi
+    printf '{"path":"%s","name":"Probe App","generic_name":"Probe Tool","comment":"Probe comment","version":"%s","version_source":"X-AppImage-Version","mode":"%s","mode_kind":"%s","installed_version":"%s","version_relation":"%s","signature_mismatch":%s,"signature_stored":"%s","signature_computed":"%s","update_information":"%s","update_usable":%s,"update_description":"%s","update_problem":"%s","startup_wm_class":"%s","icon_name":"%s","provides_icon":%s,"valid":false,"file_size":1024,"installed":"","error":"1 existing launcher(s) already represent this application:\\n  /home/u/.local/share/applications/org.example.Probe-2.desktop  (this tool)\\nchoose --replace to back them up and install this version in their place, or --add to install alongside them","conflicts":[' \
+        "$3" "$STUB_VERSION_NOW" "$STUB_MODE_NOW" "$STUB_MODE_KIND_NOW" \
         "${STUB_INSTALLED_VERSION:-9.9.9}" "${STUB_RELATION:-same}" \
         "${STUB_SIGNATURE_MISMATCH:-false}" "${STUB_SIGNATURE_STORED:-}" \
         "${STUB_SIGNATURE_COMPUTED:-}" "${STUB_UPDATE_INFORMATION:-}" \
@@ -368,6 +381,7 @@ run_driven() {
     # one run; naming them on the command line is what exports them to the stub, which
     # a plain shell variable set for the function would not do.
     STUB_MODE="${STUB_MODE:-another launcher already represents this application}" \
+        STUB_MODE_KIND="${STUB_MODE_KIND:-}" \
         STUB_VERSION="${STUB_VERSION:-9.9.10}" \
         STUB_INSTALLED_VERSION="${STUB_INSTALLED_VERSION:-9.9.9}" \
         STUB_RELATION="${STUB_RELATION:-same}" \
@@ -844,6 +858,14 @@ grep -qx '   \* Startup window class: md.obsidian.Obsidian' "$DIRECTORY_TEMP/sta
 grep -qx '\* We can verify this information once the application is running (and correct it if needed).' \
     "$DIRECTORY_TEMP/status-summary-tab.txt" \
     || fail_test "Status summary does not say the class can be verified later: $(cat "$DIRECTORY_TEMP/status-summary-tab.txt")"
+
+echo "=== the Status summary follows the structured plan kind ==="
+STUB_MODE="some future wording the UI does not parse" STUB_MODE_KIND=new \
+    STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeClass \
+    run_driven --activate back > "$DIRECTORY_TEMP/status-summary-kind.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-kind.txt" \
+    | grep -qx '\* Probe App is not yet installed here.' \
+    || fail_test "Status summary did not follow the structured mode kind: $(sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-kind.txt")"
 
 echo "=== the Status summary reports when no desktop icon is provided ==="
 STUB_MODE="new integration" STUB_CONFLICTS=0 STUB_PROVIDES_ICON=false \

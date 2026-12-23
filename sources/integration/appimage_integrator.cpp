@@ -1981,6 +1981,7 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
                                    + " existing launcher(s) as " + o_plan.desktop_id
                                    + " (record " + o_plan.identifier + ")");
             o_plan.mode = "add alongside as " + o_plan.desktop_id;
+            o_plan.mode_kind = "add_alongside";
         } else if (b_has_real_conflict
                    && integration_conflict_policy_e::replace == o_options.conflict_policy) {
             o_plan.replace_conflicts = true;
@@ -1988,6 +1989,7 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
                                    + " existing launcher(s); they are backed up and restored "
                                      "on uninstall");
             o_plan.mode = "replace an existing launcher";
+            o_plan.mode_kind = "replace";
         } else if (b_has_real_conflict) {
             std::ostringstream o_error;
             int i_count = 0;
@@ -2007,6 +2009,7 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
                        "place, or --add to install alongside them";
             o_plan.error = o_error.str();
             o_plan.mode = "another launcher already represents this application";
+            o_plan.mode_kind = "conflict";
             return false;
         } else if (!o_plan.conflicts.empty()) {
             bool b_repair = false;
@@ -2022,6 +2025,7 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
                     + o_plan.conflicts.front().appimage_path
                     + ", and this run rewrites it to the AppImage's managed path");
                 o_plan.mode = "repair the launcher (the AppImage is not where it was)";
+                o_plan.mode_kind = "repair";
             } else {
                 // Reaching here means a record exists for this launcher, so the only
                 // question left is whether the AppImage is already where the launcher
@@ -2032,15 +2036,18 @@ bool appimage_integrator_c::appimage_integrator_plan(const std::string &s_appima
                         "already integrated: the launcher runs this file, the file is at its "
                         "managed path, and the record exists");
                     o_plan.mode = "properly integrated";
+                    o_plan.mode_kind = "integrated";
                 } else {
                     o_plan.notes.push_back(
                         "upgrades this tool's existing launcher in place, and places the "
                         "AppImage in the managed directory");
                     o_plan.mode = "update the launcher in place";
+                    o_plan.mode_kind = "update_in_place";
                 }
             }
         } else {
             o_plan.mode = "new integration";
+            o_plan.mode_kind = "new";
         }
 
         // Icons from the payload. Themed icons take preference over root icons.

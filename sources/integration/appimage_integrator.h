@@ -241,6 +241,9 @@ struct integration_plan_o {
     // Plain-language explanations for omissions or warnings that need more context than
     // the warning sentence alone.  The graphical window shows these on its About page.
     std::vector<std::string> explanations;
+    // The machine-readable action the plan would take (new, integrated, update_in_place,
+    // repair, conflict, replace, add_alongside), so a reader does not match prose.
+    std::string mode_kind;
     std::vector<integration_action_o> actions;
 };
 

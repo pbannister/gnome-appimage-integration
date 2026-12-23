@@ -96,6 +96,7 @@ import sys
 
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 assert data["provides_icon"] is False, data.get("provides_icon")
+assert data["mode_kind"] == "new", data.get("mode_kind")
 print("no-icon field ok")
 PYTHON
 if printf '%s\n' "$PLAN_BROKEN" | awk '

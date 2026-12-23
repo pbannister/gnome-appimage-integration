@@ -2476,6 +2476,7 @@ private:
         std::ostringstream o_text;
         const std::string s_name = activator_display_name();
         const std::string s_mode = o_data_.value_string_or("mode");
+        const std::string s_kind = o_data_.value_string_or("mode_kind");
         const std::vector<value_c> o_conflicts = activator_conflicts();
         const std::string s_installed = o_data_.value_string_or("installed_version");
         const std::string s_this = o_data_.value_string_or("version");
@@ -2490,10 +2491,12 @@ private:
             }
             o_text << "   * Choose \"Replace existing\" to replace the existing launcher, or "
                       "\"Add alongside\" to keep it and install this version separately.\n";
-        } else if (MODE_INTEGRATED == s_mode) {
+        } else if (MODE_INTEGRATED == s_mode || "integrated" == s_kind) {
             o_text << "* " << s_name << " is properly installed and integrated here.\n"
                    << "   * Nothing more to do.\n";
-        } else if ("another launcher already represents this application" == s_mode) {
+        } else if ("conflict" == s_kind
+                   || (s_kind.empty()
+                       && "another launcher already represents this application" == s_mode)) {
             if (s_installed.empty()) {
                 o_text << "* Another launcher already represents " << s_name << " here.\n"
                        << "   * Click \"Integrate\" to replace that launcher with this file, "
@@ -2517,22 +2520,32 @@ private:
                        << "   * Click \"Integrate\" to replace the installed version with this "
                           "file, or install this version alongside it.\n";
             }
-        } else if (0 == s_mode.rfind("add alongside as ", 0)) {
+        } else if ("add_alongside" == s_kind
+                   || (s_kind.empty() && 0 == s_mode.rfind("add alongside as ", 0))) {
+            std::string s_target = o_data_.value_string_or("desktop_id");
+            if (s_target.empty() && 0 == s_mode.rfind("add alongside as ", 0)) {
+                s_target = s_mode.substr(std::string("add alongside as ").size());
+            }
             o_text << "* " << s_name << " is already installed here.\n"
                    << "   * Click \"Integrate\" to add this version alongside as "
-                   << s_mode.substr(std::string("add alongside as ").size()) << ".\n";
-        } else if ("replace an existing launcher" == s_mode) {
+                   << (s_target.empty() ? std::string("another launcher") : s_target) << ".\n";
+        } else if ("replace" == s_kind
+                   || (s_kind.empty() && "replace an existing launcher" == s_mode)) {
             o_text << "* " << s_name << " will replace an existing launcher here.\n"
                    << "   * Click \"Integrate\" to back up the existing launcher and install "
                       "this version.\n";
-        } else if ("repair the launcher (the AppImage is not where it was)" == s_mode) {
+        } else if ("repair" == s_kind
+                   || (s_kind.empty()
+                       && "repair the launcher (the AppImage is not where it was)" == s_mode)) {
             o_text << "* " << s_name
                    << " is already installed, but its launcher points somewhere else.\n"
                    << "   * Click \"Integrate\" to repair the launcher for this file.\n";
-        } else if ("update the launcher in place" == s_mode) {
+        } else if ("update_in_place" == s_kind
+                   || (s_kind.empty() && "update the launcher in place" == s_mode)) {
             o_text << "* " << s_name << " is already installed here.\n"
                    << "   * Click \"Integrate\" to update the existing launcher in place.\n";
-        } else if ("new integration" == s_mode || s_mode.empty()) {
+        } else if ("new" == s_kind
+                   || (s_kind.empty() && ("new integration" == s_mode || s_mode.empty()))) {
             o_text << "* " << s_name << " is not yet installed here.\n"
                    << "   * Click \"Integrate\" to install this application.\n";
         } else {
