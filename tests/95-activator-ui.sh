@@ -242,13 +242,19 @@ if [ "$1" = "windows" ]; then
     if [ -n "${STUB_WINDOW_CLASS_FILE:-}" ] && [ -f "$STUB_WINDOW_CLASS_FILE" ]; then
         WINDOW_CLASS=$(cat "$STUB_WINDOW_CLASS_FILE")
     fi
-    if [ -n "$WINDOW_CLASS" ] || [ -n "${STUB_WINDOW_PROCESS:-}" ]; then
-        printf '[{"appimage":"%s","pid":4242,"process":"%s","executable":"/tmp/.mount_probe/usr/bin/%s","window_id":"%s","wm_instance":"probe","wm_class":"%s","title":"Probe App"}]\n' \
+    if [ -n "$WINDOW_CLASS" ] || [ -n "${STUB_WINDOW_PROCESS:-}" ] || [ -n "${STUB_WINDOW_EXTRA_CLASS:-}" ]; then
+        printf '[{"appimage":"%s","pid":4242,"process":"%s","executable":"/tmp/.mount_probe/usr/bin/%s","window_id":"%s","wm_instance":"probe","wm_class":"%s","title":"Probe App"}' \
             "${STUB_WINDOWS_APPIMAGE:-/tmp/Probe.AppImage}" \
             "${STUB_WINDOW_PROCESS:-probe}" \
             "${STUB_WINDOW_PROCESS:-probe}" \
             "${STUB_WINDOW_ID:-0x200001}" \
             "$WINDOW_CLASS"
+        if [ -n "${STUB_WINDOW_EXTRA_CLASS:-}" ]; then
+            printf ',{"appimage":"%s","pid":4243,"process":"probe","executable":"/tmp/.mount_probe/usr/bin/probe","window_id":"0x200002","wm_instance":"probe2","wm_class":"%s","title":"Probe App 2"}' \
+                "${STUB_WINDOWS_APPIMAGE:-/tmp/Probe.AppImage}" \
+                "${STUB_WINDOW_EXTRA_CLASS}"
+        fi
+        printf ']\n'
     else
         printf '[]\n'
     fi
@@ -383,6 +389,7 @@ run_driven() {
         STUB_STARTUP_WM_CLASS="${STUB_STARTUP_WM_CLASS:-}" \
         STUB_CONFLICT_WM_CLASS="${STUB_CONFLICT_WM_CLASS:-}" \
         STUB_WINDOW_CLASS="${STUB_WINDOW_CLASS:-}" \
+        STUB_WINDOW_EXTRA_CLASS="${STUB_WINDOW_EXTRA_CLASS:-}" \
         STUB_WINDOW_PROCESS="${STUB_WINDOW_PROCESS:-}" \
         STUB_WINDOW_ID="${STUB_WINDOW_ID:-}" \
         STUB_WINDOW_CLASS_FILE="${STUB_WINDOW_CLASS_FILE:-}" \
@@ -1212,6 +1219,19 @@ if sed -n '/^=== About ===$/,/^=== showing:/p' "$DIRECTORY_TEMP/running-match.tx
     | grep -q 'Application running:'; then
     fail_test "the running application status still appears in About"
 fi
+
+echo "=== every reported running window class appears in Status ==="
+STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeSecond \
+    STUB_WINDOW_CLASS=ProbeFirst STUB_WINDOW_EXTRA_CLASS=ProbeSecond \
+    run_driven --activate back > "$DIRECTORY_TEMP/running-multiple.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/running-multiple.txt" \
+    > "$DIRECTORY_TEMP/running-multiple-status.txt"
+grep -q '^Window class present: ProbeFirst' "$DIRECTORY_TEMP/running-multiple-status.txt" \
+    || fail_test "Status did not report the first running window class: $(cat "$DIRECTORY_TEMP/running-multiple-status.txt")"
+grep -q '^  also present: ProbeSecond' "$DIRECTORY_TEMP/running-multiple-status.txt" \
+    || fail_test "Status did not report the second running window class: $(cat "$DIRECTORY_TEMP/running-multiple-status.txt")"
+grep -qx 'Window class match: yes' "$DIRECTORY_TEMP/running-multiple-status.txt" \
+    || fail_test "Status did not match the expected class against every reported class"
 
 echo "=== a mismatch is reported in Status and Fix writes the running class ==="
 : > "$FILE_RECORD"

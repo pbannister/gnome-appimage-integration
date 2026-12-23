@@ -1044,7 +1044,7 @@ struct running_application_o {
     bool b_running = false;
     std::string s_class;
     std::string s_source;
-    std::vector<std::string> o_classes;
+    std::vector<std::pair<std::string, std::string>> o_candidates;
 };
 
 // The window: its widgets, the description it renders, and every action a button
@@ -1536,7 +1536,7 @@ private:
         std::vector<std::pair<std::string, std::string>> o_candidates = o_window_classes;
         o_candidates.insert(o_candidates.end(), o_process_classes.begin(), o_process_classes.end());
         for (const std::pair<std::string, std::string> &o_candidate : o_candidates) {
-            o_running_.o_classes.push_back(o_candidate.first);
+            o_running_.o_candidates.push_back(o_candidate);
             if (o_running_.s_class.empty()) {
                 o_running_.s_class = o_candidate.first;
                 o_running_.s_source = o_candidate.second;
@@ -1565,8 +1565,10 @@ private:
         if (s_expected.empty()) {
             return false;
         }
-        return o_running_.o_classes.end()
-               != std::find(o_running_.o_classes.begin(), o_running_.o_classes.end(), s_expected);
+        return std::any_of(o_running_.o_candidates.begin(), o_running_.o_candidates.end(),
+                           [&s_expected](const std::pair<std::string, std::string> &o_candidate) {
+                               return o_candidate.first == s_expected;
+                           });
     }
 
     bool activator_fix_window_class_offered() const {
@@ -1605,11 +1607,19 @@ private:
         if (o_running_.s_class.empty()) {
             o_text << "Window class present: (none)\n";
         } else {
-            o_text << "Window class present: " << o_running_.s_class;
-            if (!o_running_.s_source.empty()) {
-                o_text << "  (" << o_running_.s_source << ')';
+            bool b_first = true;
+            for (const std::pair<std::string, std::string> &o_candidate : o_running_.o_candidates) {
+                if (b_first) {
+                    o_text << "Window class present: " << o_candidate.first;
+                } else {
+                    o_text << "  also present: " << o_candidate.first;
+                }
+                if (!o_candidate.second.empty()) {
+                    o_text << "  (" << o_candidate.second << ')';
+                }
+                o_text << '\n';
+                b_first = false;
             }
-            o_text << '\n';
         }
         const std::string s_expected = activator_expected_window_class();
         o_text << "Expected window class: "
