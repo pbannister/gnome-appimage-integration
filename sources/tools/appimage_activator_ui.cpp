@@ -1610,6 +1610,18 @@ private:
                && !activator_running_class_matches();
     }
 
+    bool activator_fix_will_replace() const {
+        if (!activator_fix_window_class_offered()) {
+            return false;
+        }
+        for (const value_c &o_conflict : activator_conflicts()) {
+            if (!o_conflict.value_boolean_or("upgrade", false)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     std::string activator_running_status_sentence() const {
         const std::string s_expected = activator_expected_window_class();
         if (!o_running_.b_running) {
@@ -2635,6 +2647,10 @@ private:
             o_text << "We can verify this information once the application is running (and "
                       "correct it if needed).\n";
         }
+        if (activator_fix_will_replace()) {
+            o_text << "* Fix window class will back up the existing launcher before replacing "
+                      "it.\n";
+        }
         return o_text.str();
     }
 
@@ -3648,15 +3664,8 @@ private:
             return;
         }
         const std::string s_class = o_running_.s_class;
-        bool b_has_other_launcher = false;
-        for (const value_c &o_conflict : activator_conflicts()) {
-            if (!o_conflict.value_boolean_or("upgrade", false)) {
-                b_has_other_launcher = true;
-                break;
-            }
-        }
         std::vector<std::string> o_policy;
-        if (b_has_other_launcher) {
+        if (activator_fix_will_replace()) {
             o_policy.push_back("--replace");
         }
         o_policy.push_back("--wm-class");

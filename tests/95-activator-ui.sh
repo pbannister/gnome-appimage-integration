@@ -341,9 +341,9 @@ if [ "$1" = "explain" ]; then
         if [ "$CONFLICT_INDEX" -gt 1 ]; then
             printf ','
         fi
-        printf '{"desktop_id":"org.example.Probe%s.desktop","path":"/tmp/org.example.Probe%s.desktop","name":"Probe App","origin":"this tool (upgrade)","upgrade":true,"repair":false,"exec_exists":true,"version":"%s","wm_class":"%s","appimage":"/tmp/Probe.AppImage"}' \
-            "$CONFLICT_INDEX" "$CONFLICT_INDEX" "${STUB_INSTALLED_VERSION:-9.9.9}" \
-            "${STUB_CONFLICT_WM_CLASS:-}"
+        printf '{"desktop_id":"org.example.Probe%s.desktop","path":"/tmp/org.example.Probe%s.desktop","name":"Probe App","origin":"this tool (upgrade)","upgrade":%s,"repair":false,"exec_exists":true,"version":"%s","wm_class":"%s","appimage":"/tmp/Probe.AppImage"}' \
+            "$CONFLICT_INDEX" "$CONFLICT_INDEX" "${STUB_CONFLICT_UPGRADE:-true}" \
+            "${STUB_INSTALLED_VERSION:-9.9.9}" "${STUB_CONFLICT_WM_CLASS:-}"
         CONFLICT_INDEX=$((CONFLICT_INDEX + 1))
     done
     printf ']'
@@ -405,6 +405,7 @@ run_driven() {
         STUB_ICON_NAME="${STUB_ICON_NAME:-}" \
         STUB_PROVIDES_ICON="${STUB_PROVIDES_ICON:-true}" \
         STUB_CONFLICT_WM_CLASS="${STUB_CONFLICT_WM_CLASS:-}" \
+        STUB_CONFLICT_UPGRADE="${STUB_CONFLICT_UPGRADE:-true}" \
         STUB_WINDOW_CLASS="${STUB_WINDOW_CLASS:-}" \
         STUB_WINDOW_EXTRA_CLASS="${STUB_WINDOW_EXTRA_CLASS:-}" \
         STUB_WINDOW_PROCESS="${STUB_WINDOW_PROCESS:-}" \
@@ -1358,6 +1359,17 @@ grep -Fq 'install|--yes|--wm-class|ProbeReal|' "$FILE_RECORD" \
 grep -q '^Set StartupWMClass=ProbeReal from the running application.$' \
     "$DIRECTORY_TEMP/running-mismatch.txt" \
     || fail_test "Fix did not report the class it wrote: $(sed -n '/^=== Status ===/,/^=== Discovered ===/p' "$DIRECTORY_TEMP/running-mismatch.txt" | head -6)"
+
+echo "=== Fix discloses that it replaces another launcher ==="
+: > "$FILE_RECORD"
+STUB_CONFLICTS=1 STUB_CONFLICT_UPGRADE=false \
+    STUB_STARTUP_WM_CLASS=ProbeExpected STUB_WINDOW_CLASS=ProbeReal \
+    run_driven --activate report,fix-window-class > "$DIRECTORY_TEMP/fix-replace.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/fix-replace.txt" \
+    | grep -qx '\* Fix window class will back up the existing launcher before replacing it.' \
+    || fail_test "Status did not disclose that Fix backs up another launcher: $(sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/fix-replace.txt")"
+grep -Fq 'install|--yes|--replace|--wm-class|ProbeReal|' "$FILE_RECORD" \
+    || fail_test "Fix did not pass --replace for another launcher: $(cat "$FILE_RECORD")"
 
 echo "=== and it says so when there is no inspector to ask ==="
 mkdir -p "$DIRECTORY_TEMP/alone"
