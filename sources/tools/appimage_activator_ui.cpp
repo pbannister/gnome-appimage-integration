@@ -1494,11 +1494,10 @@ private:
     }
 
     // The running application and the class its window reports, asked of the tool.
-    void activator_load_running() {
+    void activator_parse_running(const std::string &s_output) {
         o_running_ = running_application_o{};
-        const process_result_o o_result = run_tool(s_tool_, {"windows", "--json"});
         std::string s_error;
-        const value_c o_parsed = value_c::value_parse(trim_spaces(o_result.out), s_error);
+        const value_c o_parsed = value_c::value_parse(trim_spaces(s_output), s_error);
         if (!s_error.empty() || !o_parsed.value_is_array()) {
             return;
         }
@@ -1542,6 +1541,41 @@ private:
                 o_running_.s_source = o_candidate.second;
             }
         }
+    }
+
+    // The constructor asks once before the window exists so its first Status is
+    // complete; later checks run asynchronously so the window keeps answering.
+    void activator_load_running() {
+        const process_result_o o_result = run_tool(s_tool_, {"windows", "--json"});
+        activator_parse_running(o_result.out);
+    }
+
+    void activator_start_running_probe() {
+        if (b_running_probe_running_ || b_window_destroyed_) {
+            return;
+        }
+        b_running_probe_running_ = true;
+        std::string s_error;
+        if (!activator_spawn_tool_process({"windows", "--json"},
+                                          activator_on_running_probe_finished,
+                                          p_running_process_, s_error)) {
+            b_running_probe_running_ = false;
+        }
+    }
+
+    static void activator_on_running_probe_finished(GObject *p_source, GAsyncResult *p_result,
+                                                    gpointer p_data) {
+        activator_c *p_activator = static_cast<activator_c *>(p_data);
+        std::string s_out;
+        std::string s_err;
+        std::string s_finish_error;
+        p_activator->activator_finish_process(G_SUBPROCESS(p_source), p_result,
+                                              p_activator->p_running_process_, s_out, s_err,
+                                              s_finish_error);
+        p_activator->b_running_probe_running_ = false;
+        p_activator->activator_parse_running(s_out);
+        p_activator->activator_refresh_status();
+        p_activator->activator_refresh_about();
     }
 
     // What the launcher currently expects.  A launcher already installed for this
@@ -2741,6 +2775,13 @@ private:
         activator_refresh_about();
     }
 
+    void activator_schedule_running_refresh() {
+        if (0 != u_running_timer_) {
+            g_source_remove(u_running_timer_);
+        }
+        u_running_timer_ = g_timeout_add_seconds(2, activator_on_running_timer, this);
+    }
+
     static void activator_on_is_active(GObject *p_object, GParamSpec *p_spec, gpointer p_data) {
         static_cast<void>(p_object);
         static_cast<void>(p_spec);
@@ -2751,13 +2792,14 @@ private:
         if (!gtk_window_is_active(GTK_WINDOW(p_activator->p_window_))) {
             return;
         }
-        p_activator->activator_refresh_running();
+        p_activator->activator_start_running_probe();
     }
 
     static gboolean activator_on_running_timer(gpointer p_data) {
         activator_c *p_activator = static_cast<activator_c *>(p_data);
+        p_activator->u_running_timer_ = 0;
         if (!p_activator->b_window_destroyed_) {
-            p_activator->activator_refresh_running();
+            p_activator->activator_start_running_probe();
         }
         return G_SOURCE_REMOVE;
     }
@@ -2864,7 +2906,12 @@ private:
 
     static void activator_on_destroy(GtkWidget *p_widget, gpointer p_data) {
         static_cast<void>(p_widget);
-        static_cast<activator_c *>(p_data)->b_window_destroyed_ = true;
+        activator_c *p_activator = static_cast<activator_c *>(p_data);
+        p_activator->b_window_destroyed_ = true;
+        if (0 != p_activator->u_running_timer_) {
+            g_source_remove(p_activator->u_running_timer_);
+            p_activator->u_running_timer_ = 0;
+        }
     }
 
     std::string activator_start_appimage() {
@@ -2898,7 +2945,7 @@ private:
         activator_log_action(activator_command_line("appimage-integrate", o_arguments), s_report);
         // The application takes a few seconds to map its first window.  Look once
         // more shortly after starting; returning focus to this window checks again.
-        g_timeout_add_seconds(2, activator_on_running_timer, this);
+        activator_schedule_running_refresh();
     }
 
     void activator_on_run_once() {
@@ -2955,8 +3002,7 @@ private:
             "\n" + activator_timestamp_now() + "  "
                 + activator_command_line("appimage-integrate", o_arguments) + "\n\n" + s_report
                 + "\n");
-        p_activator->activator_load_running();
-        p_activator->activator_refresh_status();
+        p_activator->activator_start_running_probe();
         p_activator->activator_show_tab(tab_e::discovered);
     }
 
@@ -3458,7 +3504,7 @@ public:
     // Driven runs wait for an update or an Inspect report, so the report they
     // print is the finished state.
     void activator_wait_for_update() {
-        while (b_update_running_ || b_inspect_running_) {
+        while (b_update_running_ || b_inspect_running_ || b_running_probe_running_) {
             g_main_context_iteration(nullptr, TRUE);
         }
     }
@@ -3675,6 +3721,11 @@ private:
     // process slot, so the window keeps answering while the tool works.
     GSubprocess *p_inspect_process_ = nullptr;
     bool b_inspect_running_ = false;
+    // One running-state probe at a time, in its own process slot; focus and the
+    // post-Run timer request it without blocking the window.
+    GSubprocess *p_running_process_ = nullptr;
+    bool b_running_probe_running_ = false;
+    guint u_running_timer_ = 0;
     std::vector<std::string> o_update_check_arguments_;
     std::vector<std::string> o_update_arguments_;
 };
