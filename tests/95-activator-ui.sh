@@ -411,7 +411,7 @@ run_driven() {
         HOME="${RUN_HOME:-$HOME}" \
         XDG_CONFIG_HOME="${RUN_XDG_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}}" \
         GDK_BACKEND=x11 xvfb-run -a "$FILE_ACTIVATOR" --tool "${STUB_TOOL:-$FILE_STUB}" \
-        "$@" "$FILE_FAKE_IMAGE"
+        "$@" "$FILE_FAKE_IMAGE" 2>"$DIRECTORY_TEMP/activator-stderr.log"
 }
 
 DIRECTORY_UI_STATE="$DIRECTORY_TEMP/home/.local/share/gnome-appimage-integration"
@@ -844,13 +844,37 @@ grep -qx '\* We can verify this information once the application is running (and
     "$DIRECTORY_TEMP/status-summary-tab.txt" \
     || fail_test "Status summary does not say the class can be verified later: $(cat "$DIRECTORY_TEMP/status-summary-tab.txt")"
 
-echo "=== the Status summary describes an already installed application ==="
+echo "=== the Status summary distinguishes another installed version ==="
 STUB_MODE="another launcher already represents this application" STUB_CONFLICTS=1 \
+    STUB_VERSION=v1.0 STUB_INSTALLED_VERSION=v2.0 STUB_RELATION=older \
     run_driven --activate back > "$DIRECTORY_TEMP/status-summary-installed.txt" 2>&1
 sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-installed.txt" \
     > "$DIRECTORY_TEMP/status-summary-installed-tab.txt"
-grep -qx '\* Probe App is already installed here.' "$DIRECTORY_TEMP/status-summary-installed-tab.txt" \
-    || fail_test "Status summary does not say the application is already installed: $(cat "$DIRECTORY_TEMP/status-summary-installed-tab.txt")"
+grep -qx '\* Another version of Probe App is already installed here.' \
+    "$DIRECTORY_TEMP/status-summary-installed-tab.txt" \
+    || fail_test "Status summary does not say another version is installed: $(cat "$DIRECTORY_TEMP/status-summary-installed-tab.txt")"
+grep -qx '   \* Installed version: v2.0' "$DIRECTORY_TEMP/status-summary-installed-tab.txt" \
+    || fail_test "Status summary does not name the installed version: $(cat "$DIRECTORY_TEMP/status-summary-installed-tab.txt")"
+grep -qx '   \* This file:         v1.0  (older than the installed version)' \
+    "$DIRECTORY_TEMP/status-summary-installed-tab.txt" \
+    || fail_test "Status summary does not compare the versions: $(cat "$DIRECTORY_TEMP/status-summary-installed-tab.txt")"
+grep -qx '   \* Click "Integrate" to replace the installed version with this file, or install this version alongside it.' \
+    "$DIRECTORY_TEMP/status-summary-installed-tab.txt" \
+    || fail_test "Status summary does not offer replacement or alongside: $(cat "$DIRECTORY_TEMP/status-summary-installed-tab.txt")"
+
+STUB_MODE="another launcher already represents this application" STUB_CONFLICTS=1 \
+    STUB_VERSION=v3.0 STUB_INSTALLED_VERSION=v2.0 STUB_RELATION=newer \
+    run_driven --activate back > "$DIRECTORY_TEMP/status-summary-newer.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-newer.txt" \
+    | grep -qx '   \* This file:         v3.0  (newer than the installed version)' \
+    || fail_test "Status summary does not say the file is newer: $(sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-newer.txt")"
+
+STUB_MODE="another launcher already represents this application" STUB_CONFLICTS=1 \
+    STUB_VERSION=v2.0 STUB_INSTALLED_VERSION=v2.0 STUB_RELATION=unknown \
+    run_driven --activate back > "$DIRECTORY_TEMP/status-summary-unknown.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-unknown.txt" \
+    | grep -qx '   \* This file:         v2.0  (version comparison unknown)' \
+    || fail_test "Status summary does not say the comparison is unknown: $(sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-unknown.txt")"
 
 echo "=== the window shows the tool's warnings, and the driven run reports them ==="
 grep -q '^=== tool warnings: (none) ===$' "$DIRECTORY_TEMP/driven.txt" \

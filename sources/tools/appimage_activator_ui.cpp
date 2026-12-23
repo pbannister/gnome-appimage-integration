@@ -2477,19 +2477,46 @@ private:
         const std::string s_name = activator_display_name();
         const std::string s_mode = o_data_.value_string_or("mode");
         const std::vector<value_c> o_conflicts = activator_conflicts();
+        const std::string s_installed = o_data_.value_string_or("installed_version");
+        const std::string s_this = o_data_.value_string_or("version");
+        const std::string s_relation = activator_version_relation();
         if (activator_is_missing()) {
             o_text << "* " << s_name << " is no longer at this path.\n";
         } else if (b_prompt_active_ && !o_conflicts.empty()) {
-            o_text << "* " << s_name << " is already installed here.\n"
-                   << "   * Choose \"Replace existing\" to replace the existing launcher, or "
+            if (s_installed.empty()) {
+                o_text << "* " << s_name << " is already installed here.\n";
+            } else {
+                o_text << "* Another version of " << s_name << " is already installed here.\n";
+            }
+            o_text << "   * Choose \"Replace existing\" to replace the existing launcher, or "
                       "\"Add alongside\" to keep it and install this version separately.\n";
         } else if (MODE_INTEGRATED == s_mode) {
             o_text << "* " << s_name << " is properly installed and integrated here.\n"
                    << "   * Nothing more to do.\n";
         } else if ("another launcher already represents this application" == s_mode) {
-            o_text << "* " << s_name << " is already installed here.\n"
-                   << "   * Click \"Integrate\" to choose whether to replace the existing "
-                      "launcher or add this version alongside.\n";
+            if (s_installed.empty()) {
+                o_text << "* Another launcher already represents " << s_name << " here.\n"
+                       << "   * Click \"Integrate\" to replace that launcher with this file, "
+                          "or install this version alongside it.\n";
+            } else {
+                std::string s_relation_text = "version comparison unknown";
+                if ("older" == s_relation) {
+                    s_relation_text = "older than the installed version";
+                } else if ("newer" == s_relation) {
+                    s_relation_text = "newer than the installed version";
+                } else if ("same" == s_relation || "same-file" == s_relation) {
+                    s_relation_text = "the same version as the installed one";
+                } else if (!s_relation.empty() && "unknown" != s_relation) {
+                    s_relation_text = s_relation;
+                }
+                o_text << "* Another version of " << s_name << " is already installed here.\n"
+                       << "   * Installed version: " << s_installed << '\n'
+                       << "   * This file:         "
+                       << (s_this.empty() ? "(unknown)" : s_this) << "  (" << s_relation_text
+                       << ")\n"
+                       << "   * Click \"Integrate\" to replace the installed version with this "
+                          "file, or install this version alongside it.\n";
+            }
         } else if (0 == s_mode.rfind("add alongside as ", 0)) {
             o_text << "* " << s_name << " is already installed here.\n"
                    << "   * Click \"Integrate\" to add this version alongside as "
