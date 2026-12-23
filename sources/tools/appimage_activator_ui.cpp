@@ -65,6 +65,9 @@ constexpr int DEFAULT_HEIGHT = 720;
 constexpr int MAXIMUM_REMEMBERED_SIZE = 16384;
 // Autosave, so a size is never lost when the close path does not run.
 constexpr unsigned int AUTOSAVE_SECONDS = 2;
+// The running-state probe asks the tool which is quick; a hung child is stopped
+// rather than leaving the probe slot busy forever.  The override exists for tests.
+constexpr unsigned int DEFAULT_RUNNING_PROBE_TIMEOUT_SECONDS = 5;
 constexpr std::size_t MAX_TOOL_OUTPUT_BYTES = 16U << 20;
 // A readable column measure for prose paragraphs: at most 66 characters per line.
 // A narrow window still wraps sooner; a wide one stops at this measure.
@@ -73,6 +76,19 @@ constexpr std::size_t PROSE_MEASURE_CHARS = 66;
 std::string environment_value(const char *s_name) {
     const char *s_value = std::getenv(s_name);
     return nullptr == s_value ? std::string() : std::string(s_value);
+}
+
+unsigned int running_probe_timeout_seconds() {
+    const std::string s_value = environment_value("APPIMAGE_ACTIVATOR_PROBE_TIMEOUT_SECONDS");
+    if (s_value.empty()) {
+        return DEFAULT_RUNNING_PROBE_TIMEOUT_SECONDS;
+    }
+    char *p_end = nullptr;
+    const unsigned long u_value = std::strtoul(s_value.c_str(), &p_end, 10);
+    if (nullptr == p_end || '\0' != *p_end || 0 == u_value || 60 < u_value) {
+        return DEFAULT_RUNNING_PROBE_TIMEOUT_SECONDS;
+    }
+    return static_cast<unsigned int>(u_value);
 }
 
 // Wrap a prose paragraph between words at a readable character measure, keeping
@@ -962,6 +978,7 @@ enum class action_e {
     press_escape,
     fix_window_class,
     probe_running,
+    refresh_running,
     report,
 };
 
@@ -993,6 +1010,8 @@ std::string action_description(action_e e_action) {
             return "Write the running application's window class as StartupWMClass.";
         case action_e::probe_running:
             return "Check which window class the running application reports (test hook).";
+        case action_e::refresh_running:
+            return "Reload the running state after a file path change (test hook).";
         case action_e::report:
             return "Print the current window state (test hook).";
     }
@@ -1038,6 +1057,9 @@ std::optional<action_e> action_from_name(const std::string &s_name) {
     }
     if ("probe-running" == s_name) {
         return action_e::probe_running;
+    }
+    if ("refresh-running" == s_name) {
+        return action_e::refresh_running;
     }
     if ("report" == s_name) {
         return action_e::report;
@@ -1131,6 +1153,10 @@ public:
                 return;
             case action_e::probe_running:
                 activator_start_running_probe();
+                return;
+            case action_e::refresh_running:
+                activator_refresh_after_path_change();
+                activator_refresh_status();
                 return;
             case action_e::report:
                 // Test hook: print the live window state while work is in flight.
@@ -1271,6 +1297,16 @@ public:
               << " ===\n";
         o_out << "=== running probe: " << (b_running_probe_running_ ? "running" : "idle")
               << " ===\n";
+        bool b_details_ellipsized = !o_detail_value_labels_.empty();
+        for (GtkWidget *p_value : o_detail_value_labels_) {
+            if (PANGO_ELLIPSIZE_MIDDLE != gtk_label_get_ellipsize(GTK_LABEL(p_value))
+                || 72 != gtk_label_get_max_width_chars(GTK_LABEL(p_value))) {
+                b_details_ellipsized = false;
+                break;
+            }
+        }
+        o_out << "=== detail ellipsize: "
+              << (b_details_ellipsized ? "middle 72" : "plain") << " ===\n";
         // What assistive technology gets: a stable window title and explicit
         // accessible names/descriptions and associations for the controls.
         const char *s_window_title = gtk_window_get_title(GTK_WINDOW(p_window_));
@@ -1581,22 +1617,50 @@ private:
             b_running_probe_failed_ = true;
             activator_refresh_status();
             activator_refresh_about();
+            return;
         }
+        if (0 != u_running_probe_timeout_) {
+            g_source_remove(u_running_probe_timeout_);
+        }
+        u_running_probe_timeout_ = g_timeout_add_seconds(
+            running_probe_timeout_seconds(), activator_on_running_probe_timeout, this);
+    }
+
+    static gboolean activator_on_running_probe_timeout(gpointer p_data) {
+        activator_c *p_activator = static_cast<activator_c *>(p_data);
+        p_activator->u_running_probe_timeout_ = 0;
+        if (!p_activator->b_running_probe_running_
+            || nullptr == p_activator->p_running_process_) {
+            return G_SOURCE_REMOVE;
+        }
+        // Invalidate the in-flight result before stopping it; the callback will see
+        // the new generation and leave the failed state in place.
+        ++p_activator->u_running_generation_;
+        p_activator->b_running_probe_failed_ = true;
+        g_subprocess_force_exit(p_activator->p_running_process_);
+        p_activator->activator_refresh_status();
+        p_activator->activator_refresh_about();
+        return G_SOURCE_REMOVE;
     }
 
     static void activator_on_running_probe_finished(GObject *p_source, GAsyncResult *p_result,
                                                     gpointer p_data) {
         activator_c *p_activator = static_cast<activator_c *>(p_data);
+        if (0 != p_activator->u_running_probe_timeout_) {
+            g_source_remove(p_activator->u_running_probe_timeout_);
+            p_activator->u_running_probe_timeout_ = 0;
+        }
         std::string s_out;
         std::string s_err;
         std::string s_finish_error;
+        bool b_succeeded = false;
         const unsigned long u_generation = p_activator->u_running_probe_generation_;
         p_activator->activator_finish_process(G_SUBPROCESS(p_source), p_result,
                                               p_activator->p_running_process_, s_out, s_err,
-                                              s_finish_error);
+                                              s_finish_error, &b_succeeded);
         p_activator->b_running_probe_running_ = false;
         if (u_generation == p_activator->u_running_generation_) {
-            if (s_finish_error.empty()) {
+            if (s_finish_error.empty() && b_succeeded) {
                 if (!p_activator->activator_parse_running(s_out)) {
                     p_activator->b_running_probe_failed_ = true;
                 }
@@ -2042,11 +2106,16 @@ private:
     }
 
     void activator_clear_container(GtkWidget *p_container) {
-        GtkWidget *p_child = gtk_widget_get_first_child(p_container);
-        while (nullptr != p_child) {
-            GtkWidget *p_following = gtk_widget_get_next_sibling(p_child);
-            gtk_box_remove(GTK_BOX(p_container), p_child);
-            p_child = p_following;
+        if (nullptr != p_container) {
+            GtkWidget *p_child = gtk_widget_get_first_child(p_container);
+            while (nullptr != p_child) {
+                GtkWidget *p_following = gtk_widget_get_next_sibling(p_child);
+                gtk_box_remove(GTK_BOX(p_container), p_child);
+                p_child = p_following;
+            }
+        }
+        if (p_container == p_details_container_) {
+            o_detail_value_labels_.clear();
         }
     }
 
@@ -2150,6 +2219,7 @@ private:
             gtk_label_set_max_width_chars(GTK_LABEL(p_value), 72);
             gtk_widget_set_hexpand(p_value, TRUE);
             gtk_widget_set_tooltip_text(p_value, o_row.second.c_str());
+            o_detail_value_labels_.push_back(p_value);
             gtk_grid_attach(GTK_GRID(p_grid), p_key, 0, i_row, 1, 1);
             gtk_grid_attach(GTK_GRID(p_grid), p_value, 1, i_row, 1, 1);
             i_row++;
@@ -2857,8 +2927,7 @@ private:
         }
     }
 
-    // Refresh the running state when the window regains focus, so an application
-    // started after Run is noticed when the owner comes back.
+    // Refresh the running state after an action moved the window to another file.
     void activator_refresh_after_path_change() {
         ++u_running_generation_;
         o_running_ = running_application_o{};
@@ -3006,6 +3075,10 @@ private:
         if (0 != p_activator->u_running_timer_) {
             g_source_remove(p_activator->u_running_timer_);
             p_activator->u_running_timer_ = 0;
+        }
+        if (0 != p_activator->u_running_probe_timeout_) {
+            g_source_remove(p_activator->u_running_probe_timeout_);
+            p_activator->u_running_probe_timeout_ = 0;
         }
         if (nullptr != p_activator->p_running_process_) {
             g_subprocess_force_exit(p_activator->p_running_process_);
@@ -3255,7 +3328,8 @@ private:
     // Finish one asynchronous tool process and release it, clearing its slot.
     void activator_finish_process(GSubprocess *p_process, GAsyncResult *p_result,
                                   GSubprocess *&p_process_slot, std::string &s_out,
-                                  std::string &s_err, std::string &s_finish_error) {
+                                  std::string &s_err, std::string &s_finish_error,
+                                  bool *p_succeeded = nullptr) {
         GError *p_error = nullptr;
         char *p_out_data = nullptr;
         char *p_err_data = nullptr;
@@ -3272,6 +3346,10 @@ private:
         if (nullptr != p_error) {
             s_finish_error = p_error->message;
             g_error_free(p_error);
+        }
+        if (nullptr != p_succeeded) {
+            *p_succeeded = g_subprocess_get_if_exited(p_process)
+                           && 0 == g_subprocess_get_exit_status(p_process);
         }
         g_object_unref(p_process);
         p_process_slot = nullptr;
@@ -3755,6 +3833,7 @@ private:
     geometry_c o_geometry_;
     GtkWidget *p_window_ = nullptr;
     GtkWidget *p_details_container_ = nullptr;
+    std::vector<GtkWidget *> o_detail_value_labels_;
     GtkWidget *p_sandbox_box_ = nullptr;
     GtkWidget *p_sandbox_check_ = nullptr;
     GtkWidget *p_optout_box_ = nullptr;
@@ -3821,6 +3900,7 @@ private:
     unsigned long u_running_generation_ = 0;
     unsigned long u_running_probe_generation_ = 0;
     guint u_running_timer_ = 0;
+    guint u_running_probe_timeout_ = 0;
     std::vector<std::string> o_update_check_arguments_;
     std::vector<std::string> o_update_arguments_;
 };
@@ -3887,7 +3967,7 @@ void print_usage(std::ostream &o_out) {
           << "\n"
           << "actions: run-once, integrate, inspect, close, back, add-alongside,\n"
           << "         replace-existing, run-now, cancel, press-escape, fix-window-class,\n"
-          << "         probe-running, report\n";
+          << "         probe-running, refresh-running, report\n";
 }
 
 }  // namespace

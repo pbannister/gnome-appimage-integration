@@ -242,18 +242,29 @@ emit_explanations() {
     printf ']'
 }
 if [ "$1" = "windows" ]; then
+    WINDOWS_CALL_NUMBER=""
     if [ -n "${STUB_WINDOWS_COUNT_FILE:-}" ]; then
         printf 'called\n' >> "$STUB_WINDOWS_COUNT_FILE"
+        WINDOWS_CALL_NUMBER=$(wc -l < "$STUB_WINDOWS_COUNT_FILE" | tr -d ' ')
     fi
     if [ -n "${STUB_WINDOWS_FAIL:-}" ] \
         || { [ -n "${STUB_WINDOWS_FAIL_FILE:-}" ] && [ -f "$STUB_WINDOWS_FAIL_FILE" ]; }; then
         printf 'windows check failed\n' >&2
         exit 1
     fi
-    if [ -n "${STUB_WINDOWS_DELAY:-}" ]; then
+    if [ -n "${STUB_WINDOWS_DELAY_FILE:-}" ]; then
+        if [ -f "$STUB_WINDOWS_DELAY_FILE" ]; then
+            sleep "${STUB_WINDOWS_DELAY:-1}"
+        fi
+    elif [ -n "${STUB_WINDOWS_DELAY:-}" ]; then
         sleep "$STUB_WINDOWS_DELAY"
     fi
     WINDOW_CLASS="${STUB_WINDOW_CLASS:-}"
+    if [ "$WINDOWS_CALL_NUMBER" = "2" ] && [ -n "${STUB_WINDOWS_CALL2_CLASS:-}" ]; then
+        WINDOW_CLASS="$STUB_WINDOWS_CALL2_CLASS"
+    elif [ "$WINDOWS_CALL_NUMBER" = "3" ] && [ -n "${STUB_WINDOWS_CALL3_CLASS:-}" ]; then
+        WINDOW_CLASS="$STUB_WINDOWS_CALL3_CLASS"
+    fi
     if [ -n "${STUB_WINDOW_CLASS_FILE:-}" ] && [ -f "$STUB_WINDOW_CLASS_FILE" ]; then
         WINDOW_CLASS=$(cat "$STUB_WINDOW_CLASS_FILE")
     fi
@@ -273,6 +284,9 @@ if [ "$1" = "windows" ]; then
     else
         printf '[]\n'
     fi
+    if [ -n "${STUB_WINDOWS_NONZERO_FILE:-}" ] && [ -f "$STUB_WINDOWS_NONZERO_FILE" ]; then
+        exit 1
+    fi
     exit 0
 fi
 if [ "$1" = "explain" ] && [ "$2" != "--json" ]; then
@@ -286,6 +300,12 @@ if [ "$1" = "explain" ] && [ "$2" != "--json" ]; then
     fi
     if [ -n "${STUB_INSPECT_RUNNING_FAIL:-}" ] && [ -n "${STUB_WINDOWS_FAIL_FILE:-}" ]; then
         : > "$STUB_WINDOWS_FAIL_FILE"
+    fi
+    if [ -n "${STUB_INSPECT_RUNNING_SLOW:-}" ] && [ -n "${STUB_WINDOWS_DELAY_FILE:-}" ]; then
+        : > "$STUB_WINDOWS_DELAY_FILE"
+    fi
+    if [ -n "${STUB_INSPECT_RUNNING_EXIT_FAIL:-}" ] && [ -n "${STUB_WINDOWS_NONZERO_FILE:-}" ]; then
+        : > "$STUB_WINDOWS_NONZERO_FILE"
     fi
     printf 'AppImage: %s\ndetection: type-2\nsize: 1024 bytes\n\nthis run:     %s\ninstall preview unavailable: 1 existing launcher(s) already represent this application:\n' \
         "$2" "${STUB_MODE:-another launcher already represents this application}"
@@ -431,10 +451,17 @@ run_driven() {
         STUB_WINDOW_CLASS_FILE="${STUB_WINDOW_CLASS_FILE:-}" \
         STUB_INSPECT_WINDOW_CLASS="${STUB_INSPECT_WINDOW_CLASS:-}" \
         STUB_INSPECT_RUNNING_FAIL="${STUB_INSPECT_RUNNING_FAIL:-}" \
+        STUB_INSPECT_RUNNING_SLOW="${STUB_INSPECT_RUNNING_SLOW:-}" \
+        STUB_INSPECT_RUNNING_EXIT_FAIL="${STUB_INSPECT_RUNNING_EXIT_FAIL:-}" \
         STUB_WINDOWS_FAIL="${STUB_WINDOWS_FAIL:-}" \
         STUB_WINDOWS_FAIL_FILE="${STUB_WINDOWS_FAIL_FILE:-}" \
+        STUB_WINDOWS_NONZERO_FILE="${STUB_WINDOWS_NONZERO_FILE:-}" \
         STUB_WINDOWS_DELAY="${STUB_WINDOWS_DELAY:-}" \
+        STUB_WINDOWS_DELAY_FILE="${STUB_WINDOWS_DELAY_FILE:-}" \
+        STUB_WINDOWS_CALL2_CLASS="${STUB_WINDOWS_CALL2_CLASS:-}" \
+        STUB_WINDOWS_CALL3_CLASS="${STUB_WINDOWS_CALL3_CLASS:-}" \
         STUB_WINDOWS_COUNT_FILE="${STUB_WINDOWS_COUNT_FILE:-}" \
+        APPIMAGE_ACTIVATOR_PROBE_TIMEOUT_SECONDS="${APPIMAGE_ACTIVATOR_PROBE_TIMEOUT_SECONDS:-}" \
         STUB_WINDOWS_APPIMAGE="$FILE_FAKE_IMAGE" \
         STUB_OPTOUT="${STUB_OPTOUT:-}" \
         STUB_OPTOUT_CONDITION="${STUB_OPTOUT_CONDITION:-}" \
@@ -959,6 +986,25 @@ sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summ
     | grep -qx '\* This version of Probe App is already installed here.' \
     || fail_test "Status summary calls the same version another version: $(sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-same.txt")"
 
+STUB_MODE="another launcher already represents this application" STUB_CONFLICTS=1 \
+    STUB_VERSION=v2.0 STUB_INSTALLED_VERSION=v2.0 STUB_RELATION=same \
+    run_driven --activate integrate > "$DIRECTORY_TEMP/status-summary-same-prompt.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/status-summary-same-prompt.txt" \
+    > "$DIRECTORY_TEMP/status-summary-same-prompt-tab.txt"
+grep -qx '\* This version of Probe App is already installed here.' \
+    "$DIRECTORY_TEMP/status-summary-same-prompt-tab.txt" \
+    || fail_test "the conflict prompt calls the same version another version: $(cat "$DIRECTORY_TEMP/status-summary-same-prompt-tab.txt")"
+grep -qx '   \* This file:         v2.0  (the same version as the installed one)' \
+    "$DIRECTORY_TEMP/status-summary-same-prompt-tab.txt" \
+    || fail_test "the conflict prompt lost the same-version comparison: $(cat "$DIRECTORY_TEMP/status-summary-same-prompt-tab.txt")"
+
+echo "=== detail values are ellipsized in the built window ==="
+STUB_MODE="new integration" STUB_CONFLICTS=0 \
+    STUB_INSTALLED_VERSION="a very long installed version string that would otherwise widen the window" \
+    run_driven --activate back > "$DIRECTORY_TEMP/detail-ellipsize.txt" 2>&1
+grep -q '^=== detail ellipsize: middle 72 ===$' "$DIRECTORY_TEMP/detail-ellipsize.txt" \
+    || fail_test "detail labels are not ellipsized at 72 characters: $(grep 'detail ellipsize' "$DIRECTORY_TEMP/detail-ellipsize.txt")"
+
 echo "=== the window shows the tool's warnings, and the driven run reports them ==="
 grep -q '^=== tool warnings: (none) ===$' "$DIRECTORY_TEMP/driven.txt" \
     || fail_test "a run with no warnings did not report none: $(grep '=== tool warnings' "$DIRECTORY_TEMP/driven.txt")"
@@ -1353,6 +1399,62 @@ grep -qx 'Application running: yes' "$DIRECTORY_TEMP/inspect-running-failed-stat
     || fail_test "a failed running check cleared the last known running state: $(cat "$DIRECTORY_TEMP/inspect-running-failed-status.txt")"
 grep -q '^Window class present: ProbeReal' "$DIRECTORY_TEMP/inspect-running-failed-status.txt" \
     || fail_test "a failed running check cleared the last known window class: $(cat "$DIRECTORY_TEMP/inspect-running-failed-status.txt")"
+
+echo "=== a probe with a nonzero exit status does not overwrite the last known state ==="
+FILE_EXIT_NONZERO="$DIRECTORY_TEMP/windows-nonzero"
+FILE_EXIT_CLASS="$DIRECTORY_TEMP/windows-exit-class.txt"
+rm -f "$FILE_EXIT_NONZERO"
+printf 'ProbeReal' > "$FILE_EXIT_CLASS"
+STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeReal \
+    STUB_WINDOW_CLASS_FILE="$FILE_EXIT_CLASS" \
+    STUB_INSPECT_WINDOW_CLASS=ProbeStale \
+    STUB_WINDOWS_NONZERO_FILE="$FILE_EXIT_NONZERO" \
+    STUB_INSPECT_RUNNING_EXIT_FAIL=1 \
+    run_driven --activate inspect > "$DIRECTORY_TEMP/running-nonzero.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/running-nonzero.txt" \
+    > "$DIRECTORY_TEMP/running-nonzero-status.txt"
+grep -q '^Could not check whether the application is running; the last known state is shown.$' \
+    "$DIRECTORY_TEMP/running-nonzero-status.txt" \
+    || fail_test "a nonzero windows exit was not treated as a failed probe: $(cat "$DIRECTORY_TEMP/running-nonzero-status.txt")"
+grep -q '^Window class present: ProbeReal' "$DIRECTORY_TEMP/running-nonzero-status.txt" \
+    || fail_test "a nonzero windows exit overwrote the last known class: $(cat "$DIRECTORY_TEMP/running-nonzero-status.txt")"
+if grep -q 'Window class present: ProbeStale' "$DIRECTORY_TEMP/running-nonzero-status.txt"; then
+    fail_test "a nonzero windows exit accepted its JSON output: $(cat "$DIRECTORY_TEMP/running-nonzero-status.txt")"
+fi
+
+echo "=== a hung running probe times out and is reported ==="
+FILE_PROBE_DELAY="$DIRECTORY_TEMP/windows-delay"
+rm -f "$FILE_PROBE_DELAY"
+STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeReal STUB_WINDOW_CLASS=ProbeReal \
+    STUB_WINDOWS_DELAY=5 STUB_WINDOWS_DELAY_FILE="$FILE_PROBE_DELAY" \
+    STUB_INSPECT_RUNNING_SLOW=1 \
+    APPIMAGE_ACTIVATOR_PROBE_TIMEOUT_SECONDS=1 \
+    run_driven --activate inspect > "$DIRECTORY_TEMP/running-timeout.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/running-timeout.txt" \
+    > "$DIRECTORY_TEMP/running-timeout-status.txt"
+grep -q '^Could not check whether the application is running; the last known state is shown.$' \
+    "$DIRECTORY_TEMP/running-timeout-status.txt" \
+    || fail_test "a hung running probe was not reported as failed: $(cat "$DIRECTORY_TEMP/running-timeout-status.txt")"
+grep -q '^Window class present: ProbeReal' "$DIRECTORY_TEMP/running-timeout-status.txt" \
+    || fail_test "a hung running probe lost the last known class: $(cat "$DIRECTORY_TEMP/running-timeout-status.txt")"
+
+echo "=== an old probe result is ignored after a path change ==="
+FILE_STALE_COUNT="$DIRECTORY_TEMP/windows-stale-count"
+rm -f "$FILE_STALE_COUNT"
+STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeFresh \
+    STUB_WINDOW_CLASS=ProbeInitial \
+    STUB_WINDOWS_CALL2_CLASS=ProbeStale \
+    STUB_WINDOWS_CALL3_CLASS=ProbeFresh \
+    STUB_WINDOWS_COUNT_FILE="$FILE_STALE_COUNT" \
+    run_driven --activate probe-running,refresh-running \
+    > "$DIRECTORY_TEMP/running-stale.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/running-stale.txt" \
+    > "$DIRECTORY_TEMP/running-stale-status.txt"
+grep -q '^Window class present: ProbeFresh' "$DIRECTORY_TEMP/running-stale-status.txt" \
+    || fail_test "the refreshed probe did not supply the new class: $(cat "$DIRECTORY_TEMP/running-stale-status.txt")"
+if grep -q 'Window class present: ProbeStale' "$DIRECTORY_TEMP/running-stale-status.txt"; then
+    fail_test "an old probe result overwrote the newer state: $(cat "$DIRECTORY_TEMP/running-stale-status.txt")"
+fi
 
 echo "=== running probes are asynchronous and single-flight ==="
 FILE_WINDOWS_COUNT="$DIRECTORY_TEMP/windows-count"
