@@ -2,7 +2,7 @@
 
 ## Pending
 
-* [ ] refresh running window-class status after Inspect finishes: when an Inspect report completes, the activator re-reads the running application and updates Status so a started application is noticed without changing focus, with a driven test in `tests/95-activator-ui.sh`.
+* [x] refresh running window-class status after Inspect finishes: when an Inspect report completes, the activator re-reads the running application and updates Status so a started application is noticed without changing focus, with a driven test in `tests/95-activator-ui.sh` (2026-12-22).
 * [ ] explain remaining advisory omissions in About: plan explanations cover ambiguous root desktop entries and AppStream metadata with no component or a mismatched launchable, shown on the About tab, with tests in `tests/72-appstream-metadata.sh` and `tests/75-appdir-conformance.sh`.
 * [ ] break overlong words in About explanatory paragraphs: the prose wrapper splits an unbroken token that exceeds 66 characters instead of allowing a line longer than the measure, with a test in `tests/95-activator-ui.sh`.
 * [ ] report every running window class in Status: when more than one window or process reports a class, Status lists all candidates and the match check accounts for each, with a driven test in `tests/95-activator-ui.sh`.

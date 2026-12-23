@@ -2805,6 +2805,8 @@ private:
             "\n" + activator_timestamp_now() + "  "
                 + activator_command_line("appimage-integrate", o_arguments) + "\n\n" + s_report
                 + "\n");
+        p_activator->activator_load_running();
+        p_activator->activator_refresh_status();
         p_activator->activator_show_tab(tab_e::discovered);
     }
 

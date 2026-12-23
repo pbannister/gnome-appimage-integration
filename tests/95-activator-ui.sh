@@ -238,13 +238,17 @@ emit_explanations() {
     printf ']'
 }
 if [ "$1" = "windows" ]; then
-    if [ -n "${STUB_WINDOW_CLASS:-}" ] || [ -n "${STUB_WINDOW_PROCESS:-}" ]; then
+    WINDOW_CLASS="${STUB_WINDOW_CLASS:-}"
+    if [ -n "${STUB_WINDOW_CLASS_FILE:-}" ] && [ -f "$STUB_WINDOW_CLASS_FILE" ]; then
+        WINDOW_CLASS=$(cat "$STUB_WINDOW_CLASS_FILE")
+    fi
+    if [ -n "$WINDOW_CLASS" ] || [ -n "${STUB_WINDOW_PROCESS:-}" ]; then
         printf '[{"appimage":"%s","pid":4242,"process":"%s","executable":"/tmp/.mount_probe/usr/bin/%s","window_id":"%s","wm_instance":"probe","wm_class":"%s","title":"Probe App"}]\n' \
             "${STUB_WINDOWS_APPIMAGE:-/tmp/Probe.AppImage}" \
             "${STUB_WINDOW_PROCESS:-probe}" \
             "${STUB_WINDOW_PROCESS:-probe}" \
             "${STUB_WINDOW_ID:-0x200001}" \
-            "${STUB_WINDOW_CLASS:-}"
+            "$WINDOW_CLASS"
     else
         printf '[]\n'
     fi
@@ -255,6 +259,9 @@ if [ "$1" = "explain" ] && [ "$2" != "--json" ]; then
     # delay makes the report slow, which is what the async Inspect has to survive.
     if [ -n "${STUB_INSPECT_DELAY:-}" ]; then
         sleep "$STUB_INSPECT_DELAY"
+    fi
+    if [ -n "${STUB_INSPECT_WINDOW_CLASS:-}" ] && [ -n "${STUB_WINDOW_CLASS_FILE:-}" ]; then
+        printf '%s' "$STUB_INSPECT_WINDOW_CLASS" > "$STUB_WINDOW_CLASS_FILE"
     fi
     printf 'AppImage: %s\ndetection: type-2\nsize: 1024 bytes\n\nthis run:     %s\ninstall preview unavailable: 1 existing launcher(s) already represent this application:\n' \
         "$2" "${STUB_MODE:-another launcher already represents this application}"
@@ -378,6 +385,8 @@ run_driven() {
         STUB_WINDOW_CLASS="${STUB_WINDOW_CLASS:-}" \
         STUB_WINDOW_PROCESS="${STUB_WINDOW_PROCESS:-}" \
         STUB_WINDOW_ID="${STUB_WINDOW_ID:-}" \
+        STUB_WINDOW_CLASS_FILE="${STUB_WINDOW_CLASS_FILE:-}" \
+        STUB_INSPECT_WINDOW_CLASS="${STUB_INSPECT_WINDOW_CLASS:-}" \
         STUB_WINDOWS_APPIMAGE="$FILE_FAKE_IMAGE" \
         STUB_OPTOUT="${STUB_OPTOUT:-}" \
         STUB_OPTOUT_CONDITION="${STUB_OPTOUT_CONDITION:-}" \
@@ -1150,6 +1159,19 @@ awk '
     END { exit bad ? 0 : 1 }
 ' "$DIRECTORY_TEMP/about-explanations.txt" \
     && fail_test "an explanatory paragraph line is longer than 66 characters: $(sed -n '/^=== about explanations:/,$p' "$DIRECTORY_TEMP/about-explanations.txt")"
+
+echo "=== Inspect refreshes the running window-class status ==="
+FILE_INSPECT_CLASS="$DIRECTORY_TEMP/inspect-window-class.txt"
+rm -f "$FILE_INSPECT_CLASS"
+STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeReal \
+    STUB_WINDOW_CLASS_FILE="$FILE_INSPECT_CLASS" \
+    STUB_INSPECT_WINDOW_CLASS=ProbeReal \
+    run_driven --activate inspect > "$DIRECTORY_TEMP/inspect-running.txt" 2>&1
+sed -n '/^=== Status ===$/,/^=== Discovered ===$/p' "$DIRECTORY_TEMP/inspect-running.txt" \
+    > "$DIRECTORY_TEMP/inspect-running-status.txt"
+grep -q '^The application is running and the expected window class "ProbeReal" is present.$' \
+    "$DIRECTORY_TEMP/inspect-running-status.txt" \
+    || fail_test "Inspect did not refresh the running status: $(cat "$DIRECTORY_TEMP/inspect-running-status.txt")"
 
 echo "=== the window notes a running application and a matching class in Status ==="
 STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeReal STUB_WINDOW_CLASS=ProbeReal \
