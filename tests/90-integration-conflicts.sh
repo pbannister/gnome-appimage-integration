@@ -79,6 +79,16 @@ grep -q 'already represent' "$DIRECTORY_TEMP/plan.txt" || fail_test "plan did no
 grep -q -- '--replace' "$DIRECTORY_TEMP/plan.txt" || fail_test "plan did not offer --replace"
 grep -q -- '--add' "$DIRECTORY_TEMP/plan.txt" || fail_test "plan did not offer --add"
 
+echo "=== explain reports a refused plan in its exit status ==="
+if run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" explain "$DIRECTORY_TEMP/work.AppImage" \
+        > "$DIRECTORY_TEMP/explain-conflict.txt" 2>&1; then
+    fail_test "explain succeeded although its plan was refused"
+fi
+grep -q 'install preview unavailable' "$DIRECTORY_TEMP/explain-conflict.txt" \
+    || fail_test "explain did not print the refused-plan report"
+grep -q -- '--replace' "$DIRECTORY_TEMP/explain-conflict.txt" \
+    || fail_test "explain did not show the launch conflict"
+
 echo "=== install --replace backs up the existing launcher ==="
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --replace --yes "$DIRECTORY_TEMP/work.AppImage" > "$DIRECTORY_TEMP/install.txt" 2>&1
 if [ ! -f "$DIRECTORY_APPLICATIONS/org.example.Probe.desktop" ]; then

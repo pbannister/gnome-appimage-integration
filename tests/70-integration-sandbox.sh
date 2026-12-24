@@ -87,6 +87,14 @@ FILE_DESKTOP="$DIRECTORY_XDG/home/.local/share/applications/org.example.Test.des
 
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" plan "$DIRECTORY_TEMP/cli.AppImage" > "$DIRECTORY_TEMP/plan.txt"
 grep -q 'desktop-id: org.example.Test.desktop' "$DIRECTORY_TEMP/plan.txt" || fail_test "plan did not report the desktop id"
+
+# A report about an unreadable file is still printed, but scripts see a failure.
+if run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" explain "$DIRECTORY_TEMP/Missing.AppImage" \
+        > "$DIRECTORY_TEMP/explain-missing.txt" 2>&1; then
+    fail_test "explain succeeded for a file it could not read"
+fi
+grep -q 'Cannot read ' "$DIRECTORY_TEMP/explain-missing.txt" \
+    || fail_test "explain did not print its unreadable-file report"
 if grep -q 'warning: the embedded entry has no StartupWMClass' "$DIRECTORY_TEMP/plan.txt"; then
     fail_test "plan warned about StartupWMClass although the entry sets it"
 fi

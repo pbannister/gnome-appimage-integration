@@ -777,9 +777,9 @@ int command_explain(const std::string &s_path, const integration_options_o &o_op
     const appimage_integrator_c o_integrator;
     integration_options_o o_effective = o_options;
     integration_plan_o o_plan;
-    static_cast<void>(plan_with_running_class(o_integrator, s_path, o_effective, o_plan));
+    const bool b_valid = plan_with_running_class(o_integrator, s_path, o_effective, o_plan);
     std::cout << o_integrator.appimage_integrator_describe(s_path, o_effective);
-    return EXIT_OK;
+    return b_valid ? EXIT_OK : EXIT_ERROR;
 }
 
 int command_install(const std::string &s_path,
