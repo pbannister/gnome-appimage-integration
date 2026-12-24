@@ -1321,16 +1321,16 @@ grep -q '^=== tabs: Status Discovered Actions About ===$' "$DIRECTORY_TEMP/drive
     || fail_test "the window has no fourth About panel: $(grep '=== tabs' "$DIRECTORY_TEMP/driven.txt")"
 grep -qx 'AppImage Activator' "$DIRECTORY_TEMP/driven.txt" \
     || fail_test "the About panel does not name the program"
-grep -qx 'gnome-appimage-integration' "$DIRECTORY_TEMP/driven.txt" \
+grep -qx 'desktop-appimage-integration' "$DIRECTORY_TEMP/driven.txt" \
     || fail_test "the About panel does not name the project"
 grep -qx 'appimage-inspect 1999-01-02-test-inspector (build 7)' "$DIRECTORY_TEMP/driven.txt" \
     || fail_test "the About panel does not show what appimage-inspect --version reports: $(sed -n '/^=== About ===/,/^$/p' "$DIRECTORY_TEMP/driven.txt")"
 # It is the command's output, not a string of this project's own: the version above names a
 # build that no build of this project has.
-if grep -q 'gnome-appimage\|2026-\|2025-' "$DIRECTORY_TEMP/driven.txt" | grep -qv '^AppImage Activator$'; then
+if grep -q 'desktop-appimage\|2026-\|2025-' "$DIRECTORY_TEMP/driven.txt" | grep -qv '^AppImage Activator$'; then
     : # the project name and link are expected; only the version line is asserted above
 fi
-grep -qx 'https://github.com/pbannister/gnome-appimage-integration' "$DIRECTORY_TEMP/driven.txt" \
+grep -qx 'https://github.com/pbannister/desktop-appimage-integration' "$DIRECTORY_TEMP/driven.txt" \
     || fail_test "the About panel does not carry the repository link"
 # Four rows and no blank row between them.  An answer that carried its own newline put the
 # link on a line of its own, which reads as a gap rather than as part of the panel.

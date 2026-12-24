@@ -33,7 +33,7 @@ The open items in `TODO.md` are improvements to a finished project.
 Install a release from GitHub with one script:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/pbannister/gnome-appimage-integration/master/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/pbannister/desktop-appimage-integration/master/scripts/install.sh | sh
 ```
 
 Run the script to finish the installation.

@@ -130,4 +130,4 @@ fi
 
 echo "release-publish: $TAG is published"
 echo "release-publish: install it with"
-echo "  curl -fsSL https://raw.githubusercontent.com/pbannister/gnome-appimage-integration/master/scripts/install.sh | sh"
+echo "  curl -fsSL https://raw.githubusercontent.com/pbannister/desktop-appimage-integration/master/scripts/install.sh | sh"

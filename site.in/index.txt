@@ -45,7 +45,7 @@ The work is published.  A GitHub release carries the built tools for Linux, and 
 installs them into <code>~/.local</code>:
 </p>
 
-<pre><code>curl -fsSL https://raw.githubusercontent.com/pbannister/gnome-appimage-integration/master/scripts/install.sh | sh</code></pre>
+<pre><code>curl -fsSL https://raw.githubusercontent.com/pbannister/desktop-appimage-integration/master/scripts/install.sh | sh</code></pre>
 
 <p>
 The script checks the download against the release's <code>SHA256SUMS</code> before it

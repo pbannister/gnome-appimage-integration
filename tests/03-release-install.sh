@@ -468,7 +468,7 @@ import tarfile
 
 with tarfile.open(sys.argv[1], "w:gz") as archive:
     data = b"incomplete\n"
-    info = tarfile.TarInfo("gnome-appimage-integration-incomplete/README.md")
+    info = tarfile.TarInfo("desktop-appimage-integration-incomplete/README.md")
     info.size = len(data)
     archive.addfile(info, io.BytesIO(data))
 PYTHON
@@ -493,8 +493,8 @@ import sys
 import tarfile
 
 with tarfile.open(sys.argv[1], "w:gz") as archive:
-    for name in ("gnome-appimage-integration-noop/scripts/program-build.sh",
-                 "gnome-appimage-integration-noop/scripts/program-install.sh"):
+    for name in ("desktop-appimage-integration-noop/scripts/program-build.sh",
+                 "desktop-appimage-integration-noop/scripts/program-install.sh"):
         data = b"#!/bin/sh\nexit 0\n"
         info = tarfile.TarInfo(name)
         info.size = len(data)

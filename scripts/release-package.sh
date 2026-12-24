@@ -134,7 +134,7 @@ afterwards, on GNOME.  Built for linux-$ARCHITECTURE.
 ## Install
 
 \`\`\`sh
-curl -fsSL https://raw.githubusercontent.com/pbannister/gnome-appimage-integration/master/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/pbannister/desktop-appimage-integration/master/scripts/install.sh | sh
 \`\`\`
 
 The script takes the tarball from this release, checks it against \`SHA256SUMS\`, and

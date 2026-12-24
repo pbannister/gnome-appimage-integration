@@ -2,7 +2,7 @@
 #
 # install.sh: install the products of gnome-appimage-integration from a GitHub release.
 #
-#   curl -fsSL https://raw.githubusercontent.com/pbannister/gnome-appimage-integration/master/scripts/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/pbannister/desktop-appimage-integration/master/scripts/install.sh | sh
 #
 # It fetches the release tarball for this machine, checks it against the release's
 # SHA256SUMS, and installs into $PREFIX (default $HOME/.local).  Where no prebuilt build
@@ -25,7 +25,7 @@
 # This script is POSIX sh on purpose: it may be piped into any shell.
 set -eu
 
-REPOSITORY=${REPOSITORY:-pbannister/gnome-appimage-integration}
+REPOSITORY=${REPOSITORY:-pbannister/desktop-appimage-integration}
 PREFIX=${PREFIX:-$HOME/.local}
 VERSION=${VERSION:-latest}
 PROGRAM_NAME="gnome-appimage-integration"
@@ -211,7 +211,7 @@ build_from_source() {
         --no-same-owner
     DIRECTORY_SOURCE=
     source_count=0
-    for directory_candidate in "$DIRECTORY_WORK/$PROGRAM_NAME"-*; do
+    for directory_candidate in "$DIRECTORY_WORK"/*; do
         [ -d "$directory_candidate" ] || continue
         DIRECTORY_SOURCE=$directory_candidate
         source_count=$((source_count + 1))

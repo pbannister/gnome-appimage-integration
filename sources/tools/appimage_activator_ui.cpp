@@ -1256,11 +1256,11 @@ public:
     }
 
     static std::string activator_about_project() {
-        return "gnome-appimage-integration";
+        return "desktop-appimage-integration";
     }
 
     static std::string activator_about_url() {
-        return "https://github.com/pbannister/gnome-appimage-integration";
+        return "https://github.com/pbannister/desktop-appimage-integration";
     }
 
     // What the window holds, for a driven run: the test reads the logs rather than
@@ -2116,7 +2116,7 @@ private:
         gtk_widget_set_halign(p_link_, GTK_ALIGN_START);
         gtk_widget_set_margin_top(p_link_, 6);
         accessible_set(p_link_, "Project website",
-                       "Open the gnome-appimage-integration repository on GitHub.");
+                       "Open the desktop-appimage-integration repository on GitHub.");
         gtk_box_append(GTK_BOX(p_page), p_link_);
 
         p_about_explanations_box_ = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
