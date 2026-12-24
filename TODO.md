@@ -4,7 +4,7 @@
 
 * [x] forward arguments through `run --detached`: `appimage-integrate run --detached <AppImage> [args]` passes its arguments and explicit extract-and-run choice to the AppImage, with a test in `tests/70-integration-sandbox.sh` (2026-12-23).
 * [x] report `explain` failures in the exit status: human-readable `explain` exits non-zero when the AppImage cannot be read or the plan is refused, matching `explain --json`, with a test in `tests/70-integration-sandbox.sh` (2026-12-23).
-* [ ] point `audit --check` at `update`: an available update recommends `appimage-integrate update` and uses the same status sentence as `update --check`, with a test in `tests/97-update-check.sh` (2026-12-23).
+* [x] point `audit --check` at `update`: an available update recommends `appimage-integrate update` and uses the same status sentence as `update --check`, with a test in `tests/97-update-check.sh` (2026-12-23).
 
 * [x] refresh running window-class status after Inspect finishes: when an Inspect report completes, the activator re-reads the running application and updates Status so a started application is noticed without changing focus, with a driven test in `tests/95-activator-ui.sh` (2026-12-22).
 * [x] explain remaining advisory omissions in About: plan explanations cover ambiguous root desktop entries and AppStream metadata with no component or a mismatched launchable, shown on the About tab, with tests in `tests/72-appstream-metadata.sh` and `tests/75-appdir-conformance.sh` (2026-12-22).

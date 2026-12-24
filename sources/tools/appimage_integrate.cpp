@@ -4901,14 +4901,16 @@ int command_audit(bool b_json, bool b_check) {
                      "the update check could not be made: " + o_check.problem,
                      "run: appimage-inspect --update-url " + o_check.appimage});
             } else if (o_check.b_update_available) {
+                std::string s_message = update_check_sentence(o_check);
+                if (!o_check.installed_version.empty()) {
+                    s_message += ", against the installed " + o_check.installed_version;
+                }
                 o_findings.push_back(
-                    {audit_finding_o::severity_e::warning, s_subject,
-                     "an update is available: " + o_check.latest_version + ", against the "
-                         "installed " + o_check.installed_version,
-                     "download it, then run: appimage-integrate install --replace <the new file>"});
+                    {audit_finding_o::severity_e::warning, s_subject, s_message,
+                     "run: appimage-integrate update " + o_check.appimage});
             } else {
                 o_findings.push_back({audit_finding_o::severity_e::info, s_subject,
-                                      "up to date: " + o_check.latest_version, {}});
+                                      update_check_sentence(o_check), {}});
             }
         }
     }

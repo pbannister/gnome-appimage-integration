@@ -983,6 +983,24 @@ if grep -q 'ProbeUpdate.AppImage' "$DIRECTORY_TEMP/audit.txt"; then
     fi
 fi
 
+echo "=== audit --check points an available update at update ==="
+env -u DESKTOPINTEGRATION HOME="$DIRECTORY_XDG/home" \
+    XDG_DATA_HOME="$DIRECTORY_XDG/home/.local/share" \
+    XDG_DATA_DIRS="$DIRECTORY_XDG/share" \
+    XDG_CONFIG_HOME="$DIRECTORY_XDG/home/.config" \
+    XDG_CONFIG_DIRS="$DIRECTORY_XDG/etc" \
+    "$DIRECTORY_BUILD/appimage-integrate" audit --check \
+    > "$DIRECTORY_TEMP/audit-check.txt" 2>&1 || true
+grep -Fq 'warning: ProbeUpdate.AppImage: an update is available: 2.0.0, against the installed 1.0.0' \
+    "$DIRECTORY_TEMP/audit-check.txt" \
+    || fail_test "audit --check did not report the offered update: $(cat "$DIRECTORY_TEMP/audit-check.txt")"
+grep -Eq '^    remedy: run: appimage-integrate update .*/ProbeUpdate.AppImage$' \
+    "$DIRECTORY_TEMP/audit-check.txt" \
+    || fail_test "audit --check did not name the update command: $(cat "$DIRECTORY_TEMP/audit-check.txt")"
+if grep -q 'install --replace' "$DIRECTORY_TEMP/audit-check.txt"; then
+    fail_test "audit --check still recommends the manual replacement path: $(cat "$DIRECTORY_TEMP/audit-check.txt")"
+fi
+
 echo "=== the manifest, list, and audit carry the installed version and provenance ==="
 FILE_MANIFEST=$(find "$DIRECTORY_XDG/home/.local/share/gnome-appimage-integration" \
     -maxdepth 1 -name '*.manifest' | head -1)
