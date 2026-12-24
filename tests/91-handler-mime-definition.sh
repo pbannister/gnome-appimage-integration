@@ -361,6 +361,24 @@ fi
 grep -q 'appimage-activator' "$DIRECTORY_NOBACKUPFILE_DATA/mime/packages/appimage.xml" \
     || fail_test "handler uninstall rewrote the MIME definition although its backup was missing"
 
+echo "=== a pre-rename file that cannot be removed is reported ==="
+DIRECTORY_LEGACY_FAIL="$DIRECTORY_TEMP/legacy-fail"
+DIRECTORY_LEGACY_FAIL_DATA="$DIRECTORY_LEGACY_FAIL/home/.local/share"
+FILE_LEGACY_BLOCKER="$DIRECTORY_LEGACY_FAIL_DATA/applications/appimage-handler.desktop"
+mkdir -p "$FILE_LEGACY_BLOCKER/blocker" "$DIRECTORY_LEGACY_FAIL/home/.config"
+if env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+        HOME="$DIRECTORY_LEGACY_FAIL/home" \
+        XDG_DATA_HOME="$DIRECTORY_LEGACY_FAIL_DATA" \
+        XDG_DATA_DIRS="$DIRECTORY_TEMP/share" \
+        XDG_CONFIG_HOME="$DIRECTORY_LEGACY_FAIL/home/.config" \
+        "$DIRECTORY_BUILD/appimage-integrate" handler install \
+        > "$DIRECTORY_TEMP/legacy-fail.txt" 2>&1; then
+    fail_test "handler install succeeded although a pre-rename file could not be removed"
+fi
+grep -q 'cannot remove pre-rename file .*appimage-handler.desktop' \
+    "$DIRECTORY_TEMP/legacy-fail.txt" \
+    || fail_test "the failure does not name the pre-rename file: $(cat "$DIRECTORY_TEMP/legacy-fail.txt")"
+
 REAL_XDG_MIME=$(command -v xdg-mime)
 DIRECTORY_FAKE_XDG_MIME="$DIRECTORY_TEMP/fake-xdg-mime"
 mkdir -p "$DIRECTORY_FAKE_XDG_MIME"

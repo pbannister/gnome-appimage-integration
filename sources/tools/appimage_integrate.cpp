@@ -5557,10 +5557,27 @@ int command_handler_install(const appimage_integrator_c &o_integrator) {
            / (std::string(HANDLER_LEGACY_ICON_NAME) + ".svg"))
               .string(),
           (o_state_directory / HANDLER_LEGACY_MANIFEST).string()}) {
-        std::error_code o_remove_error;
-        if (fs::exists(s_path, o_remove_error) && fs::remove(s_path, o_remove_error)) {
-            o_removed_legacy.push_back(s_path);
+        std::error_code o_exists_error;
+        const bool b_exists = fs::exists(s_path, o_exists_error);
+        if (o_exists_error) {
+            std::cerr << "error: cannot inspect pre-rename file " << s_path << ": "
+                      << o_exists_error.message() << '\n';
+            return EXIT_ERROR;
         }
+        if (!b_exists) {
+            continue;
+        }
+        std::error_code o_remove_error;
+        const bool b_removed = fs::remove(s_path, o_remove_error);
+        if (o_remove_error || !b_removed) {
+            std::cerr << "error: cannot remove pre-rename file " << s_path;
+            if (o_remove_error) {
+                std::cerr << ": " << o_remove_error.message();
+            }
+            std::cerr << '\n';
+            return EXIT_ERROR;
+        }
+        o_removed_legacy.push_back(s_path);
     }
     if (!o_removed_legacy.empty()) {
         refresh_icon_cache((o_data_home / "icons/hicolor").string());
