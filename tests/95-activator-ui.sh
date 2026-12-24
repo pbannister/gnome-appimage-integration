@@ -64,6 +64,13 @@ grep -q 'g_source_remove(p_activator->u_autosave_timer_)' "$FILE_SOURCE" \
 if grep -q 'Click \\"Integrate\\"' "$FILE_SOURCE"; then
     fail_test "the window still uses Click for the Integrate control"
 fi
+# The window styles its blocks and offers a way to copy each log.
+grep -q 'gtk_css_provider_load_from_string\|gtk_css_provider_load_from_data' "$FILE_SOURCE" \
+    || fail_test "the window does not load its own styles"
+grep -q 'activator-details' "$FILE_SOURCE" \
+    || fail_test "the details block is not grouped as its own card"
+grep -q 'gtk_button_new_with_label("Copy log")' "$FILE_SOURCE" \
+    || fail_test "the logs have no Copy log button"
 # The window shows three logs, and Status is the page it opens on.
 for TAB_NAME in Status Discovered Actions; do
     grep -q "add_text_page(\"$TAB_NAME\"" "$FILE_SOURCE" \
@@ -902,6 +909,14 @@ grep -q 'This AppImage cannot be updated: no usable update transport' \
     || fail_test "a failed update check was not reported: $(cat "$DIRECTORY_TEMP/update-check-failed.txt")"
 grep -q '^=== buttons:.* Retry ' "$DIRECTORY_TEMP/update-check-failed.txt" \
     || fail_test "a failed update check does not offer Retry: $(grep -m1 '=== buttons' "$DIRECTORY_TEMP/update-check-failed.txt")"
+
+echo "=== the header shows an application icon and the logs offer copying ==="
+STUB_ICON_NAME=ProbeMissingIcon run_driven --activate back \
+    > "$DIRECTORY_TEMP/ui-chrome.txt" 2>&1
+grep -qx '=== header icon: application-x-executable ===' "$DIRECTORY_TEMP/ui-chrome.txt" \
+    || fail_test "the header did not fall back to a generic icon: $(grep '=== header icon' "$DIRECTORY_TEMP/ui-chrome.txt")"
+grep -qx '=== log copy buttons: Status Discovered Actions ===' "$DIRECTORY_TEMP/ui-chrome.txt" \
+    || fail_test "the window did not report Copy log buttons for all three logs"
 
 echo "=== the initial Status starts with a human-readable summary ==="
 STUB_MODE="new integration" STUB_CONFLICTS=0 \

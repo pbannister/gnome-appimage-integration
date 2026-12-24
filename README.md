@@ -269,9 +269,11 @@ The zenity menu offers Run once, Integrate, Inspect, Update when usable, and Can
 `appimage-activator --activate ACTION[,ACTION...]` and `--set-name TEXT` drive the window without a person.
 `tests/95-activator-ui.sh` uses those options under Xvfb; the desktop entry never passes them.
 It is a single window.
-The top area shows the application name, version, generic name, and comment.
-It also shows File, Size, Integrate will, and Will install as.
+The top area shows the application icon, name, version, generic name, and comment.
+The icon comes from the icon theme when the application is installed there, with a generic executable icon otherwise.
+It also shows File, Size, Integrate will, and Will install as, grouped together.
 Below are the Name field, action buttons, progress bar, and a tabbed panel with three logs and an About page.
+Each log has a **Copy log** button that puts its contents on the clipboard.
 `Integrate will` and Status both read the tool's mode, so an AppImage that is already complete says `properly integrated` and nothing more to do.
 **Status** is the first page.
 It holds the current state and any decision the window is waiting for.

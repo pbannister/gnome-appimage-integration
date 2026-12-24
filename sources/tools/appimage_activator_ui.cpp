@@ -73,6 +73,19 @@ constexpr std::size_t MAX_TOOL_OUTPUT_BYTES = 16U << 20;
 // A narrow window still wraps sooner; a wide one stops at this measure.
 constexpr std::size_t PROSE_MEASURE_CHARS = 66;
 
+// The window's own styling.  The theme still supplies every colour; these rules
+// add grouping and emphasis so the header, details, warnings, and logs read as
+// separate blocks instead of one long column of labels.
+constexpr const char *ACTIVATOR_STYLES =
+    ".activator-header { padding-bottom: 6px; }\n"
+    ".activator-details { padding: 10px; border-radius: 8px; "
+    "background-color: alpha(@theme_fg_color, 0.05); }\n"
+    ".activator-warning { padding: 10px; border-radius: 8px; "
+    "background-color: rgba(246, 211, 45, 0.16); }\n"
+    ".activator-tabs { margin-top: 2px; }\n"
+    ".activator-progress { margin-top: 2px; }\n"
+    ".copy-button { padding: 3px 10px; }\n";
+
 std::string environment_value(const char *s_name) {
     const char *s_value = std::getenv(s_name);
     return nullptr == s_value ? std::string() : std::string(s_value);
@@ -1095,6 +1108,7 @@ public:
         : p_application_(p_application), s_tool_(std::move(s_tool)), s_path_(std::move(s_path)) {
         activator_load_description();
         p_window_ = gtk_application_window_new(p_application_);
+        activator_install_styles();
         gtk_window_set_title(GTK_WINDOW(p_window_), "AppImage Activator");
         accessible_set(GTK_WIDGET(p_window_), "AppImage Activator",
                        "Inspect, integrate, update, or run an AppImage.");
@@ -1343,6 +1357,8 @@ public:
         }
         o_out << "=== detail ellipsize: "
               << (b_details_ellipsized ? "middle 72" : "plain") << " ===\n";
+        o_out << "=== header icon: " << p_header_icon_name_ << " ===\n";
+        o_out << "=== log copy buttons: Status Discovered Actions ===\n";
         int i_max_detail_width = 0;
         for (GtkWidget *p_value : o_detail_value_labels_) {
             int i_min_width = 0;
@@ -1936,6 +1952,23 @@ private:
     }
 
     // -- widgets ------------------------------------------------------------
+    static void activator_install_styles() {
+        GdkDisplay *p_display = gdk_display_get_default();
+        if (nullptr == p_display) {
+            return;
+        }
+        GtkCssProvider *p_provider = gtk_css_provider_new();
+#if GTK_CHECK_VERSION(4, 12, 0)
+        gtk_css_provider_load_from_string(p_provider, ACTIVATOR_STYLES);
+#else
+        gtk_css_provider_load_from_data(p_provider, ACTIVATOR_STYLES, -1);
+#endif
+        gtk_style_context_add_provider_for_display(
+            p_display, GTK_STYLE_PROVIDER(p_provider),
+            GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+        g_object_unref(p_provider);
+    }
+
     static GtkWidget *activator_make_label(const std::string &s_text, bool b_wrap) {
         GtkWidget *p_label = gtk_label_new(nullptr);
         gtk_label_set_text(GTK_LABEL(p_label), s_text.c_str());
@@ -1944,12 +1977,49 @@ private:
         return p_label;
     }
 
+    std::string activator_load_header_icon() {
+        const std::string s_configured = o_data_.value_string_or("icon_name");
+        if (!s_configured.empty()
+            && std::string::npos != s_configured.find('/')) {
+            std::error_code o_error;
+            if (fs::is_regular_file(s_configured, o_error)) {
+                gtk_image_set_from_file(GTK_IMAGE(p_header_icon_), s_configured.c_str());
+                return fs::path(s_configured).filename().string();
+            }
+        }
+        std::string s_name = "application-x-executable";
+        if (!s_configured.empty()
+            && std::string::npos == s_configured.find('/')) {
+            GdkDisplay *p_display = gdk_display_get_default();
+            GtkIconTheme *p_theme =
+                nullptr == p_display ? nullptr : gtk_icon_theme_get_for_display(p_display);
+            if (nullptr == p_theme || gtk_icon_theme_has_icon(p_theme, s_configured.c_str())) {
+                s_name = s_configured;
+            }
+        }
+        gtk_image_set_from_icon_name(GTK_IMAGE(p_header_icon_), s_name.c_str());
+        return s_name;
+    }
+
     void activator_build_content() {
         GtkWidget *p_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+        gtk_widget_add_css_class(p_box, "activator-root");
         gtk_widget_set_margin_top(p_box, 16);
         gtk_widget_set_margin_bottom(p_box, 16);
         gtk_widget_set_margin_start(p_box, 16);
         gtk_widget_set_margin_end(p_box, 16);
+
+        GtkWidget *p_header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 14);
+        gtk_widget_add_css_class(p_header, "activator-header");
+        p_header_icon_ = gtk_image_new();
+        gtk_image_set_pixel_size(GTK_IMAGE(p_header_icon_), 64);
+        gtk_widget_set_valign(p_header_icon_, GTK_ALIGN_START);
+        accessible_set(p_header_icon_, "Application icon",
+                       "Icon for the application this AppImage carries.");
+        GtkWidget *p_header_text = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+        gtk_widget_set_hexpand(p_header_text, TRUE);
+        gtk_box_append(GTK_BOX(p_header), p_header_icon_);
+        gtk_box_append(GTK_BOX(p_header), p_header_text);
 
         GtkWidget *p_title = gtk_label_new(nullptr);
         const std::string s_markup =
@@ -1957,7 +2027,7 @@ private:
         gtk_label_set_markup(GTK_LABEL(p_title), s_markup.c_str());
         gtk_label_set_xalign(GTK_LABEL(p_title), 0.0F);
         gtk_label_set_wrap(GTK_LABEL(p_title), TRUE);
-        gtk_box_append(GTK_BOX(p_box), p_title);
+        gtk_box_append(GTK_BOX(p_header_text), p_title);
 
         std::string s_subtitle;
         const std::string s_version = o_data_.value_string_or("version");
@@ -1976,13 +2046,17 @@ private:
             s_subtitle += s_generic_name;
         }
         if (!s_subtitle.empty()) {
-            gtk_box_append(GTK_BOX(p_box), activator_make_label(s_subtitle, true));
+            GtkWidget *p_subtitle = activator_make_label(s_subtitle, true);
+            gtk_widget_add_css_class(p_subtitle, "dim-label");
+            gtk_box_append(GTK_BOX(p_header_text), p_subtitle);
         }
 
         const std::string s_comment = o_data_.value_string_or("comment");
         if (!s_comment.empty()) {
-            gtk_box_append(GTK_BOX(p_box), activator_make_label(s_comment, true));
+            gtk_box_append(GTK_BOX(p_header_text), activator_make_label(s_comment, true));
         }
+        p_header_icon_name_ = activator_load_header_icon();
+        gtk_box_append(GTK_BOX(p_box), p_header);
 
         gtk_box_append(GTK_BOX(p_box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
 
@@ -1993,6 +2067,7 @@ private:
         // alone is not a message.
         p_optout_box_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
         gtk_widget_add_css_class(p_optout_box_, "warning");
+        gtk_widget_add_css_class(p_optout_box_, "activator-warning");
         gtk_widget_set_margin_start(p_optout_box_, 6);
         gtk_widget_set_margin_end(p_optout_box_, 6);
         gtk_widget_set_margin_top(p_optout_box_, 6);
@@ -2008,6 +2083,7 @@ private:
         gtk_box_append(GTK_BOX(p_box), p_optout_box_);
 
         p_details_container_ = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        gtk_widget_add_css_class(p_details_container_, "activator-details");
         gtk_box_append(GTK_BOX(p_box), p_details_container_);
         activator_update_details();
 
@@ -2059,6 +2135,7 @@ private:
         gtk_box_append(GTK_BOX(p_box), p_action_row);
 
         p_progress_bar_ = gtk_progress_bar_new();
+        gtk_widget_add_css_class(p_progress_bar_, "activator-progress");
         gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(p_progress_bar_), TRUE);
         accessible_set(p_progress_bar_, "Update progress", "No update is running.");
         gtk_widget_set_visible(p_progress_bar_, FALSE);
@@ -2068,6 +2145,7 @@ private:
         // to deduce it, and what has been done to the system.  Status is the page
         // shown when the window opens.
         p_notebook_ = gtk_notebook_new();
+        gtk_widget_add_css_class(p_notebook_, "activator-tabs");
         gtk_widget_set_vexpand(p_notebook_, TRUE);
         gtk_widget_set_hexpand(p_notebook_, TRUE);
         gtk_widget_set_size_request(p_notebook_, -1, MINIMUM_HEIGHT);
@@ -2147,6 +2225,16 @@ private:
         gtk_text_view_set_left_margin(GTK_TEXT_VIEW(*p_view), 6);
         gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(p_scroller), *p_view);
         gtk_box_append(GTK_BOX(p_page), p_scroller);
+        GtkWidget *p_copy_footer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        GtkWidget *p_copy_button = gtk_button_new_with_label("Copy log");
+        gtk_widget_add_css_class(p_copy_button, "copy-button");
+        gtk_widget_set_halign(p_copy_button, GTK_ALIGN_END);
+        gtk_widget_set_tooltip_text(p_copy_button, "Copy this log to the clipboard.");
+        accessible_set(p_copy_button, std::string("Copy ") + s_title + " log",
+                       std::string("Copy the ") + s_title + " log to the clipboard.");
+        g_signal_connect(p_copy_button, "clicked", G_CALLBACK(activator_on_copy_log), *p_view);
+        gtk_box_append(GTK_BOX(p_copy_footer), p_copy_button);
+        gtk_box_append(GTK_BOX(p_page), p_copy_footer);
         *p_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(*p_view));
         const std::string s_name = s_title;
         std::string s_description = "Log written by the activator.";
@@ -2507,6 +2595,25 @@ private:
             gtk_text_buffer_get_end_iter(p_buffer, &o_end);
             gtk_text_view_scroll_to_iter(GTK_TEXT_VIEW(p_view), &o_end, 0.0, FALSE, 0.0, 1.0);
         }
+    }
+
+    static void activator_on_copy_log(GtkButton *p_button, gpointer p_data) {
+        static_cast<void>(p_button);
+        GtkWidget *p_view = GTK_WIDGET(p_data);
+        if (nullptr == p_view) {
+            return;
+        }
+        GtkTextBuffer *p_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(p_view));
+        GtkTextIter o_start;
+        GtkTextIter o_end;
+        gtk_text_buffer_get_bounds(p_buffer, &o_start, &o_end);
+        char *s_text = gtk_text_buffer_get_text(p_buffer, &o_start, &o_end, FALSE);
+        GdkDisplay *p_display = gtk_widget_get_display(p_view);
+        if (nullptr != p_display) {
+            gdk_clipboard_set_text(gdk_display_get_clipboard(p_display),
+                                   nullptr == s_text ? "" : s_text);
+        }
+        g_free(s_text);
     }
 
     void activator_show_tab(tab_e e_tab) {
@@ -3960,6 +4067,8 @@ private:
     value_c o_data_ = value_c::value_make_object();
     geometry_c o_geometry_;
     GtkWidget *p_window_ = nullptr;
+    GtkWidget *p_header_icon_ = nullptr;
+    std::string p_header_icon_name_;
     GtkWidget *p_details_container_ = nullptr;
     std::vector<GtkWidget *> o_detail_value_labels_;
     GtkWidget *p_sandbox_box_ = nullptr;
