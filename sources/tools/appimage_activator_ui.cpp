@@ -4168,7 +4168,7 @@ int main(int i_argument_count, char **p_arguments) {
     // The window's Wayland application id is this program name, because no
     // Gtk.Application id is set: GTK uses the application id when there is one and
     // g_get_prgname() otherwise (gtk 4.14, gdk/wayland/gdktoplevel-wayland.c:874).
-    // It must equal the desktop entry's file name, or GNOME cannot match the window
+    // It must equal the desktop entry's file name, or the desktop cannot match the window
     // to its launcher and the dock shows a generic icon.
     g_set_prgname("appimage-activator");
     g_set_application_name("AppImage Activator");

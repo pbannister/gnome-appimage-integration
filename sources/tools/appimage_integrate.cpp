@@ -912,10 +912,14 @@ std::string trim_spaces(const std::string &s_text) {
 //
 // GNOME does not let other programs enumerate windows: the shell owns the window
 // list and its Introspect.GetWindows method answers "GetWindows is not allowed"
-// (GNOME Shell 46, js/dbusServices/shellIntrospect.js).  Two sources remain:
+// (GNOME Shell 46, js/dbusServices/shellIntrospect.js).  Hyprland, the compositor
+// OMarchy uses, does let them: `hyprctl -j clients` lists every window with its
+// class, title, pid, and address.  Three sources are used, in order:
 //
-//   * X11 and XWayland clients, which xlsclients and xprop can see, with the
-//     WM_CLASS the dock matches on;
+//   * Hyprland clients, whose class is the Wayland application id or the XWayland
+//     WM_CLASS class the dock and launcher match on;
+//   * X11 and XWayland clients on other desktops, which xlsclients and xprop can
+//     see, with the WM_CLASS the dock matches on;
 //   * the processes themselves, which name the app an AppImage runs.  GTK sets a
 //     Wayland window's application id from the GtkApplication id when there is one
 //     and from the program name otherwise, so the executable's basename is the id
@@ -1210,6 +1214,83 @@ void attach_x11_windows(std::vector<running_appimage_o> &o_running) {
     }
 }
 
+// Whether this session is Hyprland, which is what OMarchy runs.  The guidance
+// printed when no window is found depends on it: Hyprland exposes its window
+// list through hyprctl while GNOME exposes it only in Looking Glass.
+bool hyprland_is_running() {
+    const char *s_signature = std::getenv("HYPRLAND_INSTANCE_SIGNATURE");
+    if (nullptr != s_signature && '\0' != s_signature[0]) {
+        return true;
+    }
+    const char *s_desktop = std::getenv("XDG_CURRENT_DESKTOP");
+    if (nullptr != s_desktop) {
+        std::string s_lower(s_desktop);
+        for (char &c_character : s_lower) {
+            c_character = static_cast<char>(std::tolower(static_cast<unsigned char>(c_character)));
+        }
+        if (std::string::npos != s_lower.find("hyprland")
+            || std::string::npos != s_lower.find("omarchy")) {
+            return true;
+        }
+    }
+    return command_exists("hyprctl");
+}
+
+// Windows from Hyprland's `clients` IPC answer.  It lists every toplevel,
+// including native Wayland ones a GNOME session cannot enumerate.  `class` is
+// the Wayland application id for a native Wayland client and the WM_CLASS class
+// for an XWayland client; `initialClass` is the fallback when a window rule
+// cleared it.  pid 0 means the client did not tell the compositor its process.
+std::size_t attach_hyprland_windows(std::vector<running_appimage_o> &o_running,
+                                    std::size_t i_before) {
+    if (!command_exists("hyprctl")) {
+        return 0;
+    }
+    std::string s_listing;
+    int i_status = -1;
+    if (!capture_command_stdout({"hyprctl", "-j", "clients"}, s_listing, i_status)
+        || 0 != i_status) {
+        return 0;
+    }
+    std::string s_parse_error;
+    const gnome_appimage::json::value_c o_clients =
+        gnome_appimage::json::value_c::value_parse(s_listing, s_parse_error);
+    if (!o_clients.value_is_array()) {
+        return 0;
+    }
+    for (const gnome_appimage::json::value_c &o_client : o_clients.value_items()) {
+        if (!o_client.value_is_object()) {
+            continue;
+        }
+        std::string s_window_class = o_client.value_string_or("class");
+        if (s_window_class.empty()) {
+            s_window_class = o_client.value_string_or("initialClass");
+        }
+        if (s_window_class.empty()) {
+            continue;
+        }
+        const double d_pid = o_client.value_number_or("pid", 0.0);
+        if (!(1.0 <= d_pid && d_pid <= 2147483647.0) || d_pid != std::floor(d_pid)) {
+            continue;
+        }
+        const int i_pid = static_cast<int>(d_pid);
+        const std::string s_appimage = appimage_of_process(i_pid);
+        if (s_appimage.empty()) {
+            continue;
+        }
+        running_appimage_o o_entry;
+        o_entry.appimage = s_appimage;
+        o_entry.i_pid = i_pid;
+        o_entry.executable = process_executable(i_pid);
+        o_entry.process = fs::path(o_entry.executable).filename().string();
+        o_entry.window_id = o_client.value_string_or("address");
+        o_entry.window_class = s_window_class;
+        o_entry.title = o_client.value_string_or("title");
+        o_running.push_back(std::move(o_entry));
+    }
+    return o_running.size() - i_before;
+}
+
 // Whether a process with this name is running.  The executable the kernel reports is the
 // strongest evidence; the name in /proc/<pid>/comm is the fallback for a process whose
 // executable cannot be read.
@@ -1272,7 +1353,12 @@ std::vector<running_appimage_o> find_running_appimages() {
     }
     // A window is the better evidence, and it also covers AppImages whose processes
     // are not inside a mount (a synthetic AppImage, or a tool started on one).
-    attach_x11_windows(o_running);
+    // Hyprland lists XWayland clients too, so its window list is authoritative
+    // whenever it finds at least one AppImage window; X11 is the fallback when
+    // there is no Hyprland or it found none.
+    if (0 == attach_hyprland_windows(o_running, o_running.size())) {
+        attach_x11_windows(o_running);
+    }
     // Group by AppImage, and inside a group put the entries that carry a window class
     // first: that is the class the dock matches on, so both the report and
     // window_class_for_appimage() must see it before a bare process name.
@@ -1394,11 +1480,17 @@ int command_windows(bool b_json) {
     if (o_running.empty()) {
         std::cout << "no running AppImage was found\n";
         std::cout << "Start the application, then run this command again or integrate it again;\n"
-                     "the running application's window class is read automatically.\n"
-                     "GNOME does not let other programs list a native Wayland window, so if the\n"
-                     "application is running and still not found: press Alt+F2, run 'lg', open the\n"
-                     "Windows tab, read 'wmclass', then re-integrate with:\n"
-                     "  appimage-integrate install --wm-class <that value> <AppImage>\n";
+                     "the running application's window class is read automatically.\n";
+        if (hyprland_is_running()) {
+            std::cout << "If the application is running and still not found: run 'hyprctl clients',\n"
+                         "read the 'class' field, then re-integrate with:\n"
+                         "  appimage-integrate install --wm-class <that value> <AppImage>\n";
+        } else {
+            std::cout << "GNOME does not let other programs list a native Wayland window, so if the\n"
+                         "application is running and still not found: press Alt+F2, run 'lg', open the\n"
+                         "Windows tab, read 'wmclass', then re-integrate with:\n"
+                         "  appimage-integrate install --wm-class <that value> <AppImage>\n";
+        }
         return EXIT_OK;
     }
     std::string s_current_appimage;
@@ -1410,8 +1502,11 @@ int command_windows(bool b_json) {
             std::cout << o_entry.appimage << '\n';
         }
         if (!o_entry.window_id.empty()) {
-            std::cout << "  window  " << o_entry.window_id << "  " << o_entry.window_instance << '/'
-                      << o_entry.window_class;
+            std::cout << "  window  " << o_entry.window_id << "  ";
+            if (!o_entry.window_instance.empty()) {
+                std::cout << o_entry.window_instance << '/';
+            }
+            std::cout << o_entry.window_class;
             if (!o_entry.title.empty()) {
                 std::cout << "  \"" << o_entry.title << '"';
             }

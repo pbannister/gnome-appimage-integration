@@ -132,7 +132,8 @@ std::string trim_spaces(const std::string &s_text) {
 const char *startup_wm_class_explanation_text() {
     return "StartupWMClass tells the dock which running window belongs to this launcher. "
            "Under X11/XWayland it is the class half of the window's WM_CLASS pair; under Wayland "
-           "GNOME matches the window application id, which must equal the launcher's desktop "
+           "the desktop matches the window application id (reported as the window class by "
+           "compositors such as GNOME and Hyprland), which must equal the launcher's desktop "
            "file id. The application can set its identity (a Gtk.Application id or "
            "g_set_prgname(), Qt's setDesktopFileName() and application name, or an X11 "
            "WM_CLASS), and the AppImage author can put the value in the embedded desktop "

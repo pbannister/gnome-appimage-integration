@@ -129,7 +129,7 @@ cat > "$DIRECTORY_RELEASE/RELEASE-NOTES.md" <<NOTES
 # gnome-appimage-integration $VERSION
 
 Reads AppImages, writes proper desktop integration for them, and manages the launchers
-afterwards, on GNOME.  Built for linux-$ARCHITECTURE.
+afterwards, on a FreeDesktop desktop such as GNOME or OMarchy.  Built for linux-$ARCHITECTURE.
 
 ## Install
 

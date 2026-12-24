@@ -2,10 +2,10 @@
 
 <p>
 This project reads AppImage files and their desktop entries, and gives an AppImage a proper
-place on a GNOME desktop: a launcher in the application menu, icons in the hicolor theme,
-MIME associations, a context menu, and a window the owner can drive.  It also keeps that
-integration honest afterwards — an AppImage can be inspected, refreshed, migrated from
-another tool, audited, and updated.
+place on a desktop such as GNOME or OMarchy: a launcher in the application menu, icons in
+the hicolor theme, MIME associations, a context menu, and a window the owner can drive.  It
+also keeps that integration honest afterwards — an AppImage can be inspected, refreshed,
+migrated from another tool, audited, and updated.
 </p>
 
 <p>

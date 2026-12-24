@@ -1,12 +1,13 @@
-# GNOME AppImage Integration
+# Desktop AppImage Integration
 
-This project integrates AppImage files into the Gnome desktop.
-
-(Might work for other XDG / FreeDesktop compliant desktops, but this has not been tried.)
+This project integrates AppImage files into the desktop.
+It supports GNOME and OMarchy (Arch Linux with Hyprland).
+It writes only XDG / FreeDesktop standard files, so another compliant desktop can use
+the same launcher, icon, MIME, and handler records.
 
 The goal is to integrate a downloaded AppImage in a few steps.
 The tool performs the setup for you:
-* The AppImage appears in the GNOME application menu.
+* The AppImage appears in the desktop application menu or launcher.
 * The tool moves the AppImage into an XDG / FreeDesktop standard conforming directory.
 
 You do not need to do these tasks:
@@ -58,6 +59,32 @@ and register nothing; `handler install` and `handler uninstall` remain available
 
 `scripts/release-package.sh` makes the assets a release publishes, and `make release-publish` (with
 the GitHub CLI authenticated) tags the commit and publishes them.
+
+## OMarchy and Hyprland
+
+OMarchy reads the same XDG desktop entries and hicolor icons, so an integration uses
+`~/.local/share/applications`, `~/.local/share/icons/hicolor`, and the `*.AppImage` MIME
+handler exactly as it does on GNOME.
+Its desktop shell watches those directories and picks a new launcher and icon up without a
+restart, and `update-desktop-database` refreshes the desktop entry cache the same way.
+
+Hyprland lets a program list its windows, which GNOME does not.
+`appimage-integrate windows` reads `hyprctl -j clients` when `hyprctl` is available, so the
+window class of a native Wayland application is reported and the automatic class read, the
+activator's Fix window class action, and `--wm-class-from-window` work on OMarchy.
+The value reported is the window's `class` (falling back to `initialClass`), which is the
+Wayland application id or the XWayland `WM_CLASS` class the launcher and dock match on.
+When no AppImage window is found, `windows` names `hyprctl clients` on Hyprland and GNOME's
+Looking Glass on GNOME.
+
+OMarchy is Arch-based, and a type 2 AppImage whose runtime loads `libfuse.so.2` needs that
+library, `/dev/fuse`, and a `fusermount` binary to mount its payload.
+`plan`, `explain`, and the activator report when one is missing; install `fuse2` or pass
+`install --extract-and-run` to persist `APPIMAGE_EXTRACT_AND_RUN=1` in the launcher.
+The installer and `handler install` use the standard `xdg-mime`, `gtk-update-icon-cache` or
+`gtk4-update-icon-cache`, and `update-desktop-database` tools, each where it is present.
+`scripts/install.sh` installs a prebuilt release when one matches the machine and builds from
+source otherwise.
 
 ## Commands
 
@@ -265,7 +292,7 @@ It sets its program name to `appimage-activator`.
 The entry sets `StartupWMClass=appimage-activator`, so the dock matches the running window to the entry instead of showing a generic icon.
 The window's application id is its program name, `appimage-activator`, because no `Gtk.Application` id is set.
 GTK uses the application id when present and the program name otherwise.
-GNOME matches a Wayland window to a launcher whose file name is that same id.
+GNOME and Hyprland match a Wayland window to a launcher whose file name is that same id.
 The right-click "Open With" item is named `AppImage Activator` because `AppImage Handler` is another project's name.
 `handler install` also removes the pre-rename `appimage-handler` entry, icon, and record, and carries their recorded previous defaults into the new record.
 It remembers its size in `$XDG_DATA_HOME/gnome-appimage-integration/ui.json` and honours it on the next run.
@@ -328,7 +355,7 @@ The project reads two file formats, locates one of them on disk, and integrates 
 
 1. Read an AppImage container: image type, ELF facts, payload offset and size, embedded update information and signature, and the payload — SquashFS for a type 2 image, ISO 9660 with optional zisofs compression for a type 1 image.
 2. Read a desktop entry file: groups, keys, values, localized values, lists, escapes, actions, and `Exec` field codes.
-3. Locate desktop entry files using the GNOME (GIO) search path built from `$XDG_DATA_HOME` and `$XDG_DATA_DIRS`.
+3. Locate desktop entry files using the XDG search path built from `$XDG_DATA_HOME` and `$XDG_DATA_DIRS` that GNOME and OMarchy read.
 4. Resolve icon names through the freedesktop icon theme, and MIME defaults through `mimeapps.list` and `mimeinfo.cache`, so every loaded fact has a named source.
 5. Plan, install, and reverse the integration of one AppImage: managed location, launcher, hicolor icons, and a manifest.
 6. Handle a double-clicked `*.AppImage` and manage the registration of that handler.
@@ -423,7 +450,9 @@ the driven report says whether one is running.
 
 ## Window Placement
 
-A client cannot choose its own position under Wayland, and GNOME's `org.gnome.mutter center-new-windows` is off by default, so the handler opens where the compositor puts it.
+A client cannot choose its own position under Wayland, so the handler opens where the compositor puts it.
+On GNOME that is wherever the shell decides, and `org.gnome.mutter center-new-windows` is off by default.
+On Hyprland a tiled window manager places it according to the user's window rules.
 The practical choices are:
 
 | Choice | How | Trade-off |
@@ -451,7 +480,7 @@ A *different* AppImage that wants an identifier this tool already owns is never 
 
 A launcher's `StartupWMClass` is what lets the dock match a running window to its launcher, and only the running application knows the value it really reports.
 Under X11 and XWayland the value is the **class** half of the window's `WM_CLASS` pair (the instance and class, such as `code` and `Code`), not the instance half.
-Under Wayland GNOME matches on the window application id.
+Under Wayland GNOME and Hyprland match on the window application id, which Hyprland reports as the window `class`.
 GTK takes that id from the `Gtk.Application` id when one is set, and from the program name otherwise.
 The id must equal the launcher's desktop file id (its file name without `.desktop`) and be named by `StartupWMClass`.
 The application can make the match reliable.
@@ -489,9 +518,9 @@ Returning focus to the window after starting the application checks again.
 The running-application check stops after 5 seconds and reports the last known state.
 Set `APPIMAGE_ACTIVATOR_PROBE_TIMEOUT_SECONDS` to a value from 1 to 60 to change that limit; tests use this override.
 The About tab carries the explanations for such omissions.
-GNOME does not let another program enumerate native Wayland windows.
-If the application is already running and still not identified, read the class in Looking Glass: press `Alt+F2`, run `lg`, open the Windows tab, and read `wmclass`.
-`windows` says so when it finds nothing.
+GNOME does not let another program enumerate native Wayland windows, so there `windows` reads the processes and X11/XWayland clients, and says so when it finds nothing.
+If the application is already running and still not identified on GNOME, read the class in Looking Glass: press `Alt+F2`, run `lg`, open the Windows tab, and read `wmclass`.
+On Hyprland, `windows` asks `hyprctl clients` and finds native Wayland windows too; when it finds nothing it names the `class` field to read.
 The command line offers the same facts.
 `windows` lists running AppImages and the class each reports.
 `install --wm-class-from-window <AppImage>` applies the running class.

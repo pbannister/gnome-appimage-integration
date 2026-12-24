@@ -220,6 +220,9 @@ xprop WM_CLASS          # then select the running window
 ```
 
 or, for a running application, `lg` (Looking Glass) in GNOME shows the window's `wmclass`.
+On Hyprland, which OMarchy uses, `hyprctl clients -j` lists every window, native Wayland or XWayland, with its `class`, `initialClass`, `title`, `pid`, and `address`.
+Hyprland's `class` is the Wayland application id for a native client and the `WM_CLASS` class for an XWayland client, which is what the launcher and dock match on.
+`appimage-integrate windows` reads that list when `hyprctl` is available, so the running class can be read on a Hyprland Wayland session, where GNOME cannot enumerate a native Wayland window.
 
 The tool does what it can without the compositor, and the window helps rather than requiring a
 command line: `plan`, `explain`, `install`, and the activator read the running application's class
@@ -240,20 +243,23 @@ appimage-integrate install --wm-class-from-window <AppImage>
 appimage-integrate install --wm-class CLASS <AppImage>
 ```
 
-`windows` answers from three sources.  A process whose executable sits under `/.mount_` or
+`windows` answers from the Hyprland window list, X11/XWayland clients, and process names.
+On Hyprland it reads `hyprctl -j clients`, whose `class` is the Wayland application id or the
+XWayland `WM_CLASS` class, and whose `initialClass` is the fallback when a window rule clears
+the class.  A process whose executable sits under `/.mount_` or
 `/appimage_extracted_` belongs to a mounted AppImage: the runtime puts the file in the
 process's `APPIMAGE` environment variable, which is what identifies it after the runtime
 process itself has exited, and the program name is the id GTK falls back to when the
 application sets no `Gtk.Application` id.  The same program name is printed as the suggested
-`--wm-class`.  X11 and XWayland clients are read from `xlsclients -l` plus
+`--wm-class`.  On other desktops, X11 and XWayland clients are read from `xlsclients -l` plus
 `xprop -id <window> _NET_WM_PID`, and their `WM_CLASS` is preferred, because that is literally
 what the dock matches on -- and it is the *class* half of the pair that `StartupWMClass` must
 equal, as `code`/`Code` shows.  `xlsclients` only lists windows a window manager has marked
 with `WM_STATE`, so when it finds nothing the window tree is read instead
-(`xwininfo -root -tree`), which works on a bare X server too.  A native Wayland window cannot
-be enumerated at all: GNOME answers `Introspect.GetWindows` with `GetWindows is not allowed`,
-so for those the `lg` route above remains the only source, and `windows` says so when it finds
-nothing.
+(`xwininfo -root -tree`), which works on a bare X server too.  On GNOME a native Wayland window
+cannot be enumerated at all: GNOME answers `Introspect.GetWindows` with `GetWindows is not
+allowed`, so for those the `lg` route above remains the only source, and `windows` says so
+when it finds nothing.
 
 `--wm-class-from-window` resolves the class for one AppImage from that list and refuses with
 the candidates named when the application is not running or reports more than one distinct class.

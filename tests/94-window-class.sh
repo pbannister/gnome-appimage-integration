@@ -6,9 +6,11 @@
 # the processes under a mounted AppImage (their program name is the id GTK reports
 # for a window when the application sets no GtkApplication id), and X11 or XWayland
 # clients, whose WM_CLASS is exactly what the dock matches on.
+# On Hyprland (OMarchy) it reads `hyprctl -j clients`, which lists native Wayland
+# windows too; a fake hyprctl exercises that path without a compositor.
 #
 # Prerequisites: mksquashfs and a 64-bit host ELF for the synthetic AppImage;
-# Xvfb, xlsclients and xprop for the window half of the test.  Everything runs
+# Xvfb, xlsclients and xprop for the X11 half of the test.  Everything runs
 # against temporary files and a temporary HOME; the real desktop is untouched.
 set -eu
 
@@ -46,6 +48,7 @@ build_program
 DIRECTORY_TEMP=$(test_output_directory)
 PID_PROBE=
 PID_SECOND=
+PID_HYPR=
 cleanup() {
     code_scratch=$?
     if [ -n "$PID_PROBE" ]; then
@@ -53,6 +56,9 @@ cleanup() {
     fi
     if [ -n "$PID_SECOND" ]; then
         kill "$PID_SECOND" 2>/dev/null || true
+    fi
+    if [ -n "$PID_HYPR" ]; then
+        kill "$PID_HYPR" 2>/dev/null || true
     fi
     [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECTORY_TEMP"
 }
@@ -406,6 +412,111 @@ else
         || fail_test "plan did not keep warning about the missing class while the activator was open: $(cat "$DIRECTORY_TEMP/activator-normal-plan.txt")"
     if grep -q 'startup-wm-class: appimage-activator' "$DIRECTORY_TEMP/activator-normal-plan.txt"; then
         fail_test "plan took the activator window class as the AppImage's class: $(cat "$DIRECTORY_TEMP/activator-normal-plan.txt")"
+    fi
+fi
+
+echo "=== Hyprland reports native Wayland windows through hyprctl ==="
+kill "$PID_PROBE" 2>/dev/null || true
+PID_PROBE=
+DIRECTORY_HYPR_BIN="$DIRECTORY_TEMP/hypr-bin"
+DIRECTORY_HYPR_EMPTY_BIN="$DIRECTORY_TEMP/hypr-empty-bin"
+mkdir -p "$DIRECTORY_HYPR_BIN" "$DIRECTORY_HYPR_EMPTY_BIN"
+cat > "$DIRECTORY_HYPR_BIN/hyprctl" <<'STUB'
+#!/bin/sh
+if [ "$1" != "-j" ] || [ "$2" != "clients" ]; then
+    exit 1
+fi
+if [ "${PROBE_HYPR_EMPTY:-}" = "1" ]; then
+    printf '[]\n'
+    exit 0
+fi
+if [ "${PROBE_HYPR_TWO:-}" = "1" ]; then
+    printf '[{"address":"0x0000000000000aaa","class":"HyprFirst","title":"First","pid":%s},{"address":"0x0000000000000bbb","class":"HyprSecond","title":"Second","pid":%s}]\n' "${PROBE_HYPR_PID:-0}" "${PROBE_HYPR_PID:-0}"
+    exit 0
+fi
+printf '[{"address":"0x0000000000000abc","class":"%s","initialClass":"%s","title":"Hypr Probe","pid":%s,"xwayland":false}]\n' \
+    "${PROBE_HYPR_CLASS-HyprProbe}" "${PROBE_HYPR_INITIAL-HyprInitial}" "${PROBE_HYPR_PID:-0}"
+STUB
+cat > "$DIRECTORY_HYPR_EMPTY_BIN/hyprctl" <<'STUB'
+#!/bin/sh
+printf '[]\n'
+STUB
+chmod 0755 "$DIRECTORY_HYPR_BIN/hyprctl" "$DIRECTORY_HYPR_EMPTY_BIN/hyprctl"
+
+"$FILE_BASH" -c 'exec -a "$1" "$2" 60' probe "$FILE_APPIMAGE" "$FILE_IN_MOUNT" &
+PID_HYPR=$!
+sleep 1
+run_with_hyprland() {
+    env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+        PATH="$DIRECTORY_HYPR_BIN:$PATH" \
+        HYPRLAND_INSTANCE_SIGNATURE=test-hyprland \
+        PROBE_HYPR_PID="$PID_HYPR" \
+        "$@"
+}
+
+run_with_hyprland "$DIRECTORY_BUILD/appimage-integrate" windows \
+    > "$DIRECTORY_TEMP/hypr-windows.txt" 2>&1
+grep -q '^  window  0x0000000000000abc  HyprProbe  "Hypr Probe"$' "$DIRECTORY_TEMP/hypr-windows.txt" \
+    || fail_test "windows did not report the Hyprland window: $(cat "$DIRECTORY_TEMP/hypr-windows.txt")"
+grep -q -- '--wm-class HyprProbe' "$DIRECTORY_TEMP/hypr-windows.txt" \
+    || fail_test "windows did not offer the Hyprland class as --wm-class"
+
+run_with_hyprland "$DIRECTORY_BUILD/appimage-integrate" windows --json \
+    > "$DIRECTORY_TEMP/hypr-windows.json" 2>&1
+grep -q '"window_id":"0x0000000000000abc"' "$DIRECTORY_TEMP/hypr-windows.json" \
+    || fail_test "windows --json did not report the Hyprland window address"
+grep -q '"wm_class":"HyprProbe"' "$DIRECTORY_TEMP/hypr-windows.json" \
+    || fail_test "windows --json did not report the Hyprland window class"
+grep -q '"title":"Hypr Probe"' "$DIRECTORY_TEMP/hypr-windows.json" \
+    || fail_test "windows --json did not report the Hyprland window title"
+
+run_with_hyprland "$DIRECTORY_BUILD/appimage-integrate" plan "$FILE_APPIMAGE" \
+    > "$DIRECTORY_TEMP/hypr-plan.txt" 2>&1
+grep -q '^startup-wm-class: HyprProbe' "$DIRECTORY_TEMP/hypr-plan.txt" \
+    || fail_test "plan did not read the Hyprland class automatically: $(cat "$DIRECTORY_TEMP/hypr-plan.txt")"
+grep -q '^note: read StartupWMClass=HyprProbe from the window 0x0000000000000abc of process ' \
+    "$DIRECTORY_TEMP/hypr-plan.txt" \
+    || fail_test "plan did not say the class came from the Hyprland window: $(cat "$DIRECTORY_TEMP/hypr-plan.txt")"
+if grep -q '^warning: StartupWMClass=' "$DIRECTORY_TEMP/hypr-plan.txt"; then
+    fail_test "plan warned about the embedded class although Hyprland supplied the running one"
+fi
+
+run_with_hyprland "$DIRECTORY_BUILD/appimage-integrate" plan --wm-class-from-window \
+    "$FILE_APPIMAGE" > "$DIRECTORY_TEMP/hypr-plan-explicit.txt" 2>&1
+grep -q '^startup-wm-class: HyprProbe' "$DIRECTORY_TEMP/hypr-plan-explicit.txt" \
+    || fail_test "--wm-class-from-window did not use the Hyprland class: $(cat "$DIRECTORY_TEMP/hypr-plan-explicit.txt")"
+
+echo "=== a Hyprland window with an empty class falls back to initialClass ==="
+run_with_hyprland env PROBE_HYPR_CLASS= "$DIRECTORY_BUILD/appimage-integrate" windows \
+    > "$DIRECTORY_TEMP/hypr-initial.txt" 2>&1
+grep -q '^  window  0x0000000000000abc  HyprInitial  "Hypr Probe"$' "$DIRECTORY_TEMP/hypr-initial.txt" \
+    || fail_test "an empty Hyprland class did not fall back to initialClass: $(cat "$DIRECTORY_TEMP/hypr-initial.txt")"
+
+echo "=== more than one class from Hyprland is refused with the candidates named ==="
+if run_with_hyprland env PROBE_HYPR_TWO=1 "$DIRECTORY_BUILD/appimage-integrate" \
+        plan --wm-class-from-window "$FILE_APPIMAGE" > "$DIRECTORY_TEMP/hypr-ambiguous.txt" 2>&1; then
+    fail_test "an ambiguous Hyprland window class was accepted"
+fi
+grep -q '^error: more than one window class is reported for ' "$DIRECTORY_TEMP/hypr-ambiguous.txt" \
+    || fail_test "the Hyprland ambiguity refusal does not name the ambiguity: $(cat "$DIRECTORY_TEMP/hypr-ambiguous.txt")"
+grep -q '^  HyprFirst' "$DIRECTORY_TEMP/hypr-ambiguous.txt" \
+    || fail_test "the Hyprland ambiguity refusal does not list the first class"
+grep -q '^  HyprSecond' "$DIRECTORY_TEMP/hypr-ambiguous.txt" \
+    || fail_test "the Hyprland ambiguity refusal does not list the second class"
+
+kill "$PID_HYPR" 2>/dev/null || true
+PID_HYPR=
+sleep 1
+echo "=== Hyprland guidance names hyprctl rather than Looking Glass ==="
+env -u DISPLAY -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+    PATH="$DIRECTORY_HYPR_EMPTY_BIN:$PATH" \
+    HYPRLAND_INSTANCE_SIGNATURE=test-hyprland \
+    "$DIRECTORY_BUILD/appimage-integrate" windows > "$DIRECTORY_TEMP/hypr-empty.txt" 2>&1
+if grep -q '^no running AppImage was found$' "$DIRECTORY_TEMP/hypr-empty.txt"; then
+    grep -q "run 'hyprctl clients'" "$DIRECTORY_TEMP/hypr-empty.txt" \
+        || fail_test "the Hyprland guidance does not name hyprctl: $(cat "$DIRECTORY_TEMP/hypr-empty.txt")"
+    if grep -q 'Looking Glass' "$DIRECTORY_TEMP/hypr-empty.txt"; then
+        fail_test "the Hyprland guidance still gives GNOME Looking Glass instructions"
     fi
 fi
 

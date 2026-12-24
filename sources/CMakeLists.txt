@@ -1,5 +1,5 @@
 #
-#	CMakeLists.txt for the GNOME AppImage Integration readers.
+#	CMakeLists.txt for the Desktop AppImage Integration readers.
 #
 #	The build tree is generated output and is written to dataflow.out/build/.
 #	Warnings are treated as errors per prompts/flavors/02-cpp-conventions.md.
