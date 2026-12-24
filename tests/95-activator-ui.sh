@@ -1536,6 +1536,24 @@ grep -q '^  also present: ProbeSecond' "$DIRECTORY_TEMP/running-multiple-status.
 grep -qx 'Window class match: yes' "$DIRECTORY_TEMP/running-multiple-status.txt" \
     || fail_test "Status did not match the expected class against every reported class"
 
+echo "=== Fix window class offers every reported class and writes the selected one ==="
+: > "$FILE_RECORD"
+STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeExpected \
+    STUB_WINDOW_CLASS=ProbeFirst STUB_WINDOW_EXTRA_CLASS=ProbeSecond \
+    run_driven --set-window-class ProbeSecond --activate report,fix-window-class \
+    > "$DIRECTORY_TEMP/running-multiple-fix.txt" 2>&1
+grep -q '^=== status class choices: ProbeFirst ProbeSecond selected: ProbeFirst shown ===$' \
+    "$DIRECTORY_TEMP/running-multiple-fix.txt" \
+    || fail_test "Status did not offer both running classes before the choice: $(cat "$DIRECTORY_TEMP/running-multiple-fix.txt")"
+grep -q '^=== accessible status class: label,description,labelled-by ===$' \
+    "$DIRECTORY_TEMP/running-multiple-fix.txt" \
+    || fail_test "the window-class choice lacks accessible metadata"
+grep -Fq 'install|--yes|--wm-class|ProbeSecond|' "$FILE_RECORD" \
+    || fail_test "Fix did not write the selected running class: $(cat "$FILE_RECORD")"
+grep -q '^Set StartupWMClass=ProbeSecond from the running application.$' \
+    "$DIRECTORY_TEMP/running-multiple-fix.txt" \
+    || fail_test "Fix did not report the selected class it wrote"
+
 echo "=== a mismatch is reported in Status and Fix writes the running class ==="
 : > "$FILE_RECORD"
 STUB_CONFLICTS=0 STUB_STARTUP_WM_CLASS=ProbeExpected STUB_WINDOW_CLASS=ProbeReal \

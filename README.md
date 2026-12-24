@@ -483,6 +483,7 @@ Selecting Integrate or Replace existing in the window does the same.
 Status notes whether the application is running.
 It reports the running application's window class, the expected class, and whether they match.
 It offers **Fix window class** when the running window reports a different class, or when no class is expected yet.
+When more than one class is reported, a list beside the button selects which one Fix writes.
 Returning focus to the window after starting the application checks again.
 The running-application check stops after 5 seconds and reports the last known state.
 Set `APPIMAGE_ACTIVATOR_PROBE_TIMEOUT_SECONDS` to a value from 1 to 60 to change that limit; tests use this override.

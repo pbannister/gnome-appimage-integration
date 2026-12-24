@@ -2,7 +2,7 @@
 
 ## Pending
 
-* [ ] choose a running window class before Fix window class: when more than one class is reported, Status offers a choice list and writes the selected class as StartupWMClass, with a driven test in `tests/95-activator-ui.sh` (2026-12-23).
+* [x] choose a running window class before Fix window class: when more than one class is reported, Status offers a choice list and writes the selected class as StartupWMClass, with a driven test in `tests/95-activator-ui.sh` (2026-12-23).
 * [ ] offer Update in the zenity handler fallback: when the AppImage carries usable update information, the fallback lists Update between Inspect and Cancel and runs the verified update, with a test in `tests/97-update-check.sh` (2026-12-23).
 
 * [x] forward arguments through `run --detached`: `appimage-integrate run --detached <AppImage> [args]` passes its arguments and explicit extract-and-run choice to the AppImage, with a test in `tests/70-integration-sandbox.sh` (2026-12-23).

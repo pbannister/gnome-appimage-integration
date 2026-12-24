@@ -1187,6 +1187,21 @@ public:
         gtk_editable_set_text(GTK_EDITABLE(p_name_entry_), s_text.c_str());
     }
 
+    // A driven run chooses one of the reported window classes, as a person would
+    // choose from the list beside Fix window class.
+    void activator_set_window_class_choice(const std::string &s_class) {
+        if (nullptr == p_status_class_drop_) {
+            return;
+        }
+        const auto o_found = std::find(o_status_class_choices_.begin(),
+                                       o_status_class_choices_.end(), s_class);
+        if (o_status_class_choices_.end() != o_found) {
+            gtk_drop_down_set_selected(
+                GTK_DROP_DOWN(p_status_class_drop_),
+                static_cast<guint>(o_found - o_status_class_choices_.begin()));
+        }
+    }
+
     // The inspector that belongs to the tool this window drives.  Both are installed into
     // the same directory -- bin/ in a release, dataflow.out/build in a build tree -- so a
     // sibling is the only place it lives.  The window and the tool can be different
@@ -1304,6 +1319,18 @@ public:
                       ? "shown"
                       : "hidden")
               << " ===\n";
+        o_out << "=== status class choices:";
+        for (const std::string &s_choice : o_status_class_choices_) {
+            o_out << ' ' << s_choice;
+        }
+        o_out << " selected: " << activator_selected_window_class() << " "
+              << (nullptr != p_status_class_drop_
+                          && gtk_widget_get_visible(p_status_class_drop_)
+                      ? "shown"
+                      : "hidden")
+              << " ===\n";
+        o_out << "=== accessible status class: "
+              << accessible_state(p_status_class_drop_) << " ===\n";
         o_out << "=== running probe: " << (b_running_probe_running_ ? "running" : "idle")
               << " ===\n";
         bool b_details_ellipsized = !o_detail_value_labels_.empty();
@@ -1719,6 +1746,31 @@ private:
                && !o_running_.s_class.empty() && !activator_running_class_matches();
     }
 
+    std::vector<std::string> activator_window_class_choices() const {
+        std::vector<std::string> o_choices;
+        for (const std::pair<std::string, std::string> &o_candidate : o_running_.o_candidates) {
+            if (o_candidate.first.empty()
+                || o_choices.end()
+                       != std::find(o_choices.begin(), o_choices.end(), o_candidate.first)) {
+                continue;
+            }
+            o_choices.push_back(o_candidate.first);
+        }
+        return o_choices;
+    }
+
+    std::string activator_selected_window_class() const {
+        if (nullptr != p_status_class_drop_
+            && gtk_widget_get_visible(p_status_class_drop_)) {
+            const guint u_selected =
+                gtk_drop_down_get_selected(GTK_DROP_DOWN(p_status_class_drop_));
+            if (u_selected < o_status_class_choices_.size()) {
+                return o_status_class_choices_[u_selected];
+            }
+        }
+        return o_running_.s_class;
+    }
+
     bool activator_fix_will_replace() const {
         if (!activator_fix_window_class_offered()) {
             return false;
@@ -2100,16 +2152,26 @@ private:
         std::string s_description = "Log written by the activator.";
         if ("Status" == s_name) {
             s_description = "Current state of this AppImage, update progress, and results.";
+            p_status_fix_box_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+            gtk_widget_set_halign(p_status_fix_box_, GTK_ALIGN_START);
+            gtk_widget_set_margin_start(p_status_fix_box_, 6);
+            gtk_widget_set_margin_bottom(p_status_fix_box_, 6);
+            p_status_class_model_ = gtk_string_list_new(nullptr);
+            p_status_class_drop_ =
+                gtk_drop_down_new(G_LIST_MODEL(p_status_class_model_), nullptr);
+            accessible_set(p_status_class_drop_, "Window class",
+                           "Choose the reported window class to write as StartupWMClass.");
+            gtk_box_append(GTK_BOX(p_status_fix_box_), p_status_class_drop_);
             p_status_fix_button_ = gtk_button_new_with_label("Fix window class");
-            gtk_widget_set_halign(p_status_fix_button_, GTK_ALIGN_START);
-            gtk_widget_set_margin_start(p_status_fix_button_, 6);
-            gtk_widget_set_margin_bottom(p_status_fix_button_, 6);
             accessible_set(p_status_fix_button_, "Fix window class",
                            action_description(action_e::fix_window_class));
             g_signal_connect(p_status_fix_button_, "clicked",
                              G_CALLBACK(activator_on_status_fix_clicked), this);
+            gtk_box_append(GTK_BOX(p_status_fix_box_), p_status_fix_button_);
+            gtk_widget_set_visible(p_status_fix_box_, FALSE);
+            gtk_widget_set_visible(p_status_class_drop_, FALSE);
             gtk_widget_set_visible(p_status_fix_button_, FALSE);
-            gtk_box_append(GTK_BOX(p_page), p_status_fix_button_);
+            gtk_box_append(GTK_BOX(p_page), p_status_fix_box_);
         } else if ("Discovered" == s_name) {
             s_description = "Facts read from this AppImage and the existing integrations.";
         } else if ("Actions" == s_name) {
@@ -2912,9 +2974,36 @@ private:
     void activator_refresh_status() {
         s_status_notice_line_ = s_update_notice_;
         activator_set_tab(tab_e::status, activator_compose_status());
+        const bool b_fix_offered = activator_fix_window_class_offered();
+        if (nullptr != p_status_class_model_) {
+            const std::vector<std::string> o_choices = activator_window_class_choices();
+            if (o_choices != o_status_class_choices_) {
+                const guint u_previous = gtk_drop_down_get_selected(
+                    GTK_DROP_DOWN(p_status_class_drop_));
+                const guint u_old_count =
+                    g_list_model_get_n_items(G_LIST_MODEL(p_status_class_model_));
+                for (guint u_index = 0; u_index < u_old_count; ++u_index) {
+                    gtk_string_list_remove(p_status_class_model_, 0);
+                }
+                for (const std::string &s_choice : o_choices) {
+                    gtk_string_list_append(p_status_class_model_, s_choice.c_str());
+                }
+                o_status_class_choices_ = o_choices;
+                if (!o_choices.empty() && u_previous >= o_choices.size()) {
+                    gtk_drop_down_set_selected(GTK_DROP_DOWN(p_status_class_drop_), 0);
+                }
+            }
+        }
         if (nullptr != p_status_fix_button_) {
-            gtk_widget_set_visible(p_status_fix_button_,
-                                   activator_fix_window_class_offered() ? TRUE : FALSE);
+            gtk_widget_set_visible(p_status_fix_button_, b_fix_offered ? TRUE : FALSE);
+        }
+        if (nullptr != p_status_fix_box_) {
+            gtk_widget_set_visible(p_status_fix_box_, b_fix_offered ? TRUE : FALSE);
+        }
+        if (nullptr != p_status_class_drop_) {
+            gtk_widget_set_visible(
+                p_status_class_drop_,
+                b_fix_offered && 1 < o_status_class_choices_.size() ? TRUE : FALSE);
         }
     }
 
@@ -3848,7 +3937,10 @@ private:
         if (!activator_fix_window_class_offered()) {
             return;
         }
-        const std::string s_class = o_running_.s_class;
+        const std::string s_class = activator_selected_window_class();
+        if (s_class.empty()) {
+            return;
+        }
         std::vector<std::string> o_policy;
         if (activator_fix_will_replace()) {
             o_policy.push_back("--replace");
@@ -3880,6 +3972,10 @@ private:
     GtkWidget *p_link_ = nullptr;
     GtkWidget *p_about_page_ = nullptr;
     GtkWidget *p_about_explanations_box_ = nullptr;
+    GtkWidget *p_status_fix_box_ = nullptr;
+    GtkWidget *p_status_class_drop_ = nullptr;
+    GtkStringList *p_status_class_model_ = nullptr;
+    std::vector<std::string> o_status_class_choices_;
     GtkWidget *p_status_fix_button_ = nullptr;
     running_application_o o_running_;
     GtkWidget *p_button_box_ = nullptr;
@@ -3950,6 +4046,7 @@ struct context_o {
     std::string s_tool;
     std::string s_path;
     std::string s_set_name;
+    std::string s_set_window_class;
     bool b_set_sandbox = false;
     bool b_cancel_download = false;
     std::vector<action_e> o_actions;
@@ -3982,6 +4079,10 @@ void on_activate(GtkApplication *p_application, gpointer p_data) {
         if (!p_context->s_set_name.empty()) {
             p_context->p_activator->activator_set_name_text(p_context->s_set_name);
         }
+        if (!p_context->s_set_window_class.empty()) {
+            p_context->p_activator->activator_set_window_class_choice(
+                p_context->s_set_window_class);
+        }
         if (p_context->b_set_sandbox) {
             p_context->p_activator->activator_set_sandbox_requested();
         }
@@ -4000,7 +4101,8 @@ void on_activate(GtkApplication *p_application, gpointer p_data) {
 }
 
 void print_usage(std::ostream &o_out) {
-    o_out << "usage: appimage-activator [--set-name TEXT] [--set-sandbox]\n"
+    o_out << "usage: appimage-activator [--set-name TEXT] [--set-window-class CLASS]\n"
+          << "                           [--set-sandbox]\n"
           << "                           [--activate ACTION[,ACTION...]]\n"
           << "                           [--start ACTION[,ACTION...]]\n"
           << "                           [--cancel-download]\n"
@@ -4017,6 +4119,7 @@ int main(int i_argument_count, char **p_arguments) {
     std::string s_tool;
     std::string s_path;
     std::string s_set_name;
+    std::string s_set_window_class;
     bool b_set_sandbox = false;
     bool b_cancel_download = false;
     std::string s_activate;
@@ -4029,6 +4132,10 @@ int main(int i_argument_count, char **p_arguments) {
         }
         if ("--set-name" == s_argument && i_argument_count > i_index + 1) {
             s_set_name = p_arguments[++i_index];
+            continue;
+        }
+        if ("--set-window-class" == s_argument && i_argument_count > i_index + 1) {
+            s_set_window_class = p_arguments[++i_index];
             continue;
         }
         if ("--set-sandbox" == s_argument) {
@@ -4070,6 +4177,7 @@ int main(int i_argument_count, char **p_arguments) {
     o_context.s_tool = s_tool;
     o_context.s_path = s_path;
     o_context.s_set_name = s_set_name;
+    o_context.s_set_window_class = s_set_window_class;
     o_context.b_set_sandbox = b_set_sandbox;
     o_context.b_cancel_download = b_cancel_download;
     // A list of actions, comma-separated, in the form the buttons use.
