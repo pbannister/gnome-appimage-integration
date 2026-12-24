@@ -5884,6 +5884,16 @@ int run_detached_with_notice(const std::string &s_path, const std::string &s_nam
     return EXIT_OK;
 }
 
+bool appimage_update_is_usable(const std::string &s_path) {
+    using gnome_appimage::appimage::appimage_info_o;
+    using gnome_appimage::appimage::appimage_reader_c;
+    appimage_info_o o_info;
+    if (!appimage_reader_c::appimage_reader_read(s_path, o_info)) {
+        return false;
+    }
+    return understand_update_information(o_info.update_information).usable;
+}
+
 int command_handle(const std::string &s_path, bool b_update) {
     const std::string s_name = embedded_name(s_path);
     const std::string s_label = s_name.empty() ? fs::path(s_path).filename().string() : s_name;
@@ -5911,6 +5921,7 @@ int command_handle(const std::string &s_path, bool b_update) {
         // file is a script without an interpreter.
     }
 
+    const bool b_update_usable = appimage_update_is_usable(s_path);
     if (!command_exists("zenity") || !has_display()) {
         std::cout << "AppImage: " << s_label << '\n'
                   << "  appimage-integrate run \"" << s_path << "\"\n"
@@ -5920,6 +5931,9 @@ int command_handle(const std::string &s_path, bool b_update) {
                       << "\"\n";
         }
         std::cout << "  appimage-inspect \"" << s_path << "\"\n";
+        if (b_update_usable) {
+            std::cout << "  appimage-integrate update \"" << s_path << "\"\n";
+        }
         return EXIT_OK;
     }
 
@@ -5934,8 +5948,13 @@ int command_handle(const std::string &s_path, bool b_update) {
         o_choices.push_back("FALSE");
         o_choices.push_back("Integrate under firejail");
     }
-    for (const char *s_tail : {"FALSE", "Inspect", "FALSE", "Cancel", "--height=320",
-                               "--width=460"}) {
+    o_choices.push_back("FALSE");
+    o_choices.push_back("Inspect");
+    if (b_update_usable) {
+        o_choices.push_back("FALSE");
+        o_choices.push_back("Update");
+    }
+    for (const char *s_tail : {"FALSE", "Cancel", "--height=320", "--width=460"}) {
         o_choices.emplace_back(s_tail);
     }
     const std::string s_choice = capture_command(o_choices);
@@ -5954,6 +5973,18 @@ int command_handle(const std::string &s_path, bool b_update) {
         static_cast<void>(plan_with_running_class(o_integrator, s_path, o_options, o_plan));
         show_text_info(s_label, o_integrator.appimage_integrator_describe(s_path, o_options));
         return EXIT_OK;
+    }
+
+    if ("Update" == s_choice) {
+        std::ostringstream o_report;
+        std::streambuf *p_stdout = std::cout.rdbuf(o_report.rdbuf());
+        std::streambuf *p_stderr = std::cerr.rdbuf(o_report.rdbuf());
+        const int i_status = command_update(s_path, false, false, false, false, true, false,
+                                            true, false, false);
+        std::cout.rdbuf(p_stdout);
+        std::cerr.rdbuf(p_stderr);
+        show_text_info("AppImage", o_report.str());
+        return i_status;
     }
 
     if ("Integrate" == s_choice || "Integrate under firejail" == s_choice) {

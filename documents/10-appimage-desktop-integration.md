@@ -413,6 +413,8 @@ clash with another project's name. This project calls it **AppImage Activator**:
 in step with the window's program name. It was called `appimage-handler` before the rename, and
 `handler install` moves those files out of the way and carries their recorded previous defaults
 into the new record.
+The zenity fallback offers Run once, Integrate, Inspect, Update when the AppImage carries usable
+update information, and Cancel; Update runs the same verified replacement as the command line.
 
 On this host the system MIME definitions are:
 

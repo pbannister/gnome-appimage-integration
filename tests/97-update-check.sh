@@ -1001,6 +1001,78 @@ if grep -q 'install --replace' "$DIRECTORY_TEMP/audit-check.txt"; then
     fail_test "audit --check still recommends the manual replacement path: $(cat "$DIRECTORY_TEMP/audit-check.txt")"
 fi
 
+echo "=== the zenity handler offers Update only when update information is usable ==="
+DIRECTORY_FALLBACK="$DIRECTORY_TEMP/handler-fallback"
+DIRECTORY_FAKE_ZENITY="$DIRECTORY_TEMP/fake-zenity"
+DIRECTORY_HANDLER_RUNTIME="$DIRECTORY_TEMP/handler-runtime"
+DIRECTORY_HANDLER_HOME="$DIRECTORY_TEMP/handler-home"
+mkdir -p "$DIRECTORY_FALLBACK" "$DIRECTORY_FAKE_ZENITY" \
+    "$DIRECTORY_HANDLER_RUNTIME" "$DIRECTORY_HANDLER_HOME"
+chmod 700 "$DIRECTORY_HANDLER_RUNTIME"
+cp "$DIRECTORY_BUILD/appimage-integrate" "$DIRECTORY_FALLBACK/appimage-integrate"
+cat > "$DIRECTORY_FAKE_ZENITY/zenity" <<'SH'
+#!/bin/sh
+printf '%s\n' "$@" >> "$FAKE_ZENITY_LOG"
+for argument in "$@"; do
+    case "$argument" in
+        --filename=*)
+            printf 'report-begin\n' >> "$FAKE_ZENITY_LOG"
+            cat "${argument#--filename=}" >> "$FAKE_ZENITY_LOG" 2>/dev/null || true
+            printf '\nreport-end\n' >> "$FAKE_ZENITY_LOG"
+            ;;
+    esac
+done
+printf '%s\n' "${FAKE_ZENITY_CHOICE:-Cancel}"
+SH
+chmod 755 "$DIRECTORY_FAKE_ZENITY/zenity"
+
+run_fallback_handler() { # <path> <choice> <log>
+    env -u WAYLAND_DISPLAY -u DESKTOPINTEGRATION \
+        HOME="$DIRECTORY_HANDLER_HOME" \
+        XDG_RUNTIME_DIR="$DIRECTORY_HANDLER_RUNTIME" \
+        PATH="$DIRECTORY_FAKE_ZENITY:$PATH" \
+        DISPLAY=:99 \
+        FAKE_ZENITY_CHOICE="$2" \
+        FAKE_ZENITY_LOG="$3" \
+        "$DIRECTORY_FALLBACK/appimage-integrate" handle "$1"
+}
+
+FILE_ZENITY_LOG="$DIRECTORY_TEMP/zenity-update.log"
+: > "$FILE_ZENITY_LOG"
+run_fallback_handler "$DIRECTORY_TEMP/ProbeUpdate.AppImage" Cancel "$FILE_ZENITY_LOG" \
+    > "$DIRECTORY_TEMP/handler-update-choice.txt" 2>&1
+awk '/^Inspect$/{i=NR} /^Update$/{u=NR} /^Cancel$/{c=NR} END {exit (i && u && c && i < u && u < c) ? 0 : 1}' \
+    "$FILE_ZENITY_LOG" \
+    || fail_test "the zenity handler did not offer Update between Inspect and Cancel: $(cat "$FILE_ZENITY_LOG")"
+
+FILE_ZENITY_NO_UPDATE_LOG="$DIRECTORY_TEMP/zenity-no-update.log"
+: > "$FILE_ZENITY_NO_UPDATE_LOG"
+run_fallback_handler "$DIRECTORY_TEMP/Probe.AppImage" Cancel "$FILE_ZENITY_NO_UPDATE_LOG" \
+    > "$DIRECTORY_TEMP/handler-no-update-choice.txt" 2>&1
+if grep -qx 'Update' "$FILE_ZENITY_NO_UPDATE_LOG"; then
+    fail_test "the zenity handler offered Update without usable update information: $(cat "$FILE_ZENITY_NO_UPDATE_LOG")"
+fi
+
+DIRECTORY_HANDLER_UPDATE="$DIRECTORY_TEMP/handler-update"
+mkdir -p "$DIRECTORY_HANDLER_UPDATE"
+FILE_HANDLER_UPDATE="$DIRECTORY_HANDLER_UPDATE/HandlerUpdate.AppImage"
+cp "$DIRECTORY_TEMP/ProbeUpdate.AppImage" "$FILE_HANDLER_UPDATE"
+HANDLER_SUM_BEFORE=$(sha256sum "$FILE_HANDLER_UPDATE" | cut -d' ' -f1)
+FILE_ZENITY_RUN_LOG="$DIRECTORY_TEMP/zenity-run-update.log"
+: > "$FILE_ZENITY_RUN_LOG"
+if run_fallback_handler "$FILE_HANDLER_UPDATE" Update "$FILE_ZENITY_RUN_LOG" \
+        > "$DIRECTORY_TEMP/handler-run-update.txt" 2>&1; then
+    fail_test "the zenity handler update succeeded although the download is missing"
+fi
+grep -qx -- '--text-info' "$FILE_ZENITY_RUN_LOG" \
+    || fail_test "the zenity handler did not show the update result: $(cat "$FILE_ZENITY_RUN_LOG")"
+grep -q '^error: .*HandlerUpdate.AppImage' "$FILE_ZENITY_RUN_LOG" \
+    || fail_test "the update report did not name the failed update: $(cat "$FILE_ZENITY_RUN_LOG")"
+HANDLER_SUM_AFTER=$(sha256sum "$FILE_HANDLER_UPDATE" | cut -d' ' -f1)
+if [ "$HANDLER_SUM_BEFORE" != "$HANDLER_SUM_AFTER" ]; then
+    fail_test "a failed zenity handler update changed the AppImage"
+fi
+
 echo "=== the manifest, list, and audit carry the installed version and provenance ==="
 FILE_MANIFEST=$(find "$DIRECTORY_XDG/home/.local/share/gnome-appimage-integration" \
     -maxdepth 1 -name '*.manifest' | head -1)

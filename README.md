@@ -238,6 +238,7 @@ The C++ build uses CMake with the highest warning level and treats warnings as e
 The graphical activator is C++ with GTK4.
 The build needs the GTK4 development files (`libgtk-4-dev` or `gtk4-devel`).
 Without them the activator is not built, and the handler falls back to zenity and then to printed commands.
+The zenity menu offers Run once, Integrate, Inspect, Update when usable, and Cancel.
 `appimage-activator --activate ACTION[,ACTION...]` and `--set-name TEXT` drive the window without a person.
 `tests/95-activator-ui.sh` uses those options under Xvfb; the desktop entry never passes them.
 It is a single window.
