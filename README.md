@@ -496,6 +496,8 @@ The command line offers the same facts.
 `windows` lists running AppImages and the class each reports.
 `install --wm-class-from-window <AppImage>` applies the running class.
 `install --wm-class CLASS <AppImage>` sets it by hand.
+When more than one distinct class is reported, `--wm-class-from-window` refuses and names each candidate.
+Pass `--wm-class CLASS` to choose one.
 **OrcaSlicer is the case that catches people**, in both common failures.
 The V2.4.2 AppImage names no `StartupWMClass`, so nothing matches the `orca-slicer` window to its launcher.
 An earlier build named `OrcaSlicer`, which matches nothing because the class is case-sensitive.

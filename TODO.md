@@ -2,7 +2,7 @@
 
 ## Pending
 
-* [ ] refuse an ambiguous running window class: when an AppImage reports more than one distinct class, `--wm-class-from-window` exits non-zero with every candidate named instead of picking one, and automatic class reading leaves the embedded class alone, with a test in `tests/94-window-class.sh` (2026-12-23).
+* [x] refuse an ambiguous running window class: when an AppImage reports more than one distinct class, `--wm-class-from-window` exits non-zero with every candidate named instead of picking one, and automatic class reading leaves the embedded class alone, with a test in `tests/94-window-class.sh` (2026-12-23).
 * [ ] report failure to remove pre-rename handler files: `handler install` exits non-zero and names a legacy file it could not inspect or remove instead of claiming the migration succeeded, with a test in `tests/91-handler-mime-definition.sh` (2026-12-23).
 
 * [x] choose a running window class before Fix window class: when more than one class is reported, Status offers a choice list and writes the selected class as StartupWMClass, with a driven test in `tests/95-activator-ui.sh` (2026-12-23).

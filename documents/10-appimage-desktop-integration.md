@@ -256,7 +256,9 @@ so for those the `lg` route above remains the only source, and `windows` says so
 nothing.
 
 `--wm-class-from-window` resolves the class for one AppImage from that list and refuses with
-the candidates named when the application is not running.  A class set with `--wm-class`, or
+the candidates named when the application is not running or reports more than one distinct class.
+The running-state reader prefers a window's `WM_CLASS` over process names, so a process beside an
+X11 window is not treated as ambiguous; pass `--wm-class CLASS` to choose between real candidates.  A class set with `--wm-class`, or
 by an earlier install that used it, is recorded in the manifest as
 `startup_wm_class_source=override` and outranks the embedded entry on every later install.
 That matters when the two disagree: OrcaSlicer's embedded entry says `StartupWMClass=OrcaSlicer`

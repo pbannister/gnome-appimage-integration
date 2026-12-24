@@ -45,10 +45,14 @@ build_program
 
 DIRECTORY_TEMP=$(test_output_directory)
 PID_PROBE=
+PID_SECOND=
 cleanup() {
     code_scratch=$?
     if [ -n "$PID_PROBE" ]; then
         kill "$PID_PROBE" 2>/dev/null || true
+    fi
+    if [ -n "$PID_SECOND" ]; then
+        kill "$PID_SECOND" 2>/dev/null || true
     fi
     [ "$code_scratch" -eq 0 ] && test_output_cleanup "$DIRECTORY_TEMP"
 }
@@ -284,6 +288,42 @@ if ! tail -n 1 "$DIRECTORY_TEMP/install-auto.txt" | grep -q '^note: read Startup
 fi
 "$DIRECTORY_BUILD/appimage-integrate" uninstall --identifier \
     "$("$DIRECTORY_BUILD/appimage-integrate" list | awk '{print $1}')" > /dev/null 2>&1
+
+echo "=== more than one running class is refused with the candidates named ==="
+"$FILE_COMPILER" -o "$DIRECTORY_MOUNT/second-window" "$DIRECTORY_TEMP/probe.c" \
+    || fail_test "the second probe program could not be compiled"
+"$FILE_BASH" -c 'exec -a "$1" "$2" 60' probe "$FILE_APPIMAGE" \
+    "$DIRECTORY_MOUNT/second-window" &
+PID_SECOND=$!
+sleep 1
+if "$DIRECTORY_BUILD/appimage-integrate" plan --wm-class-from-window "$FILE_APPIMAGE" \
+        > "$DIRECTORY_TEMP/ambiguous.txt" 2>&1; then
+    fail_test "an ambiguous running window class was accepted"
+fi
+grep -q '^error: more than one window class is reported for ' "$DIRECTORY_TEMP/ambiguous.txt" \
+    || fail_test "the refusal does not name the ambiguity: $(cat "$DIRECTORY_TEMP/ambiguous.txt")"
+grep -q '^  orca-slicer' "$DIRECTORY_TEMP/ambiguous.txt" \
+    || fail_test "the refusal does not list the first class: $(cat "$DIRECTORY_TEMP/ambiguous.txt")"
+grep -q '^  second-window' "$DIRECTORY_TEMP/ambiguous.txt" \
+    || fail_test "the refusal does not list the second class: $(cat "$DIRECTORY_TEMP/ambiguous.txt")"
+grep -q -- '--wm-class CLASS' "$DIRECTORY_TEMP/ambiguous.txt" \
+    || fail_test "the refusal does not say how to choose a class"
+"$DIRECTORY_BUILD/appimage-integrate" windows > "$DIRECTORY_TEMP/windows-ambiguous.txt" 2>&1
+grep -q -- '--wm-class orca-slicer' "$DIRECTORY_TEMP/windows-ambiguous.txt" \
+    || fail_test "windows did not list the first class"
+grep -q -- '--wm-class second-window' "$DIRECTORY_TEMP/windows-ambiguous.txt" \
+    || fail_test "windows did not list the second class"
+"$DIRECTORY_BUILD/appimage-integrate" plan "$FILE_APPIMAGE" \
+    > "$DIRECTORY_TEMP/plan-ambiguous.txt" 2>&1
+grep -q '^startup-wm-class: ProbeEmbedded$' "$DIRECTORY_TEMP/plan-ambiguous.txt" \
+    || fail_test "automatic class reading picked a class instead of keeping the embedded one: $(cat "$DIRECTORY_TEMP/plan-ambiguous.txt")"
+if grep -q '^note: read StartupWMClass=' "$DIRECTORY_TEMP/plan-ambiguous.txt"; then
+    fail_test "automatic class reading claimed to read one of several classes: $(cat "$DIRECTORY_TEMP/plan-ambiguous.txt")"
+fi
+grep -q 'more than one window class is running' "$DIRECTORY_TEMP/plan-ambiguous.txt" \
+    || fail_test "the plan did not explain why the running class was not used: $(cat "$DIRECTORY_TEMP/plan-ambiguous.txt")"
+kill "$PID_SECOND" 2>/dev/null || true
+PID_SECOND=
 
 echo "=== an X11 window's WM_CLASS is preferred ==="
 if ! command -v xvfb-run >/dev/null 2>&1 || ! command -v xlsclients >/dev/null 2>&1 \

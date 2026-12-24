@@ -603,6 +603,10 @@ bool plan_with_running_class(const appimage_integrator_c &o_integrator,
     std::string s_error;
     const std::string s_class = window_class_for_appimage(s_path, s_source, s_error);
     if (s_class.empty()) {
+        if (std::string::npos != s_error.find("more than one window class")) {
+            o_plan.notes.push_back(
+                "more than one window class is running; pass --wm-class CLASS to choose one");
+        }
         return true;
     }
     integration_options_o o_with_class = o_options;
@@ -1292,6 +1296,10 @@ std::string window_class_for_appimage(const std::string &s_path, std::string &s_
     const std::vector<running_appimage_o> o_running = find_running_appimages();
     std::error_code o_error;
     const fs::path o_wanted = fs::weakly_canonical(fs::path(s_path), o_error);
+    std::vector<std::string> o_window_classes;
+    std::vector<std::string> o_window_sources;
+    std::vector<std::string> o_process_classes;
+    std::vector<std::string> o_process_sources;
     for (const running_appimage_o &o_entry : o_running) {
         std::error_code o_entry_error;
         const fs::path o_candidate = fs::weakly_canonical(fs::path(o_entry.appimage), o_entry_error);
@@ -1299,14 +1307,48 @@ std::string window_class_for_appimage(const std::string &s_path, std::string &s_
             continue;
         }
         if (!o_entry.window_class.empty()) {
-            s_source = "the window " + o_entry.window_id + " of process "
-                       + std::to_string(o_entry.i_pid);
-            return o_entry.window_class;
+            if (o_window_classes.end()
+                == std::find(o_window_classes.begin(), o_window_classes.end(),
+                             o_entry.window_class)) {
+                o_window_classes.push_back(o_entry.window_class);
+                o_window_sources.push_back("the window " + o_entry.window_id + " of process "
+                                           + std::to_string(o_entry.i_pid));
+            }
+            continue;
         }
-        if (!o_entry.process.empty()) {
-            s_source = "process " + std::to_string(o_entry.i_pid) + " (" + o_entry.executable + ")";
-            return o_entry.process;
+        if (!o_entry.process.empty()
+            && o_process_classes.end()
+                   == std::find(o_process_classes.begin(), o_process_classes.end(),
+                                o_entry.process)) {
+            o_process_classes.push_back(o_entry.process);
+            o_process_sources.push_back("process " + std::to_string(o_entry.i_pid) + " ("
+                                        + o_entry.executable + ")");
         }
+    }
+    // A window's WM_CLASS is what the dock matches on.  The program name is only
+    // the fallback for an AppImage that has no visible window, so a process beside
+    // a window does not make the choice ambiguous.
+    if (!o_window_classes.empty()) {
+        o_process_classes.clear();
+        o_process_sources.clear();
+    }
+    const std::vector<std::string> &o_classes =
+        o_window_classes.empty() ? o_process_classes : o_window_classes;
+    const std::vector<std::string> &o_sources =
+        o_window_classes.empty() ? o_process_sources : o_window_sources;
+    if (1 == o_classes.size()) {
+        s_source = o_sources[0];
+        return o_classes[0];
+    }
+    if (1 < o_classes.size()) {
+        std::ostringstream o_message;
+        o_message << "more than one window class is reported for " << s_path << ":";
+        for (std::size_t i_index = 0; i_index < o_classes.size(); i_index++) {
+            o_message << "\n  " << o_classes[i_index] << "  (" << o_sources[i_index] << ')';
+        }
+        o_message << "\npass --wm-class CLASS to choose one";
+        s_error = o_message.str();
+        return {};
     }
     std::ostringstream o_message;
     o_message << "no running process belongs to " << s_path;
