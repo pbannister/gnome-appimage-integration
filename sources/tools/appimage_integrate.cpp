@@ -5821,7 +5821,9 @@ void show_notice(const std::string &s_title, const std::string &s_body) {
 
 // Start the AppImage in its own session and keep the handler alive only long
 // enough to show a notice with the child's process id.
-int run_detached_with_notice(const std::string &s_path, const std::string &s_name) {
+int run_detached_with_notice(const std::string &s_path, const std::string &s_name,
+                             const std::vector<std::string> &o_arguments,
+                             bool b_extract_and_run) {
     struct stat o_status;
     if (0 != stat(s_path.c_str(), &o_status)) {
         show_text_info("AppImage", "Cannot stat " + s_path);
@@ -5843,6 +5845,7 @@ int run_detached_with_notice(const std::string &s_path, const std::string &s_nam
 
     const std::vector<std::string> o_mount_reasons = mount_reasons_for_file(s_path);
     const bool b_fuse_available = o_mount_reasons.empty();
+    const bool b_extract = b_extract_and_run || !b_fuse_available;
     const std::string s_label = s_name.empty() ? fs::path(s_path).filename().string() : s_name;
 
     const pid_t i_child = fork();
@@ -5858,11 +5861,12 @@ int run_detached_with_notice(const std::string &s_path, const std::string &s_nam
         if (nullptr == std::freopen("/dev/null", "w", stderr)) {
             _exit(127);
         }
-        if (!b_fuse_available) {
+        if (b_extract) {
             setenv("APPIMAGE_EXTRACT_AND_RUN", "1", 1);
         }
         std::vector<std::string> o_command;
         o_command.push_back(s_path);
+        o_command.insert(o_command.end(), o_arguments.begin(), o_arguments.end());
         std::vector<char *> o_raw;
         for (const std::string &s_argument : o_command) {
             o_raw.push_back(const_cast<char *>(s_argument.c_str()));
@@ -5874,7 +5878,7 @@ int run_detached_with_notice(const std::string &s_path, const std::string &s_nam
 
     show_notice("Starting " + s_label,
                 "process " + std::to_string(static_cast<long long>(i_child))
-                    + (b_fuse_available ? "" : " (extract and run)"));
+                    + (b_extract ? " (extract and run)" : ""));
     return EXIT_OK;
 }
 
@@ -5935,7 +5939,7 @@ int command_handle(const std::string &s_path, bool b_update) {
     const std::string s_choice = capture_command(o_choices);
 
     if ("Run once" == s_choice) {
-        return run_detached_with_notice(s_path, s_name);
+        return run_detached_with_notice(s_path, s_name, {}, false);
     }
 
     if ("Inspect" == s_choice) {
@@ -6002,7 +6006,7 @@ int command_handle(const std::string &s_path, bool b_update) {
                         + "\n";
         }
         show_text_info("AppImage", s_report);
-        return run_detached_with_notice(o_plan.installed_path, s_name);
+        return run_detached_with_notice(o_plan.installed_path, s_name, {}, false);
     }
 
     return EXIT_OK;
@@ -6244,7 +6248,8 @@ int main(int i_argument_count, char **p_arguments) {
             return EXIT_USAGE;
         }
         if (b_detached) {
-            return run_detached_with_notice(s_path, embedded_name(s_path));
+            return run_detached_with_notice(s_path, embedded_name(s_path), o_run_arguments,
+                                            b_extract_and_run);
         }
         return command_run(s_path, o_run_arguments, b_extract_and_run);
     }

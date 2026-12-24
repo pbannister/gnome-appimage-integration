@@ -96,6 +96,60 @@ run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" run --detached "$DIRECTORY_
 grep -q 'Starting ' "$DIRECTORY_TEMP/detached.txt" || fail_test "run --detached did not report the start"
 grep -q 'process ' "$DIRECTORY_TEMP/detached.txt" || fail_test "run --detached did not report the process id"
 
+# A detached run must carry its arguments and explicit extract-and-run choice to
+# the AppImage it starts.  A tiny runtime records both where the test can read them.
+FILE_COMPILER=$(command -v cc || command -v gcc || command -v c++ || true)
+if [ -z "$FILE_COMPILER" ]; then
+    echo "SKIP: a C compiler is not available, so detached arguments are not checked"
+else
+    DIRECTORY_RUN="$DIRECTORY_TEMP/detached-run"
+    mkdir -p "$DIRECTORY_RUN"
+    cat > "$DIRECTORY_RUN/probe.c" <<'PROGRAM'
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(int i_argument_count, char **p_arguments) {
+    const char *s_output = getenv("APPIMAGE_RUN_ARGS_FILE");
+    if (NULL == s_output) {
+        return 1;
+    }
+    FILE *p_file = fopen(s_output, "w");
+    if (NULL == p_file) {
+        return 1;
+    }
+    for (int i_index = 1; i_index < i_argument_count; i_index++) {
+        fprintf(p_file, "%s\n", p_arguments[i_index]);
+    }
+    const char *s_extract = getenv("APPIMAGE_EXTRACT_AND_RUN");
+    fprintf(p_file, "extract=%s\n", NULL == s_extract ? "" : s_extract);
+    fclose(p_file);
+    return 0;
+}
+PROGRAM
+    "$FILE_COMPILER" -o "$DIRECTORY_RUN/probe-runtime" "$DIRECTORY_RUN/probe.c" \
+        || fail_test "the detached-run probe could not be compiled"
+    build_synthetic_appimage "$DIRECTORY_RUN/probe-runtime" "$DIRECTORY_PAYLOAD" \
+        "$DIRECTORY_RUN/Args.AppImage" gzip
+    FILE_ARGS="$DIRECTORY_RUN/args.txt"
+    rm -f "$FILE_ARGS"
+    run_in_sandbox env APPIMAGE_RUN_ARGS_FILE="$FILE_ARGS" \
+        "$DIRECTORY_BUILD/appimage-integrate" run --detached --extract-and-run \
+        "$DIRECTORY_RUN/Args.AppImage" "first argument" --second \
+        > "$DIRECTORY_TEMP/detached-args.txt" 2>&1
+    ARGUMENT_INDEX=0
+    while [ "$ARGUMENT_INDEX" -lt 50 ] && [ ! -s "$FILE_ARGS" ]; do
+        sleep 0.1
+        ARGUMENT_INDEX=$((ARGUMENT_INDEX + 1))
+    done
+    [ -s "$FILE_ARGS" ] || fail_test "run --detached did not start the AppImage"
+    grep -qx 'first argument' "$FILE_ARGS" \
+        || fail_test "run --detached dropped a positional argument: $(cat "$FILE_ARGS")"
+    grep -qx -- '--second' "$FILE_ARGS" \
+        || fail_test "run --detached dropped an option argument: $(cat "$FILE_ARGS")"
+    grep -qx 'extract=1' "$FILE_ARGS" \
+        || fail_test "run --detached ignored --extract-and-run: $(cat "$FILE_ARGS")"
+fi
+
 run_in_sandbox "$DIRECTORY_BUILD/appimage-integrate" install --yes "$DIRECTORY_TEMP/cli.AppImage" > /dev/null
 if [ ! -f "$FILE_DESKTOP" ]; then
     fail_test "install did not write the desktop entry"

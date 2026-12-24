@@ -82,7 +82,7 @@ the GitHub CLI authenticated) tags the commit and publishes them.
 | `appimage-integrate refresh` | rewrite every recorded launcher from its embedded entry, keeping names, ids, icons and window classes |
 | `appimage-integrate refresh --dry-run` | show what refresh would rewrite, and change nothing |
 | `appimage-integrate run <AppImage> [args]` | run once, forwarding arguments |
-| `appimage-integrate run --detached <AppImage>` | start in a new session and report the process id |
+| `appimage-integrate run --detached <AppImage> [args]` | start in a new session, forward the arguments and extract-and-run choice, and report the process id |
 | `appimage-integrate update --check <AppImage>` | ask the embedded update information whether a newer build exists |
 | `appimage-integrate update --check --all` | do that for every AppImage this tool integrated |
 | `appimage-integrate update <AppImage>` | replace the file with what the transport offers, after verifying the download |

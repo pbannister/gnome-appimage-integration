@@ -2,7 +2,7 @@
 
 ## Pending
 
-* [ ] forward arguments through `run --detached`: `appimage-integrate run --detached <AppImage> [args]` passes its arguments and explicit extract-and-run choice to the AppImage, with a test in `tests/70-integration-sandbox.sh` (2026-12-23).
+* [x] forward arguments through `run --detached`: `appimage-integrate run --detached <AppImage> [args]` passes its arguments and explicit extract-and-run choice to the AppImage, with a test in `tests/70-integration-sandbox.sh` (2026-12-23).
 * [ ] report `explain` failures in the exit status: human-readable `explain` exits non-zero when the AppImage cannot be read or the plan is refused, matching `explain --json`, with a test in `tests/70-integration-sandbox.sh` (2026-12-23).
 * [ ] point `audit --check` at `update`: an available update recommends `appimage-integrate update` and uses the same status sentence as `update --check`, with a test in `tests/97-update-check.sh` (2026-12-23).
 
